@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#0B106C">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <title>SQUIZZZzZ Pult – Mac-Test</title>
-<link rel="stylesheet" href="../css/base.css?v=202611290121">
-<link rel="stylesheet" href="../css/host.css?v=202611290121">
+<link rel="stylesheet" href="../css/base.css?v=202611291944">
+<link rel="stylesheet" href="../css/host.css?v=202611291944">
 <style>
   .mt { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; }
   .mt section { background: rgba(6,9,69,.55); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-top: 18px; }
@@ -83,14 +83,23 @@
   </section>
 
   <section>
+    <h2>6 · Alte Rundendateien einlesen (Vorschau)</h2>
+    <p class="small">Liest alle Rundendateien aus „00 Fragensammlung“ und zeigt, was dabei herauskommt. Es wird nichts geschrieben.</p>
+    <div class="row"><button class="btn small" id="fi-run" type="button">Einlesen</button></div>
+    <pre id="fi-out" class="hidden"></pre>
+  </section>
+
+  <section>
     <h2>3 · Ton ohne Klick</h2>
     <p id="snd">Teste …</p>
   </section>
 </div>
 
 <script type="module">
-import { gameRead, gameWrite, gameVersions, gameVersion, gameRestore } from "../js/mac.js?v=202611290121";
-import { parseSpeedquizzing } from "../js/sqq.js?v=202611290121";
+import { gameRead, gameWrite, gameVersions, gameVersion, gameRestore } from "../js/mac.js?v=202611291944";
+import { findeRunden, leseAlle } from "../js/fragen-ablage.js?v=202611291944";
+import { findeDoppelte, ART_NAME } from "../js/fragen.js?v=202611291944";
+import { parseSpeedquizzing } from "../js/sqq.js?v=202611291944";
 
 const $ = (id) => document.getElementById(id);
 const bridge = window.webkit?.messageHandlers?.sqz;
@@ -248,6 +257,30 @@ $("gw-run").addEventListener("click", async () => {
     await refused("andere Dateiarten gesperrt", () => gameWrite("_System/x.mp4", {}, ""));
     log("\n✓ Alles in Ordnung.");
   } catch (e) { log("✗ " + (e.message || e)); }
+});
+
+$("fi-run").addEventListener("click", async () => {
+  const el = $("fi-out"), btn = $("fi-run"); btn.disabled = true;
+  try {
+    show(el, "Suche Rundendateien …");
+    const { dateien, fehler } = await findeRunden((n) => show(el, `Suche Rundendateien … ${n}`));
+    const g = await leseAlle(dateien, (n, m) => show(el, `Lese ${n} von ${m} …`));
+    const alle = g.runden.flatMap((x) => x.fragen), d = findeDoppelte(alle), zu = (s) => d.filter((x) => x.stufe === s);
+    const mehr = (l) => l.reduce((z, x) => z + x.eintraege.length - 1, 0);
+    const wo = (e) => `${e.frage.herkunft.datei.replace("00 Fragensammlung/", "")}, Frage ${e.frage.herkunft.frage}`;
+    const arten = Object.entries(ART_NAME).map(([k, n]) => [n, alle.filter((e) => e.frage.art === k).length]).filter(([, n]) => n);
+    const schlecht = alle.filter((e) => e.maengel.length), rep = g.runden.filter((x) => x.repariert), alleFehler = [...fehler, ...g.fehler];
+    show(el, [
+      `${alleFehler.length ? "✗" : "✓"} ${g.runden.length} von ${dateien.length} Dateien gelesen, ${alle.length} Fragen`,
+      ...alleFehler.map((f) => `   nicht lesbar: ${f.path} (${f.grund})`),
+      "", ...arten.map(([n, z]) => `   ${n}: ${z}`), `   mit eingebettetem Bild: ${alle.filter((e) => e.bild).length}`,
+      "", `Beim Einlesen repariert (Datei bleibt unverändert): ${rep.length}`, ...rep.map((x) => `   ${x.path.replace("00 Fragensammlung/", "")}`),
+      "", `Formal auffällig: ${schlecht.length}`, ...schlecht.map((e) => `   ${wo(e)}: ${e.maengel.join(", ")}`),
+      "", `Doppelt, alles gleich: ${mehr(zu("gleich"))} Fragen zu viel`, `Gleich, aber anderes Bild: ${zu("bild").length} Gruppen`, `Ähnlich (andere Frageart oder andere Antworten): ${zu("aehnlich").length} Gruppen`,
+      ...[["gleich", "Alles gleich"], ["bild", "Anderes Bild"]].flatMap(([s, n]) => zu(s).length ? ["", n + ":", ...zu(s).map((x) => "   " + x.eintraege.map(wo).join("  =  "))] : []),
+    ].join("\n"), alleFehler.length > 0);
+  } catch (e) { show(el, "✗ " + (e.message || e), true); }
+  btn.disabled = false;
 });
 
 async function soundTest() {

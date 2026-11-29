@@ -16,12 +16,25 @@ function pictureUrl(b64) {
   return `data:${mime};base64,${clean}`;
 }
 
-/** @param {string} xmlText  Inhalt der Datei  @param {Document Parser} parser  (Browser: new DOMParser()) */
-export function parseSpeedquizzing(xmlText, fileName = "", parser = new DOMParser()) {
-  const doc = parser.parseFromString(xmlText, "text/xml");
-  if (doc.getElementsByTagName("parsererror").length || !doc.getElementsByTagName("round").length) {
-    throw new Error("Die Datei ist keine lesbare Speedquizzing-Runde (XML fehlerhaft).");
+/**
+ * XML lesen. Manche alten Dateien enthalten ein einfaches „&“ im Text; das wird nur beim Einlesen repariert,
+ * die Datei selbst bleibt unverändert. repaired = Anzahl der reparierten Stellen.
+ */
+export function readXml(xmlText, parser = new DOMParser()) {
+  const parse = (s) => parser.parseFromString(s, "text/xml");
+  const readable = (d) => !d.getElementsByTagName("parsererror").length && d.getElementsByTagName("round").length > 0;
+  let doc = parse(xmlText), repaired = 0;
+  if (!readable(doc)) {
+    const fixed = xmlText.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/gi, () => { repaired++; return "&amp;"; });
+    if (repaired) doc = parse(fixed);
   }
+  if (!readable(doc)) throw new Error("Die Datei ist keine lesbare Speedquizzing-Runde (XML fehlerhaft).");
+  return { doc, repaired };
+}
+
+/** @param {string} xmlText  Inhalt der Datei  @param {Document Parser} parser  (Browser: new DOMParser()) */
+export function parseSpeedquizzing(xmlText, fileName = "", parser = new DOMParser(), withRaw = false) {
+  const { doc, repaired } = readXml(xmlText, parser);
   const round = doc.getElementsByTagName("round")[0];
   const game = text(round, "game");               // "Quizsentials" (Keypad), "Buzzin", "Nearest Wins"
   const mode = /buzz/i.test(game) ? "buzzin" : /nearest/i.test(game) ? "nearest" : "keypad";
@@ -38,6 +51,7 @@ export function parseSpeedquizzing(xmlText, fileName = "", parser = new DOMParse
       text: text(q, "q"),
       picture: pictureUrl(text(q, "picture")),
       sourceId: text(q, "id") || null,
+      ...(withRaw ? { raw: { short, long } } : {}),   // nur für den Fragenmanager
     };
     if (mode === "buzzin") return { ...base, type: "buzz", options: [], key: null, solution: long || short };
     if (mode === "nearest") return { ...base, type: "nearest", options: [], key: toNumber(short), solution: short + (long ? " · " + long : "") };
@@ -60,7 +74,7 @@ export function parseSpeedquizzing(xmlText, fileName = "", parser = new DOMParse
   });
 
   // Speed-Bonus: Standard 4 Punkte nur für den schnellsten Richtigen (Entscheidung Martin, 22.10.2026)
-  return { title, mode, points, speedBonus, bonus: speedBonus ? [4] : [], questions, source: fileName };
+  return { title, mode, points, speedBonus, bonus: speedBonus ? [4] : [], questions, source: fileName, repaired };
 }
 
 export function toNumber(v) {

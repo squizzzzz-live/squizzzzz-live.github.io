@@ -1,9 +1,9 @@
 // Host: Runde laden, Fragen steuern, auflösen, Punkte führen (Keypad).
-import { db } from "./fb.js?v=202611290121";
-import { parseSpeedquizzing, toNumber } from "./sqq.js?v=202611290121";
-import { scoreQuestion } from "./scoring.js?v=202611290121";
-import { playBuzzer } from "./buzzer.js?v=202611290121";
-import { shrink } from "./images.js?v=202611290121";
+import { db } from "./fb.js?v=202611291944";
+import { parseSpeedquizzing, toNumber } from "./sqq.js?v=202611291944";
+import { scoreQuestion } from "./scoring.js?v=202611291944";
+import { playBuzzer } from "./buzzer.js?v=202611291944";
+import { shrink } from "./images.js?v=202611291944";
 import { ref, get, set, update, remove, onValue, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 

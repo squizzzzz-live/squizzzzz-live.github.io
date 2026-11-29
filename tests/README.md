@@ -17,6 +17,8 @@
    - `node run-buzz.cjs` (oder `npm run buzz`): Buzzin mit 4 Spielern, Sperren, Buzzername-Ton, Blitz beim Schnellsten, Springen
    - `node run-plan.cjs` (oder `npm run plan`): Regieplan mit 8 Blöcken, Mac-Brücke und QLab nachgebaut, „QLab befüllen“, komplett mit der Leertaste durchgespielt
 
+   - `node run-fragen.cjs`: Fragenmanager, liest alle echten Rundendateien auf Martins Mac (nur lesend, gibt nur Zahlen aus), dazu Doppelte und Nummern
+
    Erwartet wird am Ende `ERRORS []`. Bildschirmfotos landen in `tests/e2e/shots/`.
 
 In der Cloud-Umgebung (Cowork) liegt Chromium unter `/opt/pw-browsers/chromium`. Die Skripte nehmen es dort automatisch, sonst das Chromium von Playwright.
