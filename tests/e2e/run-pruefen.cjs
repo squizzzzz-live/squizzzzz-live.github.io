@@ -23,6 +23,7 @@ const mac = async ({ cmd, args: a }) => {
 };
 (async () => {
   const deck = path.join(ROOT, '00 Fragensammlung/Dalli-SQUIZZZzZ/00 Decks/04 Around the World'), stand = () => JSON.stringify(fs.readdirSync(deck).filter((f) => fs.statSync(path.join(deck, f)).isFile()).map((f) => [f, fsha(path.join(deck, f)), fs.statSync(path.join(deck, f)).mtimeMs]));
+  const clip = (nr) => fs.readdirSync(deck).find((f) => f.startsWith(nr + ' ') && f.endsWith('.mp4'));   // keine Clip-Namen hier: sie verraten Lösungen
   const vorher = stand(); fs.mkdirSync(TMP, { recursive: true });
   // Testseite: eigene Media-Adresse, weil Chromium das Schema der Mac-App nicht kennt
   const mj = __dirname + '/.work/js/mac.js'; fs.writeFileSync(mj, fs.readFileSync(mj, 'utf8').replace('"sqz-media://datei/"', '"/__media/"'));
@@ -50,7 +51,7 @@ const mac = async ({ cmd, args: a }) => {
   await shot('4-frage');
   ok('Passt gesperrt', await page.isDisabled('[data-a=ok]'));
   await klick('[data-a=zeige][data-v=clip]'); ok('erst ansehen', await page.isDisabled('[data-a=passt]')); await gesehen(); await shot('5-film'); await klick('[data-a=passt]');
-  ok('kopiert', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0001 Clip.mp4') === fsha(path.join(deck, '01 Taj Mahal.mp4'))); ok('vermerkt', json('Dalli-SQUIZZZzZ/Fragen/F0001.json').medien.clip.sha256.length === 64); await klick('[data-a=ok]');
+  ok('kopiert', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0001 Clip.mp4') === fsha(path.join(deck, clip('01')))); ok('vermerkt', json('Dalli-SQUIZZZzZ/Fragen/F0001.json').medien.clip.sha256.length === 64); await klick('[data-a=ok]');
   ok('freigegeben', !!json('Dalli-SQUIZZZzZ/Fragen/F0001.json').pruefung.freigabe); ok('nächste Frage', (await text()).includes('F0002'));
   for (let i = 2; i <= 10; i++) { await klick('[data-a=zeige][data-v=clip]'); await gesehen(); await klick('[data-a=passt]'); await klick('[data-a=ok]'); }
   ok('alle zehn', (await text()).includes('10 von 10 freigegeben') && (await text()).includes('Alle Fragen sind freigegeben'));
@@ -71,10 +72,10 @@ const mac = async ({ cmd, args: a }) => {
   await klick('[data-a=home]'); await waehleBlock(DW); ok('kein zweites Mal', json('_System/Nummern.json').letzte.F === 10);
   fs.appendFileSync(NEU + '/Dalli-SQUIZZZzZ/Medien/F0005 Clip.mp4', 'x'); await start(); await klick('[data-a=oeffne]');
   ok('Austausch bemerkt', (await text()).includes('F0005 Clip: Datei wurde ausgetauscht')); ok('Freigaben weg', !json(BL).freigabe && !json('Dalli-SQUIZZZzZ/Fragen/F0005.json').pruefung.freigabe && labels['Dalli-SQUIZZZzZ'] === 'orange');
-  await klick('[data-a=zeige][data-v=clip]'); await gesehen(); await klick('[data-a=passt]'); ok('wieder verbunden', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0005 Clip.mp4') === fsha(path.join(deck, '05 Brandenburger Tor.mp4'))); await klick('[data-a=ok]');
+  await klick('[data-a=zeige][data-v=clip]'); await gesehen(); await klick('[data-a=passt]'); ok('wieder verbunden', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0005 Clip.mp4') === fsha(path.join(deck, clip('05')))); await klick('[data-a=ok]');
   // Andere Datei
-  await klick('[data-a=frage][data-v=F0002]'); await klick('[data-a=zeige][data-v=clip]'); await klick('.player [data-a=suche]').catch(() => {}); await page.waitForSelector('dialog[open]'); await page.click('dialog [data-f="07 Angkor Wat.mp4"]'); await page.waitForTimeout(60); await ruhe();
-  ok('andere Datei', !json('Dalli-SQUIZZZzZ/Fragen/F0002.json').medien.clip && !json('Dalli-SQUIZZZzZ/Fragen/F0002.json').pruefung.freigabe); await gesehen(); await klick('[data-a=passt]'); ok('ersetzt', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0002 Clip.mp4') === fsha(path.join(deck, '07 Angkor Wat.mp4')));
+  await klick('[data-a=frage][data-v=F0002]'); await klick('[data-a=zeige][data-v=clip]'); await klick('.player [data-a=suche]').catch(() => {}); await page.waitForSelector('dialog[open]'); await page.click(`dialog [data-f="${clip('07')}"]`); await page.waitForTimeout(60); await ruhe();
+  ok('andere Datei', !json('Dalli-SQUIZZZzZ/Fragen/F0002.json').medien.clip && !json('Dalli-SQUIZZZzZ/Fragen/F0002.json').pruefung.freigabe); await gesehen(); await klick('[data-a=passt]'); ok('ersetzt', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0002 Clip.mp4') === fsha(path.join(deck, clip('07'))));
   // Gleichzeitig geändert: nichts überschreiben
   const p3 = path.join(NEU, 'Dalli-SQUIZZZzZ/Fragen/F0004.json'), fremd = { ...json('Dalli-SQUIZZZzZ/Fragen/F0004.json'), zusatz: 'fremd' }; fs.writeFileSync(p3, JSON.stringify(fremd));
   await klick('[data-a=frage][data-v=F0004]'); await klick('[data-a=edit]'); await page.fill('[data-e=text]', 'meins'); await klick('[data-a=sichern]'); ok('Konflikt', (await text()).includes('anderer Stelle geändert') && json('Dalli-SQUIZZZzZ/Fragen/F0004.json').zusatz === 'fremd');
