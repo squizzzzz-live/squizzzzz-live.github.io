@@ -27,3 +27,39 @@ export async function readBlob(path) {
 
 /** Ordnerinhalt: [{ name, dir, size }] */
 export const listDir = (path) => mac("list", { path });
+
+// ---------- Spieleordner „00 Spiele“ (Pfade relativ dazu, nur .json) ----------
+// Ab Mac-App mit info.games === true. Gelöscht wird nie; frühere Fassungen liegen in „_Versionen“.
+
+/** { data, sha } oder null, wenn es die Datei noch nicht gibt. */
+export async function gameRead(path) {
+  const r = await mac("gameRead", { path });
+  return r ? { data: JSON.parse(r.text), sha: r.sha } : null;
+}
+
+/**
+ * Speichern. base = sha aus gameRead, "" für eine neue Datei.
+ * Liefert die neue sha. Wurde die Datei inzwischen anderswo geändert, kommt ein Fehler mit code "konflikt".
+ */
+export async function gameWrite(path, data, base) {
+  return settled(await mac("gameWrite", { path, text: JSON.stringify(data, null, 2) + "\n", base }));
+}
+
+/** Frühere Fassungen, neueste zuerst: [{ id, size, date }] */
+export async function gameVersions(path) {
+  return (await mac("gameVersions", { path })).map((v) => {
+    const m = v.id.match(/^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})/);
+    return { ...v, date: m ? new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : null };
+  });
+}
+
+/** Inhalt einer früheren Fassung. */
+export const gameVersion = async (path, id) => JSON.parse(await mac("gameVersion", { path, id }));
+
+/** Frühere Fassung zurückholen; die jetzige bleibt selbst als Fassung erhalten. */
+export const gameRestore = async (path, id, base) => settled(await mac("gameRestore", { path, id, base }));
+
+function settled(r) {
+  if (r.status !== "konflikt") return r.sha;
+  throw Object.assign(new Error("Die Datei wurde inzwischen an anderer Stelle geändert. Bitte neu laden."), { code: "konflikt", sha: r.sha });
+}

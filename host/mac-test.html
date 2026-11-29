@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#0B106C">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <title>SQUIZZZzZ Pult – Mac-Test</title>
-<link rel="stylesheet" href="../css/base.css?v=202610252029">
-<link rel="stylesheet" href="../css/host.css?v=202610252029">
+<link rel="stylesheet" href="../css/base.css?v=202611290121">
+<link rel="stylesheet" href="../css/host.css?v=202611290121">
 <style>
   .mt { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; }
   .mt section { background: rgba(6,9,69,.55); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-top: 18px; }
@@ -76,13 +76,21 @@
   </section>
 
   <section>
+    <h2>5 · Spieleordner: Schreiben und Zurückholen</h2>
+    <p class="small">Legt „00 Spiele/_System/Schreibtest.json“ an, ändert die Datei, holt die alte Fassung zurück und prüft, dass Unerlaubtes abgelehnt wird. Alles andere bleibt unberührt.</p>
+    <div class="row"><button class="btn small" id="gw-run" type="button">Schreibtest starten</button></div>
+    <pre id="gw-out" class="hidden"></pre>
+  </section>
+
+  <section>
     <h2>3 · Ton ohne Klick</h2>
     <p id="snd">Teste …</p>
   </section>
 </div>
 
 <script type="module">
-import { parseSpeedquizzing } from "../js/sqq.js?v=202610252029";
+import { gameRead, gameWrite, gameVersions, gameVersion, gameRestore } from "../js/mac.js?v=202611290121";
+import { parseSpeedquizzing } from "../js/sqq.js?v=202611290121";
 
 const $ = (id) => document.getElementById(id);
 const bridge = window.webkit?.messageHandlers?.sqz;
@@ -218,6 +226,28 @@ $("qw-del").addEventListener("click", async () => {
     const d = await q(`/delete_id/${r.data}`); log("Löschen → " + d.status);
   } catch (e) { log("✗ " + (e.message || e)); }
   refreshLog();
+});
+
+$("gw-run").addEventListener("click", async () => {
+  const out = [], log = (t) => { out.push(t); show($("gw-out"), out.join("\n"), out.some((l) => l.startsWith("✗"))); };
+  const ok = (name, c) => { if (!c) throw new Error(name); log("✓ " + name); };
+  const refused = async (name, f) => { let r = false; try { await f(); } catch (e) { r = true; } ok(name, r); };
+  const P = "_System/Schreibtest.json";
+  try {
+    if (!(await mac("info")).games) throw new Error("Diese Mac-App kann noch nicht schreiben. Bitte die neue Version installieren.");
+    const a = await gameRead(P), start = (await gameVersions(P)).length;
+    const s1 = await gameWrite(P, { test: "eins", zeit: Date.now() }, a?.sha || "");
+    ok("geschrieben", (await gameRead(P)).data.test === "eins");
+    const s2 = await gameWrite(P, { test: "zwei", zeit: Date.now() }, s1);
+    const v = await gameVersions(P);
+    ok("alte Fassung gesichert", v.length >= start + 1 && (await gameVersion(P, v[0].id)).test === "eins");
+    await refused("veralteter Stand wird abgelehnt", () => gameWrite(P, { test: "drei" }, s1));
+    await gameRestore(P, v[0].id, s2);
+    ok("alte Fassung zurückgeholt", (await gameRead(P)).data.test === "eins");
+    await refused("außerhalb von „00 Spiele“ gesperrt", () => gameWrite("../00 Fragensammlung/x.json", {}, ""));
+    await refused("andere Dateiarten gesperrt", () => gameWrite("_System/x.mp4", {}, ""));
+    log("\n✓ Alles in Ordnung.");
+  } catch (e) { log("✗ " + (e.message || e)); }
 });
 
 async function soundTest() {

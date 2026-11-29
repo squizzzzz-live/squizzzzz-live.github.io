@@ -1,9 +1,10 @@
 // SQUIZZZzZ Pult – dünne Mac-App um die Host-Seite.
 // Zeigt https://squizzzzz-live.github.io/host/ in einem eigenen Fenster und gibt der Seite
-// drei Fähigkeiten, die ein Browser nicht hat:
+// vier Fähigkeiten, die ein Browser nicht hat:
 //   1. Dateien aus ~/Desktop/SQUIZZZzZ lesen (nur lesen, nur innerhalb dieses Ordners)
 //   2. die Spiel-Steckbriefe SQ-0xx-….md aus dem Obsidian-Vault lesen (nur lesen, nur diese Dateien, kein Pfad von außen)
-//   3. QLab per OSC steuern (Passcode liegt im Mac-Schlüsselbund, nie in der Seite)
+//   3. .json-Dateien in ~/Desktop/SQUIZZZzZ/00 Spiele schreiben, mit früheren Fassungen (Store.swift)
+//   4. QLab per OSC steuern (Passcode liegt im Mac-Schlüsselbund, nie in der Seite)
 // Die Brücke antwortet nur der Hauptseite von squizzzzz-live.github.io über https.
 
 import Cocoa
@@ -20,6 +21,7 @@ let VAULT = FileManager.default.homeDirectoryForCurrentUser.appendingPathCompone
 let MAX_NOTE = 1_000_000
 func isSteckbrief(_ name: String) -> Bool { name.range(of: #"^SQ-0\d\d-[^/]*\.md$"#, options: .regularExpression) != nil }
 let APP_VERSION = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
+let GAMES = ROOT.appendingPathComponent("00 Spiele", isDirectory: true)
 let MAX_READ = 80_000_000
 
 // MARK: - Schlüsselbund (QLab-Passcode)
@@ -281,6 +283,31 @@ final class QLab {
 
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     let qlab = QLab()
+    let store = Store(root: GAMES)
+    let storeQueue = DispatchQueue(label: "pult.store", qos: .userInitiated)
+
+    /// Führt einen Befehl im Spieleordner aus, immer einen nach dem anderen.
+    func onStore(_ replyHandler: @escaping (Any?, String?) -> Void, _ work: @escaping (Store) throws -> Any?) {
+        storeQueue.async {
+            do {
+                // „00 Spiele“ wird nur in einem vorhandenen, echten Ordner SQUIZZZzZ angelegt.
+                var isDir: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir), isDir.boolValue else { throw StoreError("Ordner SQUIZZZzZ nicht gefunden.") }
+                let out = try work(self.store)
+                DispatchQueue.main.async { replyHandler(out ?? NSNull(), nil) }
+            } catch {
+                DispatchQueue.main.async { replyHandler(nil, error.localizedDescription) }
+            }
+        }
+    }
+
+    static func reply(_ r: Store.WriteResult) -> [String: Any] {
+        switch r {
+        case .written(let sha): return ["status": "geschrieben", "sha": sha]
+        case .unchanged(let sha): return ["status": "unverändert", "sha": sha]
+        case .conflict(let sha): return ["status": "konflikt", "sha": sha]
+        }
+    }
 
     func resolve(_ relative: String) -> URL? {
         let root = ROOT.standardizedFileURL.resolvingSymlinksInPath().path
@@ -319,7 +346,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound,
+            replyHandler(["version": APP_VERSION, "games": true, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound,
                           "passcodeSet": UserDefaults.standard.bool(forKey: "qlabPasscodeSet")], nil)
 
         case "sqNotes":
@@ -380,6 +407,31 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                     DispatchQueue.main.async { replyHandler(nil, "Datei nicht lesbar: \(error.localizedDescription)") }
                 }
             }
+
+        // Spieleordner: Pfade sind relativ zu „00 Spiele“. Regeln und Prüfungen stehen in Store.swift.
+        case "gameRead":
+            guard let path = args["path"] as? String else { replyHandler(nil, "Pfad fehlt."); return }
+            onStore(replyHandler) { s in try s.read(path).map { ["text": $0.text, "sha": $0.sha] } }
+
+        case "gameWrite":
+            guard let path = args["path"] as? String, let text = args["text"] as? String, let base = args["base"] as? String else {
+                replyHandler(nil, "Pfad, Text oder Prüfsumme fehlt."); return
+            }
+            onStore(replyHandler) { s in Bridge.reply(try s.write(path, text: text, base: base)) }
+
+        case "gameVersions":
+            guard let path = args["path"] as? String else { replyHandler(nil, "Pfad fehlt."); return }
+            onStore(replyHandler) { s in try s.versions(path).map { ["id": $0.id, "size": $0.size] as [String: Any] } }
+
+        case "gameVersion":
+            guard let path = args["path"] as? String, let id = args["id"] as? String else { replyHandler(nil, "Pfad oder Fassung fehlt."); return }
+            onStore(replyHandler) { s in try s.readVersion(path, id) }
+
+        case "gameRestore":
+            guard let path = args["path"] as? String, let id = args["id"] as? String, let base = args["base"] as? String else {
+                replyHandler(nil, "Pfad, Fassung oder Prüfsumme fehlt."); return
+            }
+            onStore(replyHandler) { s in Bridge.reply(try s.restore(path, id, base: base)) }
 
         case "qlab":
             guard let address = args["address"] as? String, address.hasPrefix("/") else { replyHandler(nil, "OSC-Adresse fehlt."); return }

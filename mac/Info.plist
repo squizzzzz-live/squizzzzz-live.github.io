@@ -16,7 +16,7 @@
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>SQUIZZZzZ</string>
-  <key>NSDesktopFolderUsageDescription</key><string>Das Pult liest Rundendateien aus dem Ordner „SQUIZZZzZ“ auf dem Schreibtisch.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Das Pult liest Rundendateien aus dem Ordner „SQUIZZZzZ“ auf dem Schreibtisch und speichert Fragen in „00 Spiele“.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Das Pult steuert QLab auf diesem Mac.</string>
 </dict>
 </plist>
