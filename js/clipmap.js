@@ -1,6 +1,6 @@
 // Zuordnung Frage ↔ Clip über die Nummer im Dateinamen (Entscheidung Martin, 25.10.2026):
-//   „3 Kolosseum.mp4“ / „03 Kolosseum.mp4“ = Clip zu Frage 3
-//   „3.1 Kolosseum.png“                     = Auflösung zu Frage 3
+//   „3 Beispiel.mp4“ / „03 Beispiel.mp4“ = Clip zu Frage 3
+//   „3.1 Beispiel.png“                     = Auflösung zu Frage 3
 // Nichts wird geraten: doppelte Nummern, fehlende Clips und überzählige Nummern werden gemeldet.
 
 export const AUDIO = /\.(mp3|wav|aiff?|m4a|aac)$/i;
