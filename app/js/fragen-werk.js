@@ -1,9 +1,9 @@
 // Fragenmanager F3: alte Blöcke in „00 Spiele“ übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202611292150";
-import { FORMAT, leseRunde, maengel, schluessel } from "./fragen.js?v=202611292150";
-import { vergebeNummern } from "./fragen-ablage.js?v=202611292150";
-import { mapByNumber } from "./clipmap.js?v=202611292150";
+import { listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202611292225";
+import { FORMAT, leseRunde, maengel, schluessel } from "./fragen.js?v=202611292225";
+import { vergebeNummern } from "./fragen-ablage.js?v=202611292225";
+import { mapByNumber } from "./clipmap.js?v=202611292225";
 
 export const NEU = "00 Spiele";
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };

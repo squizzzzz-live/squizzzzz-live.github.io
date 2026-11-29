@@ -1,14 +1,15 @@
 // Neue Plattform: wählt den Bereich nach der Adresse (#fragen …) und meldet neue Versionen.
 // Nutzt nichts aus der alten App (/host/); beide laufen getrennt nebeneinander.
-import { kopf, name, BEREICHE } from "./kopf.js?v=202611292150";
-import { start as fragen } from "./fragen-app.js?v=202611292150";
+import { kopf, name, BEREICHE } from "./kopf.js?v=202611292225";
+import { start as abend } from "./abend-app.js?v=202611292225";
+import { start as fragen } from "./fragen-app.js?v=202611292225";
 
 const app = document.getElementById("app");
-const FERTIG = { fragen };
+const FERTIG = { abend, fragen };
 let aufraeumen = null, jetzt = null;
 
 function zeige() {
-  const id = BEREICHE.some(([k]) => "#" + k === location.hash) ? location.hash.slice(1) : "fragen";
+  const id = BEREICHE.some(([k]) => "#" + k === location.hash) ? location.hash.slice(1) : "abend";
   if (id === jetzt) return;
   aufraeumen?.(); aufraeumen = null; jetzt = id;
   document.title = "SQUIZZZzZ, " + name(id);

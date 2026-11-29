@@ -21,6 +21,8 @@
 
    - `node run-pruefen.cjs`: Fragenmanager F3, Dalli Deck 4 komplett prüfen und freigeben (Originale nur lesend, „00 Spiele“ in einem Wegwerf-Ordner, der liegen bleibt)
 
+   - `node run-abend.cjs`: neue Plattform, Abend vorbereiten (Steckbriefe nur lesend, „00 Spiele“ in einem Wegwerf-Ordner)
+
    Erwartet wird am Ende `ERRORS []`. Bildschirmfotos landen in `tests/e2e/shots/`.
 
 In der Cloud-Umgebung (Cowork) liegt Chromium unter `/opt/pw-browsers/chromium`. Die Skripte nehmen es dort automatisch, sonst das Chromium von Playwright.

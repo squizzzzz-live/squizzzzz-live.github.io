@@ -101,6 +101,7 @@ export function parseGame(name, text) {
     app: String(fm.app || ""),
     format: String(fm.format || ""),
     geprueft: fm.geprueft === true,
+    taschenInfo: (() => { const r = table(section(text, "Tasche"))[0]; return r && plain(r.Name) ? { designer: plain(r.Designer), name: plain(r.Name), farbe: plain(r.Farbe ?? r["Farbe/Form"]), preis: plain(r.Preis) } : null; })(),
     kurz: (/^>\s*(.+)$/m.exec(text) || [])[1]?.trim() || "",
     steckbrief: steck,
     decks,

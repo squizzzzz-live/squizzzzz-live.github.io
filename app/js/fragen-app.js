@@ -1,10 +1,11 @@
 // Fragenmanager, Oberfläche (F3): vorhandenen Block prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, listDir, mediaUrl } from "./mac.js?v=202611292150";
-import { parseGames, deckLabel } from "./games.js?v=202611292150";
-import { kopf } from "./kopf.js?v=202611292150";
-import { findeRunden } from "./fragen-ablage.js?v=202611292150";
-import { leseRunde, ART_NAME, norm } from "./fragen.js?v=202611292150";
-import * as W from "./fragen-werk.js?v=202611292150";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202611292225";
+import { parseGames, deckLabel } from "./games.js?v=202611292225";
+import { kopf } from "./kopf.js?v=202611292225";
+import { findeRunden } from "./fragen-ablage.js?v=202611292225";
+import { leseRunde, ART_NAME, norm } from "./fragen.js?v=202611292225";
+import { waehleDatei } from "./dateiwahl.js?v=202611292225";
+import * as W from "./fragen-werk.js?v=202611292225";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -241,21 +242,8 @@ async function sichern() {
 /** Datei wählen: Liste der passenden Dateien, startet im alten Ordner. */
 async function waehle(rolle) {
   const re = rolle === "titelbild" ? W.ROLLE_ART.bild : rolle === "erklaerfilm" ? W.ROLLE_ART.clip : W.ROLLE_ART[rolle];
-  let dir = s.werk.block.quelle?.datei.split("/").slice(0, -1).join("/") || "00 Fragensammlung";
-  const dlg = document.createElement("dialog"); document.body.append(dlg);
-  const zeige = async () => {
-    let items = [], f = ""; try { items = await listDir(dir); } catch (e) { f = e.message || String(e); }
-    dlg.innerHTML = `<h2>Datei wählen: ${W.ROLLEN[rolle] || W.RUNDE[rolle]}</h2><span class="small muted">${esc(dir || "SQUIZZZzZ")}</span><div class="list">${dir ? `<button type="button" class="line" data-d=".."><b>↑ eine Ebene hoch</b></button>` : ""}${f ? `<span class="warn">${esc(f)}</span>` : ""}${items.filter((x) => x.dir || re.test(x.name)).map((x) => `<button type="button" class="line" data-${x.dir ? "d" : "f"}="${esc(x.name)}"><b class="cut">${x.dir ? "📁 " : ""}${esc(x.name)}</b></button>`).join("")}</div><button type="button" class="quiet f" data-zu>Abbrechen</button>`;
-  };
-  dlg.addEventListener("click", async (ev) => {
-    const b = ev.target.closest("button"); if (!b) return;
-    if ("zu" in b.dataset) return dlg.close();
-    if (b.dataset.d) { dir = b.dataset.d === ".." ? dir.split("/").slice(0, -1).join("/") : [dir, b.dataset.d].filter(Boolean).join("/"); return zeige(); }
-    const path = [dir, b.dataset.f].filter(Boolean).join("/"); dlg.close();
-    tue("Speichere …", async () => { if (rolle in W.RUNDE) await W.andereRundenDatei(s.werk, rolle, path); else await W.andereDatei(s.werk, s.nr, rolle, path); s.rolle = rolle; s.gesehen = false; });
-  });
-  dlg.addEventListener("close", () => dlg.remove());
-  await zeige(); dlg.showModal();
+  const path = await waehleDatei({ titel: "Datei wählen: " + (W.ROLLEN[rolle] || W.RUNDE[rolle]), start: s.werk.block.quelle?.datei.split("/").slice(0, -1).join("/") || "00 Fragensammlung", re });
+  if (path) tue("Speichere …", async () => { if (rolle in W.RUNDE) await W.andereRundenDatei(s.werk, rolle, path); else await W.andereDatei(s.werk, s.nr, rolle, path); s.rolle = rolle; s.gesehen = false; });
 }
 /** Bereich anzeigen. Liefert eine Funktion zum Aufräumen beim Verlassen. */
 export function start(el) {
