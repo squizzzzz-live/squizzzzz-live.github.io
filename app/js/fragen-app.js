@@ -1,12 +1,12 @@
 // Fragenmanager, Oberfläche (F3): vorhandenen Block prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, listDir, mediaUrl } from "./mac.js?v=202611292133";
-import { parseGames } from "./games.js?v=202611292133";
-import { deckLabel } from "./host-games.js?v=202611292133";
-import { findeRunden } from "./fragen-ablage.js?v=202611292133";
-import { leseRunde, ART_NAME, norm } from "./fragen.js?v=202611292133";
-import * as W from "./fragen-werk.js?v=202611292133";
+import { isMac, mac, readText, listDir, mediaUrl } from "./mac.js?v=202611292150";
+import { parseGames, deckLabel } from "./games.js?v=202611292150";
+import { kopf } from "./kopf.js?v=202611292150";
+import { findeRunden } from "./fragen-ablage.js?v=202611292150";
+import { leseRunde, ART_NAME, norm } from "./fragen.js?v=202611292150";
+import * as W from "./fragen-werk.js?v=202611292150";
 
-const app = document.getElementById("app");
+let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const tag = (iso) => (iso ? new Date(iso).toLocaleDateString("de-DE") : "");
 const SCHRITTE = [["pick", "Block wählen"], ["material", "Vollständigkeit"], ["arthur", "Arthur prüft vor"], ["check", "Fragen prüfen"], ["release", "Freigeben"]];
@@ -65,7 +65,7 @@ const frage = () => s.werk.fragen.get(s.nr).f;
 
 // ---------- Zeichnen ----------
 function zeichne() {
-  if (!isMac()) { app.innerHTML = rahmen(`<main class="mid"><h1>Nur in der Mac-App</h1><p class="help">Der Fragenmanager arbeitet mit den Dateien auf Deinem Mac. Bitte in der App „SQUIZZZzZ Pult“ öffnen: Menü Darstellung, Fragenmanager (⌘3).</p></main>`); return; }
+  if (!isMac()) { app.innerHTML = rahmen(`<main class="mid"><h1>Nur in der Mac-App</h1><p class="help">Der Fragenmanager arbeitet mit den Dateien auf Deinem Mac. Bitte in der Mac-App „SQUIZZZzZ“ öffnen.</p></main>`); return; }
   const scroll = scrollY;
   const oben = (s.fehler ? `<div class="err" role="alert">${esc(s.fehler)}</div>` : "") + (s.hinweis ? `<div class="note" style="white-space:pre-line">${esc(s.hinweis)}</div>` : "") + (s.busy ? `<div class="note" id="busy" role="status">${esc(s.busy)}</div>` : "");
   app.innerHTML = rahmen(s.ansicht === "home" ? home(oben) : werk(oben));
@@ -78,7 +78,7 @@ function zeichne() {
     if (media.tagName === "IMG" && media.complete && media.naturalWidth) ok();
   }
 }
-const rahmen = (inhalt) => `<div class="page"><header class="head"><span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><b>IZZZzZ</b></span><span class="wo">Fragenmanager</span><span class="sp"></span>${s.ansicht !== "home" ? `<button type="button" class="quiet c" data-a="home">Zur Übersicht</button>` : ""}<a class="quiet c" href="./">Zum Pult</a></header>${inhalt}</div>`;
+const rahmen = (inhalt) => `<div class="page">${kopf("fragen", s.ansicht !== "home" ? `<button type="button" class="quiet c" data-a="home">Zur Übersicht</button>` : "")}${inhalt}</div>`;
 
 function home(oben) {
   const b = s.bloecke || [], offen = b.filter((x) => !x.block.freigabe), fertig = b.filter((x) => x.block.freigabe);
@@ -257,7 +257,13 @@ async function waehle(rolle) {
   dlg.addEventListener("close", () => dlg.remove());
   await zeige(); dlg.showModal();
 }
-app.addEventListener("click", (ev) => { const b = ev.target.closest("[data-a]"); if (b && !b.disabled && !ende) A[b.dataset.a](b.dataset.v); });
-app.addEventListener("input", (ev) => { if (ev.target.id !== "suche") return; s.suche = ev.target.value; const q = norm(s.suche); document.getElementById("pickliste").innerHTML = pickListe(s.auswahl.filter((a) => !q || norm(a.titel).includes(q))); });
-zeichne();
-if (isMac()) tue("Lade …", ladeStart);
+/** Bereich anzeigen. Liefert eine Funktion zum Aufräumen beim Verlassen. */
+export function start(el) {
+  app = el;
+  const klick = (ev) => { const b = ev.target.closest("[data-a]"); if (b && !b.disabled && !ende) A[b.dataset.a](b.dataset.v); };
+  const tippen = (ev) => { if (ev.target.id !== "suche") return; s.suche = ev.target.value; const q = norm(s.suche); document.getElementById("pickliste").innerHTML = pickListe(s.auswahl.filter((a) => !q || norm(a.titel).includes(q))); };
+  app.addEventListener("click", klick); app.addEventListener("input", tippen);
+  zeichne();
+  if (isMac() && !s.bloecke) tue("Lade …", ladeStart);
+  return () => { app.removeEventListener("click", klick); app.removeEventListener("input", tippen); s.rolle = null; app = document.createElement("div"); };
+}

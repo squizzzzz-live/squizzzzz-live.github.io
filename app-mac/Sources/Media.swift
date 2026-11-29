@@ -16,7 +16,7 @@ final class MediaHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         let req = task.request, id = ObjectIdentifier(task)
         guard let url = req.url, let main = req.mainDocumentURL, main.scheme == "https", main.host == host,
-              webView.url?.host == host, url.host == "datei",
+              webView.url?.host == host, webView.url?.path.hasPrefix("/app") == true, url.host == "datei",
               let file = MediaFile.resolve(String(url.path.dropFirst()), root: root) else {
             task.didFailWithError(URLError(.noPermissionsToReadFile)); return
         }

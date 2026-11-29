@@ -26,7 +26,7 @@ const mac = async ({ cmd, args: a }) => {
   const clip = (nr) => fs.readdirSync(deck).find((f) => f.startsWith(nr + ' ') && f.endsWith('.mp4'));   // keine Clip-Namen hier: sie verraten Lösungen
   const vorher = stand(); fs.mkdirSync(TMP, { recursive: true });
   // Testseite: eigene Media-Adresse, weil Chromium das Schema der Mac-App nicht kennt
-  const mj = __dirname + '/.work/js/mac.js'; fs.writeFileSync(mj, fs.readFileSync(mj, 'utf8').replace('"sqz-media://datei/"', '"/__media/"'));
+  const mj = __dirname + '/.work/app/js/mac.js'; fs.writeFileSync(mj, fs.readFileSync(mj, 'utf8').replace('"sqz-media://datei/"', '"/__media/"'));
   const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 1440, height: 1000 } }), page = await ctx.newPage(), errs = [];
   page.on('pageerror', (e) => errs.push(e.message)); page.on('dialog', (d) => d.accept());
   await page.exposeFunction('__mac', mac); await page.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });
@@ -34,12 +34,13 @@ const mac = async ({ cmd, args: a }) => {
   fs.mkdirSync(__dirname + '/shots', { recursive: true });
   const shot = (x) => page.screenshot({ path: `${__dirname}/shots/fragen-${x}.png` }), ruhe = () => page.waitForFunction(() => !document.getElementById('busy'), null, { timeout: 60000 });
   const klick = async (sel) => { await page.click(sel); await page.waitForTimeout(40); await ruhe(); }, text = () => page.innerText('#app'), json = (p) => JSON.parse(fs.readFileSync(path.join(NEU, p), 'utf8'));
-  const start = async () => { await page.goto(B + '/host/fragen.html'); await page.waitForTimeout(100); await ruhe(); };
+  const start = async () => { await page.goto('about:blank'); await page.goto(B + '/app/#fragen'); await page.waitForTimeout(100); await ruhe(); };
   const gesehen = async () => { await page.waitForSelector('[data-media]'); await page.evaluate(() => { const m = document.querySelector('[data-media]'); if (m.tagName !== 'IMG') m.dispatchEvent(new Event('playing')); }); if (await page.$('img[data-media]')) await page.waitForFunction(() => !document.querySelector('[data-a=passt]').disabled); };
   const waehleBlock = async (name) => { await klick('[data-a=pruefen]'); await page.fill('#suche', name); await page.click(`[data-a=wahl]:has(b:text-is("${name}"))`); await klick('[data-a=weiter]'); };
   const DW = 'Dalli-SQUIZZZzZ, Around the World';
 
   await start(); await shot('1-start'); ok('leer', !(await text()).includes('Weitermachen') && !fs.existsSync(NEU));
+  await page.click('.dotmenu summary'); await shot('0-menue'); await page.click('.dotmenu a[href="#show"]'); await page.waitForTimeout(200); ok('anderer Bereich', (await text()).includes('wird noch gebaut')); await page.click('.dotmenu summary'); await page.click('.dotmenu a[href="#fragen"]'); await ruhe();
   await klick('[data-a=pruefen]'); ok('92 Blöcke', (await page.$$('[data-a=wahl]')).length === 92); ok('Titel eindeutig', new Set(await page.$$eval('[data-a=wahl] b', (l) => l.map((x) => x.textContent))).size === 92); await shot('2-waehlen'); await klick('[data-a=zurueck]');
   await waehleBlock(DW); let t = await text(); ok('eingelesen', t.includes('10 eingelesen') && t.includes('10 gefunden')); ok('noch nichts geschrieben', !fs.existsSync(NEU)); await shot('3-vollstaendigkeit');
 
@@ -82,7 +83,7 @@ const mac = async ({ cmd, args: a }) => {
 
   // Gemeinsame Frage: zweiter Block mit denselben Fragen
   const r = await page.evaluate(async () => {
-    const W = await import('/js/fragen-werk.js'), A = await import('/js/fragen-ablage.js'), P = await import('/js/fragen.js'), M = await import('/js/mac.js'), D = '00 Fragensammlung/Dalli-SQUIZZZzZ/00 Decks/04 Around the World/04 DalliSQUIZZZzZ_AroundTheWorld.sqb';
+    const W = await import('/app/js/fragen-werk.js'), A = await import('/app/js/fragen-ablage.js'), P = await import('/app/js/fragen.js'), M = await import('/app/js/mac.js'), D = '00 Fragensammlung/Dalli-SQUIZZZzZ/00 Decks/04 Around the World/04 DalliSQUIZZZzZ_AroundTheWorld.sqb';
     const runde = await P.leseRunde(await M.readText(D), D), v = await W.dateiVorschlag(runde, 'Film'), da = await W.vorhandene(), g = new Map(); runde.fragen.forEach((e, i) => { const h = da.get(W.vergleich(e)); if (h) g.set(i, h); });
     const zahl = g.size, w2 = await W.oeffne(await W.uebernehme({ spiel: 'Dalli-SQUIZZZzZ', name: 'Zwei/te', runde, ...v, gemeinsam: g })), gem = [...g.values()][0].nummer;
     const usage = (await W.verwendet(gem)).length, hier = await W.aendereFrage(w2, gem, { text: 'nur hier' }, 'hier'), w1 = await W.oeffne('Dalli-SQUIZZZzZ/Blöcke/Around the World.json');

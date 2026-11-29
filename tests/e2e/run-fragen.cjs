@@ -34,7 +34,7 @@ const stand = () => { const m = {}; for (const p of walk(path.join(ROOT, '00 Fra
   await page.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });
   await page.goto(B + '/version.json');
   const r = await page.evaluate(async () => {
-    const A = await import('/js/fragen-ablage.js'), F = await import('/js/fragen.js');
+    const A = await import('/app/js/fragen-ablage.js'), F = await import('/app/js/fragen.js');
     const { dateien, fehler } = await A.findeRunden(), g = await A.leseAlle(dateien);
     const alle = g.runden.flatMap((x) => x.fragen), d = F.findeDoppelte(alle), zaehl = (l) => l.reduce((m, k) => (m[k] = (m[k] || 0) + 1, m), {});
     const mehrfach = (s) => d.filter((x) => x.stufe === s).reduce((z, x) => z + x.eintraege.length - 1, 0);
@@ -51,7 +51,7 @@ const stand = () => { const m = {}; for (const p of walk(path.join(ROOT, '00 Fra
 
   // Mängel, Doppelte, Reparatur an erfundenen Fragen
   const k = await page.evaluate(async () => {
-    const F = await import('/js/fragen.js');
+    const F = await import('/app/js/fragen.js');
     const x = (game, body) => `<?xml version="1.0"?><round><game>${game}</game><questions>${body}</questions></round>`;
     const q = (o) => `<question><id>${o.id || ''}</id><q>${o.q || ''}</q><user_view>${o.v || ''}</user_view><short_answer>${o.s || ''}</short_answer><long_answer>${o.l || ''}</long_answer>${o.o ? '<options>' + o.o.map((t) => `<option>${t}</option>`).join('') + '</options>' : ''}${o.p ? `<picture>${o.p}</picture>` : ''}</question>`;
     const P = '00 Fragensammlung/Testspiel/Deck/x.sqq', lies = (g, ...l) => F.leseRunde(x(g, l.map(q).join('')), P);
@@ -67,7 +67,7 @@ const stand = () => { const m = {}; for (const p of walk(path.join(ROOT, '00 Fra
   ok('Doppelte', JSON.stringify(k.d) === JSON.stringify(['gleich2', 'bild3', 'aehnlich4']), JSON.stringify(k.d)); ok('kaputte Datei gemeldet', k.kaputt.includes('keine lesbare'));
 
   // Nummern
-  const nr = (a, z) => page.evaluate(async ([a, z]) => { try { return await (await import('/js/fragen-ablage.js')).vergebeNummern(a, z); } catch (e) { return 'FEHLER ' + e.message; } }, [a, z]);
+  const nr = (a, z) => page.evaluate(async ([a, z]) => { try { return await (await import('/app/js/fragen-ablage.js')).vergebeNummern(a, z); } catch (e) { return 'FEHLER ' + e.message; } }, [a, z]);
   ok('erste', (await nr('F', 3)).join() === 'F0001,F0002,F0003'); ok('weiter', (await nr('F', 1)).join() === 'F0004'); ok('Filme eigene Zählung', (await nr('M', 1)).join() === 'M0001');
   extra.dateien = ['_Versionen/Dalli/Fragen/F0110.json/2026.json', 'Dalli/Medien/M0007 Film.mp4', 'Dalli/Fragen/F01.json']; ok('auch frühere Fassungen zählen', (await nr('F', 1)).join() === 'F0111'); ok('M nach Datei', (await nr('M', 1)).join() === 'M0008');
   stoer = 2; ok('jemand schneller', (await nr('F', 1)).join() === 'F0118');
@@ -76,10 +76,6 @@ const stand = () => { const m = {}; for (const p of walk(path.join(ROOT, '00 Fra
   extra.kaputt = '00 Spiele/Dalli'; ok('unlesbarer Ordner: keine Nummer', String(await nr('F', 1)).startsWith('FEHLER')); extra.kaputt = null;
   const gut = spiele['_System/Nummern.json']; spiele['_System/Nummern.json'] = '{"format":2}'; ok('fremdes Format: keine Nummer', String(await nr('F', 1)).startsWith('FEHLER')); spiele['_System/Nummern.json'] = gut;
   for (const [a, z] of [['X', 1], ['F', 0], ['F', 1.5], ['F', 9999]]) ok('ungültig ' + a + z, String(await nr(a, z)).startsWith('FEHLER'));
-  // Vorschau im Mac-Test
-  const nVor = schreibversuche; await page.route('**/sounds/**', (x) => x.abort());
-  await page.goto(B + '/host/mac-test.html'); await page.click('#fi-run'); await page.waitForFunction(() => /Ähnlich/.test(document.getElementById('fi-out').textContent), null, { timeout: 60000 });
-  const aus = await page.textContent('#fi-out'); ok('Vorschau', aus.startsWith(`✓ ${anzahl} von ${anzahl} Dateien gelesen, ${r.fragen} Fragen`)); ok('Vorschau schreibt nichts', schreibversuche === nVor);
   ok('keine Seitenfehler', !errs.length, errs.join());
   console.log(n + ' Prüfungen, ' + bad + ' Fehler'); await br.close(); process.exit(bad ? 1 : 0);
 })();

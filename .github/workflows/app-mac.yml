@@ -1,0 +1,29 @@
+name: Neue Mac-App bauen
+
+on:
+  push:
+    branches: [main]
+    paths: ['app-mac/**', '.github/workflows/app-mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: bash app-mac/Tests/run.sh
+      - name: App bauen
+        run: bash app-mac/build.sh "1.0.${{ github.run_number }}"
+      - name: Als Release „app-latest“ veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app-latest --yes --cleanup-tag || true
+          gh release create app-latest "app-mac/build/SQUIZZZzZ-App.zip" \
+            --title "SQUIZZZzZ für Mac 1.0.${{ github.run_number }}" \
+            --notes "Automatisch gebaut aus ${{ github.sha }}. Nicht notarisiert: beim ersten Öffnen Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“." \
+            --target "${{ github.sha }}"

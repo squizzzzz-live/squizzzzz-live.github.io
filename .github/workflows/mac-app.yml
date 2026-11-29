@@ -14,8 +14,6 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Schreiben im Spieleordner testen
-        run: bash mac/Tests/run.sh
       - name: App bauen
         run: bash mac/build.sh "0.1.${{ github.run_number }}"
       - name: Als Release „pult-latest“ veröffentlichen

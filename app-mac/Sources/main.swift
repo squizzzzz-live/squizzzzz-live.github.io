@@ -1,0 +1,395 @@
+// SQUIZZZzZ – Mac-App der neuen Plattform (https://squizzzzz-live.github.io/app/).
+// Ein Fenster um die Seite. Die Seite aktualisiert sich selbst; diese App hier nur, wenn sich am Mac-Teil etwas ändert.
+// Sie gibt der Seite, was ein Browser nicht kann:
+//   1. Dateien aus ~/Desktop/SQUIZZZzZ lesen und Filme, Töne, Bilder daraus zeigen (nur lesen)
+//   2. die Spiel-Steckbriefe SQ-0xx-….md aus dem Obsidian-Vault lesen (nur lesen, kein Pfad von außen)
+//   3. in ~/Desktop/SQUIZZZzZ/00 Spiele schreiben, mit früheren Fassungen (Store.swift)
+// Die Brücke antwortet nur der Hauptseite von squizzzzz-live.github.io unter /app/ über https.
+
+import Cocoa
+import WebKit
+
+let ALLOWED_HOST = "squizzzzz-live.github.io"
+let START = URL(string: "https://squizzzzz-live.github.io/app/")!
+// Bereiche der Seite, wie im Menü der Seite selbst
+let PAGES = [("Abend vorbereiten", "abend"), ("Spieler", "spieler"), ("Fragenmanager", "fragen"), ("Show", "show")]
+let ROOT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop/SQUIZZZzZ", isDirectory: true)
+// Obsidian-Vault in iCloud. Gelesen werden daraus nur die Steckbriefe SQ-0xx-….md direkt in diesem Ordner.
+let VAULT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/iCloud~md~obsidian/Documents/SQUIZZZzZ Operating System", isDirectory: true)
+let MAX_NOTE = 1_000_000
+func isSteckbrief(_ name: String) -> Bool { name.range(of: #"^SQ-0\d\d-[^/]*\.md$"#, options: .regularExpression) != nil }
+let APP_VERSION = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
+let GAMES = ROOT.appendingPathComponent("00 Spiele", isDirectory: true)
+let MAX_READ = 80_000_000
+
+// MARK: - Brücke Seite ⇄ Mac
+
+final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
+    let store = Store(root: GAMES)
+    let storeQueue = DispatchQueue(label: "pult.store", qos: .userInitiated)
+
+    /// Führt einen Befehl im Spieleordner aus, immer einen nach dem anderen.
+    func onStore(_ replyHandler: @escaping (Any?, String?) -> Void, _ work: @escaping (Store) throws -> Any?) {
+        storeQueue.async {
+            do {
+                // „00 Spiele“ wird nur in einem vorhandenen, echten Ordner SQUIZZZzZ angelegt.
+                var isDir: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir), isDir.boolValue else { throw StoreError("Ordner SQUIZZZzZ nicht gefunden.") }
+                let out = try work(self.store)
+                DispatchQueue.main.async { replyHandler(out ?? NSNull(), nil) }
+            } catch {
+                DispatchQueue.main.async { replyHandler(nil, error.localizedDescription) }
+            }
+        }
+    }
+
+    static func reply(_ r: Store.WriteResult) -> [String: Any] {
+        switch r {
+        case .written(let sha): return ["status": "geschrieben", "sha": sha]
+        case .unchanged(let sha): return ["status": "unverändert", "sha": sha]
+        case .conflict(let sha): return ["status": "konflikt", "sha": sha]
+        }
+    }
+
+    func resolve(_ relative: String) -> URL? {
+        let root = ROOT.standardizedFileURL.resolvingSymlinksInPath().path
+        let u = ROOT.appendingPathComponent(relative).standardizedFileURL.resolvingSymlinksInPath()
+        return (u.path == root || u.path.hasPrefix(root + "/")) ? u : nil
+    }
+
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.frameInfo.isMainFrame, origin.protocol == "https", origin.host == ALLOWED_HOST,
+              message.frameInfo.request.url?.path.hasPrefix(START.path) == true || message.webView?.url?.path.hasPrefix("/app") == true else {
+            replyHandler(nil, "Diese Seite darf die Mac-Brücke nicht benutzen.")
+            return
+        }
+        guard let body = message.body as? [String: Any], let cmd = body["cmd"] as? String else {
+            replyHandler(nil, "Ungültige Anfrage.")
+            return
+        }
+        let args = (body["args"] as? [String: Any]) ?? [:]
+
+        switch cmd {
+        case "info":
+            var isDir: ObjCBool = false
+            let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
+            var vIsDir: ObjCBool = false
+            let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
+
+        case "sqNotes":
+            // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let fm = FileManager.default
+                    let items = try fm.contentsOfDirectory(at: VAULT, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey], options: [])
+                    var notes: [[String: Any]] = [], pending: [String] = []
+                    for f in items {
+                        let n = f.lastPathComponent
+                        // Von iCloud ausgelagerte Datei („.SQ-001-….md.icloud“): Download anstoßen, beim nächsten Mal ist sie da.
+                        if n.hasPrefix("."), n.hasSuffix(".icloud") {
+                            let real = String(n.dropFirst().dropLast(".icloud".count))
+                            if isSteckbrief(real) { pending.append(real); try? fm.startDownloadingUbiquitousItem(at: f) }
+                            continue
+                        }
+                        guard isSteckbrief(n) else { continue }
+                        let v = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                        guard v?.isRegularFile == true, (v?.fileSize ?? 0) <= MAX_NOTE else { continue }
+                        guard let d = try? Data(contentsOf: f) else { pending.append(n); continue }
+                        notes.append(["name": n, "text": String(decoding: d, as: UTF8.self)])
+                    }
+                    notes.sort { ($0["name"] as! String).localizedStandardCompare($1["name"] as! String) == .orderedAscending }
+                    DispatchQueue.main.async { replyHandler(["notes": notes, "pending": pending.sorted()], nil) }
+                } catch {
+                    DispatchQueue.main.async { replyHandler(nil, "Steckbriefe nicht lesbar: \(error.localizedDescription)") }
+                }
+            }
+
+        case "list":
+            guard let u = resolve((args["path"] as? String) ?? "") else { replyHandler(nil, "Pfad liegt außerhalb von SQUIZZZzZ."); return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
+                    let items = try FileManager.default.contentsOfDirectory(at: u, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
+                    let out: [[String: Any]] = items.map { f in
+                        let v = try? f.resourceValues(forKeys: Set(keys))
+                        return ["name": f.lastPathComponent, "dir": v?.isDirectory ?? false, "size": v?.fileSize ?? 0]
+                    }.sorted { ($0["name"] as! String).localizedStandardCompare($1["name"] as! String) == .orderedAscending }
+                    DispatchQueue.main.async { replyHandler(out, nil) }
+                } catch {
+                    DispatchQueue.main.async { replyHandler(nil, "Ordner nicht lesbar: \(error.localizedDescription)") }
+                }
+            }
+
+        case "read":
+            guard let u = resolve((args["path"] as? String) ?? "") else { replyHandler(nil, "Pfad liegt außerhalb von SQUIZZZzZ."); return }
+            let asBase64 = (args["base64"] as? Bool) ?? false
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let size = (try u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                    if size > MAX_READ { throw NSError(domain: "pult", code: 1, userInfo: [NSLocalizedDescriptionKey: "Datei ist zu groß (\(size / 1_000_000) MB)."]) }
+                    let d = try Data(contentsOf: u)
+                    let out = asBase64 ? d.base64EncodedString() : String(decoding: d, as: UTF8.self)
+                    DispatchQueue.main.async { replyHandler(out, nil) }
+                } catch {
+                    DispatchQueue.main.async { replyHandler(nil, "Datei nicht lesbar: \(error.localizedDescription)") }
+                }
+            }
+
+        // Spieleordner: Pfade sind relativ zu „00 Spiele“. Regeln und Prüfungen stehen in Store.swift.
+        case "gameRead":
+            guard let path = args["path"] as? String else { replyHandler(nil, "Pfad fehlt."); return }
+            onStore(replyHandler) { s in try s.read(path).map { ["text": $0.text, "sha": $0.sha] } }
+
+        case "gameWrite":
+            guard let path = args["path"] as? String, let text = args["text"] as? String, let base = args["base"] as? String else {
+                replyHandler(nil, "Pfad, Text oder Prüfsumme fehlt."); return
+            }
+            onStore(replyHandler) { s in Bridge.reply(try s.write(path, text: text, base: base)) }
+
+        case "gameVersions":
+            guard let path = args["path"] as? String else { replyHandler(nil, "Pfad fehlt."); return }
+            onStore(replyHandler) { s in try s.versions(path).map { ["id": $0.id, "size": $0.size] as [String: Any] } }
+
+        case "gameVersion":
+            guard let path = args["path"] as? String, let id = args["id"] as? String else { replyHandler(nil, "Pfad oder Fassung fehlt."); return }
+            onStore(replyHandler) { s in try s.readVersion(path, id) }
+
+        case "gameRestore":
+            guard let path = args["path"] as? String, let id = args["id"] as? String, let base = args["base"] as? String else {
+                replyHandler(nil, "Pfad, Fassung oder Prüfsumme fehlt."); return
+            }
+            onStore(replyHandler) { s in Bridge.reply(try s.restore(path, id, base: base)) }
+
+        // Medien: Original nur lesen, Kopie nach „00 Spiele“.
+        case "mediaHash":
+            guard let path = args["path"] as? String, let u = MediaFile.resolve(path, root: ROOT) else { replyHandler(nil, "Datei nicht gefunden oder nicht erlaubt."); return }
+            onStore(replyHandler) { _ in
+                ["sha": try Store.fileSha(u), "size": (try u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0] as [String: Any]
+            }
+
+        case "gameAdopt":
+            guard let from = args["from"] as? String, let path = args["path"] as? String, let base = args["base"] as? String else { replyHandler(nil, "Pfad oder Prüfsumme fehlt."); return }
+            guard let u = MediaFile.resolve(from, root: ROOT) else { replyHandler(nil, "Original nicht gefunden oder nicht erlaubt."); return }
+            onStore(replyHandler) { s in Bridge.reply(try s.adopt(u, to: path, base: base)) }
+
+        case "gameImage":
+            guard let path = args["path"] as? String, let b64 = args["base64"] as? String, let base = args["base"] as? String, let d = Data(base64Encoded: b64) else { replyHandler(nil, "Bild, Pfad oder Prüfsumme fehlt."); return }
+            onStore(replyHandler) { s in Bridge.reply(try s.putImage(d, to: path, base: base)) }
+
+        case "gameLabel":
+            guard let folder = args["folder"] as? String, let color = args["color"] as? String else { replyHandler(nil, "Ordner oder Farbe fehlt."); return }
+            onStore(replyHandler) { s in try s.label(folder, color); return true }
+
+        default:
+            replyHandler(nil, "Unbekannter Befehl: \(cmd)")
+        }
+    }
+}
+
+// MARK: - App
+
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    var window: NSWindow!
+    var web: WKWebView!
+    let bridge = Bridge()
+    var popups: [NSWindow] = []
+    var activity: NSObjectProtocol?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        buildMenu()
+
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = .default()                       // Anmeldung bleibt erhalten
+        cfg.mediaTypesRequiringUserActionForPlayback = []      // Buzzernamen ohne „Ton an“-Klick
+        cfg.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "sqz")
+        cfg.setURLSchemeHandler(MediaHandler(root: ROOT, host: ALLOWED_HOST), forURLScheme: MediaHandler.scheme)
+        let marker = "window.__sqzMac = { version: \"\(APP_VERSION)\" };"
+        cfg.userContentController.addUserScript(WKUserScript(source: marker, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+
+        web = WKWebView(frame: .zero, configuration: cfg)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        if #available(macOS 13.3, *) { web.isInspectable = true }
+
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        window.title = "SQUIZZZzZ"
+        window.contentView = web
+        window.collectionBehavior = [.fullScreenPrimary]
+        window.center()
+        window.setFrameAutosaveName("Fenster")
+        window.makeKeyAndOrderFront(nil)
+
+        // Während der Show soll der Bildschirm nicht schlafen gehen
+        activity = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "SQUIZZZzZ Live-Show")
+
+        web.load(URLRequest(url: START))
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // MARK: Menü
+
+    func item(_ title: String, _ action: Selector, _ key: String, _ mods: NSEvent.ModifierFlags = [.command], target: AnyObject? = nil) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        i.keyEquivalentModifierMask = mods
+        i.target = target
+        return i
+    }
+
+    func buildMenu() {
+        let main = NSMenu()
+
+        let appMenu = NSMenu(title: "SQUIZZZzZ")
+        appMenu.addItem(item("Über SQUIZZZzZ", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""))
+        appMenu.addItem(.separator())
+        appMenu.addItem(item("SQUIZZZzZ ausblenden", #selector(NSApplication.hide(_:)), "h"))
+        appMenu.addItem(item("SQUIZZZzZ beenden", #selector(NSApplication.terminate(_:)), "q"))
+        let appItem = NSMenuItem(); appItem.submenu = appMenu; main.addItem(appItem)
+
+        let edit = NSMenu(title: "Bearbeiten")
+        edit.addItem(item("Widerrufen", Selector(("undo:")), "z"))
+        edit.addItem(item("Wiederholen", Selector(("redo:")), "z", [.command, .shift]))
+        edit.addItem(.separator())
+        edit.addItem(item("Ausschneiden", #selector(NSText.cut(_:)), "x"))
+        edit.addItem(item("Kopieren", #selector(NSText.copy(_:)), "c"))
+        edit.addItem(item("Einsetzen", #selector(NSText.paste(_:)), "v"))
+        edit.addItem(item("Alles auswählen", #selector(NSText.selectAll(_:)), "a"))
+        let editItem = NSMenuItem(); editItem.submenu = edit; main.addItem(editItem)
+
+        let view = NSMenu(title: "Darstellung")
+        view.addItem(item("Neu laden", #selector(reload), "r", target: self))
+        view.addItem(item("Vollbild", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
+        view.addItem(.separator())
+        for (i, s) in PAGES.enumerated() {
+            let m = item(s.0, #selector(openPage(_:)), String(i + 1), target: self)
+            m.representedObject = s.1
+            view.addItem(m)
+        }
+        let viewItem = NSMenuItem(); viewItem.submenu = view; main.addItem(viewItem)
+
+        let win = NSMenu(title: "Fenster")
+        win.addItem(item("Im Dock ablegen", #selector(NSWindow.performMiniaturize(_:)), "m"))
+        let winItem = NSMenuItem(); winItem.submenu = win; main.addItem(winItem)
+        NSApp.windowsMenu = win
+
+        NSApp.mainMenu = main
+    }
+
+    @objc func reload() { web.reloadFromOrigin() }
+    @objc func openPage(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, let u = URL(string: "#" + id, relativeTo: START) else { return }
+        web.load(URLRequest(url: u.absoluteURL))
+    }
+
+    // MARK: Navigation – fremde Seiten öffnen im normalen Browser
+
+    func allowedHost(_ host: String) -> Bool {
+        host == ALLOWED_HOST || host.hasSuffix(".firebaseapp.com") || host.hasSuffix(".web.app")
+            || host.hasSuffix("google.com") || host.hasSuffix(".googleapis.com") || host.hasSuffix(".gstatic.com")
+            || host.hasSuffix(".firebaseio.com") || host.hasSuffix(".firebasedatabase.app")
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.shouldPerformDownload { decisionHandler(.download); return }
+        guard let url = action.request.url, let host = url.host else { decisionHandler(.allow); return }
+        if allowedHost(host) || action.targetFrame?.isMainFrame == false {
+            decisionHandler(.allow)
+        } else {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(response.canShowMIMEType ? .allow : .download)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        var target = dir.appendingPathComponent(suggestedFilename)
+        var n = 2
+        while FileManager.default.fileExists(atPath: target.path) {
+            target = dir.appendingPathComponent("\(n) \(suggestedFilename)")
+            n += 1
+        }
+        completionHandler(target)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        NSWorkspace.shared.activateFileViewerSelecting([FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]])
+    }
+
+    // MARK: Fenster, Dialoge, Dateiauswahl
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let pv = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 700), configuration: configuration)
+        pv.navigationDelegate = self
+        pv.uiDelegate = self
+        let w = NSWindow(contentRect: pv.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.title = "Anmelden"
+        w.contentView = pv
+        w.center()
+        w.makeKeyAndOrderFront(nil)
+        popups.append(w)
+        return pv
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        if let w = webView.window, w !== window {
+            w.close()
+            popups.removeAll { $0 === w }
+        }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = NSAlert(); a.messageText = message; a.addButton(withTitle: "OK"); a.runModal()
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = NSAlert(); a.messageText = message
+        a.addButton(withTitle: "OK"); a.addButton(withTitle: "Abbrechen")
+        completionHandler(a.runModal() == .alertFirstButtonReturn)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        let a = NSAlert(); a.messageText = prompt
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24)); f.stringValue = defaultText ?? ""
+        a.accessoryView = f
+        a.addButton(withTitle: "OK"); a.addButton(withTitle: "Abbrechen")
+        a.window.initialFirstResponder = f
+        completionHandler(a.runModal() == .alertFirstButtonReturn ? f.stringValue : nil)
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = parameters.allowsMultipleSelection
+        p.canChooseDirectories = false
+        p.canChooseFiles = true
+        p.begin { r in completionHandler(r == .OK ? p.urls : nil) }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

@@ -9,7 +9,7 @@ rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 for arch in arm64 x86_64; do
-  swiftc -O -target "$arch-apple-macos13.0" -o "$OUT/pult-$arch" Sources/*.swift
+  swiftc -O -target "$arch-apple-macos13.0" -o "$OUT/pult-$arch" Sources/main.swift
 done
 lipo -create -output "$APP/Contents/MacOS/SQUIZZZzZ Pult" "$OUT/pult-arm64" "$OUT/pult-x86_64"
 
