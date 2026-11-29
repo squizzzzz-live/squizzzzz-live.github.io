@@ -1,6 +1,6 @@
 // Fragenmanager: Dateien in „00 Fragensammlung“ finden (nur lesen) und Nummern in „00 Spiele“ vergeben.
-import { readText, listDir, gameRead, gameWrite } from "./mac.js?v=202611291944";
-import { leseRunde, RUNDENDATEI } from "./fragen.js?v=202611291944";
+import { readText, listDir, gameRead, gameWrite } from "./mac.js?v=202611292133";
+import { leseRunde, RUNDENDATEI } from "./fragen.js?v=202611292133";
 
 const ALT = "00 Fragensammlung", NEU = "00 Spiele", NUMMERN = "_System/Nummern.json";
 

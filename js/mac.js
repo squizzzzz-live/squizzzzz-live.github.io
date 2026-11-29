@@ -59,6 +59,18 @@ export const gameVersion = async (path, id) => JSON.parse(await mac("gameVersion
 /** Frühere Fassung zurückholen; die jetzige bleibt selbst als Fassung erhalten. */
 export const gameRestore = async (path, id, base) => settled(await mac("gameRestore", { path, id, base }));
 
+// ---------- Medien ----------
+/** Adresse, unter der die Seite einen Film, Ton oder ein Bild zeigen kann (Pfad relativ zu SQUIZZZzZ). */
+export const mediaUrl = (path) => "sqz-media://datei/" + path.split("/").map(encodeURIComponent).join("/");
+/** { sha, size } einer Mediendatei. */
+export const mediaHash = (path) => mac("mediaHash", { path });
+/** Kopie nach „00 Spiele“; das Original wird nur gelesen. Liefert die Prüfsumme. */
+export const gameAdopt = async (from, path, base) => settled(await mac("gameAdopt", { from, path, base }));
+/** Bild (Data-URL) nach „00 Spiele“. */
+export const gameImage = async (dataUrl, path, base) => settled(await mac("gameImage", { base64: dataUrl.split(",")[1], path, base }));
+/** Finder-Etikett eines Spielordners: "orange", "gruen" oder "". */
+export const gameLabel = (folder, color) => mac("gameLabel", { folder, color });
+
 function settled(r) {
   if (r.status !== "konflikt") return r.sha;
   throw Object.assign(new Error("Die Datei wurde inzwischen an anderer Stelle geändert. Bitte neu laden."), { code: "konflikt", sha: r.sha });

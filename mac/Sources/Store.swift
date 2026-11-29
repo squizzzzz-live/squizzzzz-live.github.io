@@ -1,6 +1,6 @@
 // Schreiben im Spieleordner „00 Spiele“ (Fragenmanager, Schritt F1).
 // Grundsätze:
-//   - geschrieben werden nur .json-Dateien innerhalb von „00 Spiele“, nie daneben, nie über Verknüpfungen
+//   - geschrieben werden nur .json-Dateien und Medien (Film, Ton, Bild) innerhalb von „00 Spiele“, nie daneben, nie über Verknüpfungen
 //   - gelöscht wird nichts; die vorherige Fassung wandert vor jedem Überschreiben nach „_Versionen“
 //   - eine Datei ist immer ganz alt oder ganz neu (erst Zwischendatei, dann in einem Zug umbenennen)
 //   - wer schreibt, nennt die Prüfsumme der Fassung, die er gelesen hat; passt sie nicht mehr, wird abgelehnt
@@ -37,6 +37,19 @@ final class Store {
 
     /// Prüft einen Pfad relativ zu „00 Spiele“ und liefert seine Teile.
     static func parts(_ path: String) throws -> [String] {
+        let parts = try names(path)
+        guard parts.last!.lowercased().hasSuffix(".json") else { throw StoreError("Geschrieben werden nur .json-Dateien.") }
+        return parts
+    }
+
+    /// Wie parts, aber für Filme, Töne und Bilder.
+    static func mediaParts(_ path: String) throws -> [String] {
+        let parts = try names(path)
+        guard MediaFile.types[(parts.last! as NSString).pathExtension.lowercased()] != nil else { throw StoreError("Diese Dateiart ist hier nicht erlaubt.") }
+        return parts
+    }
+
+    private static func names(_ path: String) throws -> [String] {
         let p = path.precomposedStringWithCanonicalMapping
         let parts = p.components(separatedBy: "/")
         guard (2...5).contains(parts.count) else { throw StoreError("Pfad braucht einen Ordner und einen Dateinamen.") }
@@ -45,7 +58,6 @@ final class Store {
             let bad = c.unicodeScalars.contains { $0 == ":" || $0 == "\\" || CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) }
             if bad { throw StoreError("Ungültiges Zeichen im Pfad: „\(c)“.") }
         }
-        guard parts.last!.lowercased().hasSuffix(".json") else { throw StoreError("Geschrieben werden nur .json-Dateien.") }
         // Das Dateisystem des Macs unterscheidet Groß und klein nicht, deshalb hier auch nicht.
         guard parts[0].compare(versionsDir, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) != .orderedSame else { throw StoreError("„\(versionsDir)“ ist nur lesbar.") }
         return parts
@@ -218,5 +230,87 @@ final class Store {
     /// Holt eine frühere Fassung zurück. Die jetzige wird dabei selbst zur Fassung, es geht nichts verloren.
     func restore(_ path: String, _ id: String, base: String) throws -> WriteResult {
         try write(path, text: try readVersion(path, id), base: base)
+    }
+
+    // MARK: Filme, Töne, Bilder
+
+    /// Prüfsumme einer Datei, in Stücken gelesen.
+    static func fileSha(_ u: URL) throws -> String {
+        let fh = try FileHandle(forReadingFrom: u)
+        defer { try? fh.close() }
+        var h = SHA256()
+        while true {
+            let more: Bool = try autoreleasepool {
+                guard let d = try fh.read(upToCount: 4_000_000), !d.isEmpty else { return false }
+                h.update(data: d); return true
+            }
+            if !more { break }
+        }
+        return h.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Übernimmt eine Datei als Kopie; das Original wird nur gelesen. Auf demselben Laufwerk braucht die Kopie zunächst
+    /// keinen zusätzlichen Platz (APFS). Original und Kopie werden verglichen. base wie bei write.
+    func adopt(_ source: URL, to path: String, base: String) throws -> WriteResult {
+        let parts = try Store.mediaParts(path)
+        guard source.pathExtension.lowercased() == (parts.last! as NSString).pathExtension.lowercased() else { throw StoreError("Die Dateiart darf sich beim Übernehmen nicht ändern.") }
+        guard type(source) == .typeRegular else { throw StoreError("Original nicht gefunden.") }
+        return try locked {
+            let sha = try Store.fileSha(source)
+            return try place(parts, sha, base) { tmp in
+                guard copyfile(source.path, tmp.path, nil, copyfile_flags_t(COPYFILE_CLONE)) == 0 else { throw self.posix("Kopieren fehlgeschlagen") }
+            }
+        }
+    }
+
+    /// Legt ein Bild ab, das bisher in der alten Rundendatei steckte.
+    func putImage(_ data: Data, to path: String, base: String) throws -> WriteResult {
+        let parts = try Store.mediaParts(path)
+        guard MediaFile.types[(parts.last! as NSString).pathExtension.lowercased()]!.hasPrefix("image/") else { throw StoreError("Das ist kein Bild.") }
+        guard !data.isEmpty, data.count <= 30_000_000 else { throw StoreError("Bild ist leer oder zu groß.") }
+        return try locked {
+            try place(parts, Store.sha(data), base) { tmp in
+                guard FileManager.default.createFile(atPath: tmp.path, contents: data) else { throw StoreError("Bild lässt sich nicht speichern.") }
+            }
+        }
+    }
+
+    private func place(_ parts: [String], _ sha: String, _ base: String, _ make: (URL) throws -> Void) throws -> WriteResult {
+        let target = try locate(parts, create: true)
+        let have = type(target) == nil ? "" : try Store.fileSha(target)
+        if have == sha { return .unchanged(sha: sha) }
+        if have != base { return .conflict(sha: have) }
+        let tmp = target.deletingLastPathComponent().appendingPathComponent(".sqz-\(UUID().uuidString).tmp")
+        var done = false
+        defer { if !done { unlink(tmp.path) } }
+        try make(tmp)
+        checkpoint("Kopie fertig")
+        let fd = open(tmp.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw posix("Kopie nicht lesbar") }
+        let synced = fcntl(fd, F_FULLFSYNC) == 0 || fsync(fd) == 0
+        close(fd)
+        guard synced else { throw posix("Sichern auf die Platte fehlgeschlagen") }
+        guard try Store.fileSha(tmp) == sha else { throw StoreError("Kopie und Original stimmen nicht überein.") }
+        if !have.isEmpty {
+            // Bisherige Datei zusätzlich unter „_Versionen“ einhängen; danach tritt die neue in einem Zug an ihre Stelle.
+            let ext = (parts.last! as NSString).pathExtension
+            let keep = try locate(versionParts(parts) + ["\(Store.stamp.string(from: Date()))-\(have.prefix(8)).\(ext)"], create: true)
+            guard link(target.path, keep.path) == 0 || errno == EEXIST else { throw posix("Bisherige Datei lässt sich nicht sichern") }
+            checkpoint("Film gesichert")
+        }
+        guard rename(tmp.path, target.path) == 0 else { throw posix("Umbenennen fehlgeschlagen") }
+        done = true
+        return .written(sha: sha)
+    }
+
+    /// Finder-Etikett eines Spielordners: „orange“ = in Arbeit, „gruen“ = geprüft, "" = keins.
+    func label(_ folder: String, _ color: String) throws {
+        let parts = try Store.names(folder + "/x")
+        guard parts.count == 2, !parts[0].hasPrefix("_") else { throw StoreError("Nur Spielordner bekommen ein Etikett.") }
+        guard let n = ["": 0, "gruen": 2, "orange": 7][color] else { throw StoreError("Unbekannte Farbe.") }
+        var u = root.appendingPathComponent(parts[0], isDirectory: true)
+        guard type(root) == .typeDirectory, type(u) == .typeDirectory else { throw StoreError("Spielordner nicht gefunden.") }
+        var v = URLResourceValues(); v.labelNumber = n
+        try u.setResourceValues(v)
     }
 }

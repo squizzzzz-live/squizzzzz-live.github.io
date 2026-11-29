@@ -130,5 +130,41 @@ do {
     chmod(dir, 0o755)
     check("alter Stand bleibt", try s.read(P)!.text == json(1))
 }
+// 6 Filme und Bilder
+do {
+    let root = fresh(), s = Store(root: root), fm = FileManager.default
+    let alt = root.deletingLastPathComponent().appendingPathComponent("alt"); try fm.createDirectory(at: alt, withIntermediateDirectories: true)
+    func film(_ name: String, _ byte: UInt8) -> URL { let u = alt.appendingPathComponent(name); try! Data(repeating: byte, count: 9_000_000).write(to: u); return u }
+    let a = film("01 A.mp4", 1), b = film("02 B.mp4", 2), M = "Spiel/Medien/F0001 Clip.mp4", ziel = root.appendingPathComponent(M)
+    check("übernommen", isWritten(try s.adopt(a, to: M, base: "")))
+    check("Kopie gleich", try Store.fileSha(ziel) == Store.fileSha(a))
+    check("Prüfsumme wie am Stück", try Store.fileSha(a) == Store.sha(Data(contentsOf: a)))
+    if case .unchanged = try s.adopt(a, to: M, base: "") { check("nochmal", true) } else { check("nochmal", false) }
+    check("andere Datei ohne Stand abgelehnt", isConflict(try s.adopt(b, to: M, base: "")))
+    check("getauscht", isWritten(try s.adopt(b, to: M, base: try Store.fileSha(a))))
+    check("neue Datei da", try Store.fileSha(ziel) == Store.fileSha(b))
+    let alte = try fm.contentsOfDirectory(atPath: root.appendingPathComponent("_Versionen/" + M).path)
+    check("alte Datei gesichert", try alte.count == 1 && Store.fileSha(root.appendingPathComponent("_Versionen/\(M)/\(alte[0])")) == Store.fileSha(a))
+    try Data(repeating: 9, count: 10).write(to: ziel)
+    check("Original bleibt bei Änderung der Kopie", try Data(contentsOf: b).count == 9_000_000)
+    check("keine Zwischendateien", try fm.contentsOfDirectory(atPath: ziel.deletingLastPathComponent().path) == ["F0001 Clip.mp4"])
+    for p in ["Spiel/Medien/F.mov", "Spiel/Medien/F.json", "Spiel/Medien/F.sh", "../x.mp4", "_Versionen/a/x.mp4", "x.mp4"] { fails("Ziel \(p)") { _ = try s.adopt(a, to: p, base: "") } }
+    fails("Original fehlt") { _ = try s.adopt(alt.appendingPathComponent("weg.mp4"), to: "S/a.mp4", base: "") }
+    check("Bild", isWritten(try s.putImage(Data([1, 2, 3]), to: "Spiel/Medien/F0001 Bild.jpg", base: "")))
+    fails("Bild als Film") { _ = try s.putImage(Data([1]), to: "Spiel/Medien/F0001 Clip2.mp4", base: "") }
+    fails("leeres Bild") { _ = try s.putImage(Data(), to: "Spiel/Medien/x.jpg", base: "") }
+    try s.label("Spiel", "gruen")
+    check("Etikett grün", try URL(fileURLWithPath: root.appendingPathComponent("Spiel").path).resourceValues(forKeys: [.labelNumberKey]).labelNumber == 2)
+    try s.label("Spiel", "orange")
+    check("Etikett orange", try URL(fileURLWithPath: root.appendingPathComponent("Spiel").path).resourceValues(forKeys: [.labelNumberKey]).labelNumber == 7)
+    for (f, c) in [("_System", "gruen"), ("Nichtda", "gruen"), ("Spiel", "blau"), ("..", "gruen"), ("Spiel/Medien", "gruen")] { fails("Etikett \(f) \(c)") { try s.label(f, c) } }
+    // Auswahl der Quelldateien
+    let basis = root.deletingLastPathComponent()
+    check("Quelle erlaubt", MediaFile.resolve("alt/01 A.mp4", root: basis) != nil)
+    try fm.createSymbolicLink(at: alt.appendingPathComponent("raus.mp4"), withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))
+    for p in ["", "/etc/hosts", "../x.mp4", "alt/../../../x.mp4", "alt", "alt/raus.mp4", "alt/nix.mp4", "00 Spiele/_System/.sperre"] { check("Quelle gesperrt \(p)", MediaFile.resolve(p, root: basis) == nil) }
+    for (h, r) in [("bytes=0-1", 0..<2), ("bytes=5-", 5..<10), ("bytes=-3", 7..<10), ("bytes=8-99", 8..<10), ("bytes=10-", 10..<10)] as [(String, Range<Int>)] { check(h, MediaFile.range(h, size: 10) == r) }
+    for h in [nil, "", "bytes=a-b", "bytes=5-2", "bytes=0-1,3-4", "bytes=-0"] as [String?] { check("kein Bereich \(h ?? "nil")", MediaFile.range(h, size: 10) == nil) }
+}
 print("\(n) Prüfungen, \(bad) Fehler")
 exit(bad == 0 ? 0 : 1)

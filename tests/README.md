@@ -19,6 +19,8 @@
 
    - `node run-fragen.cjs`: Fragenmanager, liest alle echten Rundendateien auf Martins Mac (nur lesend, gibt nur Zahlen aus), dazu Doppelte und Nummern
 
+   - `node run-pruefen.cjs`: Fragenmanager F3, Dalli Deck 4 komplett prüfen und freigeben (Originale nur lesend, „00 Spiele“ in einem Wegwerf-Ordner, der liegen bleibt)
+
    Erwartet wird am Ende `ERRORS []`. Bildschirmfotos landen in `tests/e2e/shots/`.
 
 In der Cloud-Umgebung (Cowork) liegt Chromium unter `/opt/pw-browsers/chromium`. Die Skripte nehmen es dort automatisch, sonst das Chromium von Playwright.

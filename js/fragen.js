@@ -1,6 +1,6 @@
 // Fragenmanager, Schritt F2: alte Rundendateien in das neue Frageformat übersetzen, prüfen, Doppelte finden.
 // Hier wird nichts geschrieben und nichts verändert. Format: APP-007 im Vault, Abschnitt 6.
-import { parseSpeedquizzing } from "./sqq.js?v=202611291944";
+import { parseSpeedquizzing } from "./sqq.js?v=202611292133";
 
 export const FORMAT = 1;
 export const ARTEN = { multi: "multiplechoice", letters: "buchstabe", numbers: "zahl", sequence: "reihenfolge", buzz: "buzzin", nearest: "nearest" };
@@ -79,7 +79,7 @@ export function maengel(f) {
 /** Vergleichsform: Groß/klein, Satzzeichen am Rand und Leerzeichen zählen nicht, Umlaute und Ziffern schon. */
 export const norm = (s) => String(s).normalize("NFC").toLocaleLowerCase("de").replace(/[„“”"‚‘’'`´]/g, "").replace(/[–—]/g, "-").replace(/\s+/g, " ").trim().replace(/[\s?!.:…]+$/u, "");
 
-function schluessel(f) {
+export function schluessel(f) {
   const inhalt = [norm(f.text), norm(f.loesung)].join("\u0001");
   // Reihenfolge der Antworten: bei Multiple Choice egal, bei Sequence ist sie die Lösung.
   const antworten = f.antworten.map(norm); if (f.art === "multiplechoice") antworten.sort();

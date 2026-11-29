@@ -4,6 +4,7 @@
 //   1. Dateien aus ~/Desktop/SQUIZZZzZ lesen (nur lesen, nur innerhalb dieses Ordners)
 //   2. die Spiel-Steckbriefe SQ-0xx-….md aus dem Obsidian-Vault lesen (nur lesen, nur diese Dateien, kein Pfad von außen)
 //   3. .json-Dateien in ~/Desktop/SQUIZZZzZ/00 Spiele schreiben, mit früheren Fassungen (Store.swift)
+//      und Filme, Töne, Bilder dorthin kopieren bzw. im Pult zeigen (Media.swift)
 //   4. QLab per OSC steuern (Passcode liegt im Mac-Schlüsselbund, nie in der Seite)
 // Die Brücke antwortet nur der Hauptseite von squizzzzz-live.github.io über https.
 
@@ -15,6 +16,7 @@ import Security
 let ALLOWED_HOST = "squizzzzz-live.github.io"
 let DEFAULT_START = URL(string: "https://squizzzzz-live.github.io/host/")!
 let TEST_PAGE = URL(string: "https://squizzzzz-live.github.io/host/mac-test.html")!
+let QUESTIONS_PAGE = URL(string: "https://squizzzzz-live.github.io/host/fragen.html")!
 let ROOT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop/SQUIZZZzZ", isDirectory: true)
 // Obsidian-Vault in iCloud. Gelesen werden daraus nur die Steckbriefe SQ-0xx-….md direkt in diesem Ordner.
 let VAULT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/iCloud~md~obsidian/Documents/SQUIZZZzZ Operating System", isDirectory: true)
@@ -346,7 +348,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound,
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound,
                           "passcodeSet": UserDefaults.standard.bool(forKey: "qlabPasscodeSet")], nil)
 
         case "sqNotes":
@@ -433,6 +435,26 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             onStore(replyHandler) { s in Bridge.reply(try s.restore(path, id, base: base)) }
 
+        // Medien: Original nur lesen, Kopie nach „00 Spiele“.
+        case "mediaHash":
+            guard let path = args["path"] as? String, let u = MediaFile.resolve(path, root: ROOT) else { replyHandler(nil, "Datei nicht gefunden oder nicht erlaubt."); return }
+            onStore(replyHandler) { _ in
+                ["sha": try Store.fileSha(u), "size": (try u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0] as [String: Any]
+            }
+
+        case "gameAdopt":
+            guard let from = args["from"] as? String, let path = args["path"] as? String, let base = args["base"] as? String else { replyHandler(nil, "Pfad oder Prüfsumme fehlt."); return }
+            guard let u = MediaFile.resolve(from, root: ROOT) else { replyHandler(nil, "Original nicht gefunden oder nicht erlaubt."); return }
+            onStore(replyHandler) { s in Bridge.reply(try s.adopt(u, to: path, base: base)) }
+
+        case "gameImage":
+            guard let path = args["path"] as? String, let b64 = args["base64"] as? String, let base = args["base"] as? String, let d = Data(base64Encoded: b64) else { replyHandler(nil, "Bild, Pfad oder Prüfsumme fehlt."); return }
+            onStore(replyHandler) { s in Bridge.reply(try s.putImage(d, to: path, base: base)) }
+
+        case "gameLabel":
+            guard let folder = args["folder"] as? String, let color = args["color"] as? String else { replyHandler(nil, "Ordner oder Farbe fehlt."); return }
+            onStore(replyHandler) { s in try s.label(folder, color); return true }
+
         case "qlab":
             guard let address = args["address"] as? String, address.hasPrefix("/") else { replyHandler(nil, "OSC-Adresse fehlt."); return }
             let a = ((args["args"] as? [Any]) ?? []).map(Bridge.convert)
@@ -472,6 +494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         cfg.websiteDataStore = .default()                       // Anmeldung bleibt erhalten
         cfg.mediaTypesRequiringUserActionForPlayback = []      // Buzzernamen ohne „Ton an“-Klick
         cfg.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "sqz")
+        cfg.setURLSchemeHandler(MediaHandler(root: ROOT, host: ALLOWED_HOST), forURLScheme: MediaHandler.scheme)
         let marker = "window.__sqzMac = { version: \"\(APP_VERSION)\" };"
         cfg.userContentController.addUserScript(WKUserScript(source: marker, injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
@@ -535,6 +558,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         view.addItem(item("Vollbild", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
         view.addItem(.separator())
         view.addItem(item("Pult", #selector(openPult), "1", target: self))
+        view.addItem(item("Fragenmanager", #selector(openQuestions), "3", target: self))
         view.addItem(item("Mac-Test", #selector(openTest), "2", target: self))
         let viewItem = NSMenuItem(); viewItem.submenu = view; main.addItem(viewItem)
 
@@ -548,6 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     @objc func reload() { web.reloadFromOrigin() }
     @objc func openPult() { web.load(URLRequest(url: startURL)) }
+    @objc func openQuestions() { web.load(URLRequest(url: QUESTIONS_PAGE)) }
     @objc func openTest() { web.load(URLRequest(url: TEST_PAGE)) }
 
     @objc func setPasscode() {
