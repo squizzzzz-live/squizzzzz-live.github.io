@@ -1,17 +1,19 @@
-// Neue Plattform, Bereich „Abend vorbereiten“. Steckbriefe und Filme werden nur gelesen, „00 Spiele“ liegt in einem Wegwerf-Ordner.
+// Neue Plattform, Bereich „Abend vorbereiten“. Steckbriefe und Filme werden nur gelesen, „00 SQUIZZZzZe“ liegt in einem Wegwerf-Ordner.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
-const ROOT = path.join(os.homedir(), 'Desktop/SQUIZZZzZ'), B = 'http://localhost:8770', TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sqz-ab-')), NEU = path.join(TMP, '00 Spiele');
+const ROOT = path.join(os.homedir(), 'Desktop/SQUIZZZzZ'), B = 'http://localhost:8770', TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sqz-ab-')), NEU = path.join(TMP, '00 SQUIZZZzZe');
 const VAULT = path.join(os.homedir(), 'Library/Mobile Documents/iCloud~md~obsidian/Documents/SQUIZZZzZ Operating System'), sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
 let n = 0, bad = 0, writes = 0, voll = false; const ok = (name, c, info = '') => { n++; if (!c) { bad++; console.log('FEHLER', name, String(info).slice(0, 400)); } };
-const echt = (p) => (p === '00 Spiele' || p.startsWith('00 Spiele/') ? path.join(TMP, p) : path.join(ROOT, p));
+const echt = (p) => (p === '00 SQUIZZZzZe' || p.startsWith('00 SQUIZZZzZe/') ? path.join(TMP, p) : path.join(ROOT, p));
 const mac = async ({ cmd, args: a }) => {
-  if (cmd === 'info') return { version: 'test', games: true, media: true, rootFound: true };
+  if (cmd === 'info') return { version: 'test', games: true, media: true, gamesDir: '00 SQUIZZZzZe', rootFound: true };
   if (cmd === 'sqNotes') return { notes: fs.readdirSync(VAULT).filter((f) => /^SQ-0\d\d-.*\.md$/.test(f)).map((name) => ({ name, text: fs.readFileSync(path.join(VAULT, name), 'utf8') })), pending: [] };
-  if (cmd === 'list') { let l = fs.readdirSync(echt(a.path), { withFileTypes: true }); if (a.path === '') l = [...l.filter((e) => e.name !== '00 Spiele'), ...fs.readdirSync(TMP, { withFileTypes: true })]; return l.filter((e) => !e.name.startsWith('.')).map((e) => ({ name: e.name, dir: e.isDirectory(), size: 0 })); }
+  if (cmd === 'list') { let l = fs.readdirSync(echt(a.path), { withFileTypes: true }); if (a.path === '') l = [...l.filter((e) => e.name !== '00 SQUIZZZzZe'), ...fs.readdirSync(TMP, { withFileTypes: true })]; return l.filter((e) => !e.name.startsWith('.')).map((e) => ({ name: e.name, dir: e.isDirectory(), size: 0 })); }
   if (cmd === 'gameRead') { const z = path.join(NEU, a.path); if (!fs.existsSync(z)) return null; const t = fs.readFileSync(z, 'utf8'); return { text: t, sha: sha(t) }; }
   if (cmd === 'gameWrite') { if (voll) throw new Error('Platte voll (Test)'); const z = path.join(NEU, a.path), have = fs.existsSync(z) ? sha(fs.readFileSync(z)) : ''; if (have !== a.base) return { status: 'konflikt', sha: have }; fs.mkdirSync(path.dirname(z), { recursive: true }); fs.writeFileSync(z, a.text); writes++; return { status: 'geschrieben', sha: sha(a.text) }; }
   throw new Error('nicht erlaubt: ' + cmd);
 };
+// Taschenangaben nur zur Laufzeit aus dem Steckbrief: für Money Bag sind sie Lösungen
+const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) => f.startsWith('SQ-001'))), 'utf8').split('## Tasche')[1].split('\n').filter((l) => l.startsWith('|'))[2].split('|').slice(2, 6).map((x) => x.trim());
 (async () => {
   const br = await chromium.launch(), page = await (await br.newContext({ viewport: { width: 1440, height: 1100 } })).newPage(), errs = [];
   page.on('pageerror', (e) => errs.push(e.message)); await page.exposeFunction('__mac', mac); await page.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });
@@ -26,7 +28,7 @@ const mac = async ({ cmd, args: a }) => {
   // Runden
   await klick('[data-a=katalog][data-v=h1]'); await page.fill('#spielsuche', 'dalli'); ok('Suche behält Cursor', await page.evaluate(() => document.activeElement.id === 'spielsuche')); ok('ein Spiel', (await page.$$('.game')).length === 1); await shot('2-katalog');
   await klick('[data-a=spiel]'); ok('fünf Decks', (await page.$$('[data-a=deck]')).length === 5); await page.click('[data-a=deck]:has-text("Around the World")'); await warte(); await shot('3-runde'); ok('eingefügt', (await zeilen('h1')).join() === 'Dalli-SQUIZZZzZ'); let t = await text();
-  ok('Details', t.includes('RUNDE · SQ-001') && t.includes('Kelly Bag 28') && t.includes('Frage aufs Handy') && t.includes('im Fragenmanager prüfen')); ok('Buzzin ohne Countdown', !t.includes('Antwortzeit'));
+  ok('Details', t.includes('RUNDE · SQ-001') && t.includes(TASCHE[1]) && t.includes('Frage aufs Handy') && t.includes('im Fragenmanager prüfen')); ok('Buzzin ohne Countdown', !t.includes('Antwortzeit'));
   await klick('[data-a=katalog][data-v=h1]'); await page.fill('#spielsuche', 'kraut'); await klick('[data-a=spiel]'); await page.click('[data-a=deck] >> nth=0'); await warte(); ok('Keypad-Einstellungen', (await text()).includes('Zeit getrennt starten')); await klick('[data-a=flip][data-v=zwei]');
   await klick('[data-a=katalog][data-v=reserve]'); await page.fill('#spielsuche', 'struktur'); await klick('[data-a=spiel]'); await page.click('[data-a=deck] >> nth=0'); await warte(); ok('Reserve', (await zeilen('reserve')).length === 1);
   const vor = await page.$$eval('.mile .t', (l) => l.at(-1).textContent); await klick('[data-a=reserve]'); ok('eingeplant', (await zeilen('reserve')).length === 0 && (await zeilen('h2')).length === 2); const nach = await page.$$eval('.mile .t', (l) => l.at(-1).textContent); ok('Ende später', nach > vor, vor + ' ' + nach); await klick('[data-a=reserve]');
@@ -48,8 +50,8 @@ const mac = async ({ cmd, args: a }) => {
   const f = json(); f.name = 'fremd'; fs.writeFileSync(P, JSON.stringify(f)); await klick('.blk[data-v=n2]'); await klick('[data-a=flip][data-v=zeit]'); await gesp(); ok('Konflikt', (await text()).includes('anderer Stelle geändert') && json().name === 'fremd' && await page.$eval('#abname', (e) => e.value === 'fremd'));
   voll = true; await klick('.blk[data-v=n2]'); await klick('[data-a=flip][data-v=zeit]'); await gesp(); ok('Fehler gemeldet', (await text()).includes('Nicht gespeichert')); voll = false; await klick('[data-a=flip][data-v=zwei]'); await gesp(); ok('danach gespeichert', json().blocks.find((b) => b.id === 'n2').settings.zeit === false);
   // Freigegebener Block aus dem Fragenmanager
-  fs.mkdirSync(NEU + '/Dalli-SQUIZZZzZ/Blöcke', { recursive: true }); const bl = { format: 1, name: 'Around the World', spiel: 'Dalli-SQUIZZZzZ', fragen: ['F0001', 'F0002'], quelle: { datei: '00 Fragensammlung/Dalli-SQUIZZZzZ/00 Decks/04 Around the World/04 DalliSQUIZZZzZ_AroundTheWorld.sqb', stellen: {} }, freigabe: null };
-  const BP = NEU + '/Dalli-SQUIZZZzZ/Blöcke/Around the World.json'; fs.writeFileSync(BP, JSON.stringify(bl)); await start(); ok('in Prüfung', await page.$eval('.blk[data-v=n1]', (e) => e.textContent.includes('noch nicht freigegeben'))); fs.writeFileSync(BP, JSON.stringify({ ...bl, freigabe: { am: '2026-11-29' } })); await start(); ok('bereit', await page.$eval('.blk[data-v=n1]', (e) => e.textContent.includes('bereit')));
+  fs.mkdirSync(NEU + '/Dalli-SQUIZZZzZ/Decks', { recursive: true }); const bl = { format: 1, name: 'Around the World', squizzzzz: 'Dalli-SQUIZZZzZ', fragen: ['F0001', 'F0002'], quelle: { datei: '00 Fragensammlung/Dalli-SQUIZZZzZ/00 Decks/04 Around the World/04 DalliSQUIZZZzZ_AroundTheWorld.sqb', stellen: {} }, freigabe: null };
+  const BP = NEU + '/Dalli-SQUIZZZzZ/Decks/Around the World.json'; fs.writeFileSync(BP, JSON.stringify(bl)); await start(); ok('in Prüfung', await page.$eval('.blk[data-v=n1]', (e) => e.textContent.includes('noch nicht freigegeben'))); fs.writeFileSync(BP, JSON.stringify({ ...bl, freigabe: { am: '2026-11-29' } })); await start(); ok('bereit', await page.$eval('.blk[data-v=n1]', (e) => e.textContent.includes('bereit')));
   // Zweiter Abend übernimmt den Rahmen mit Filmen, aber keine Runden
   await klick('[data-a=alle]'); await page.fill('#neuname', 'Zweiter'); await page.press('#neuname', 'Enter'); await warte(200); await ruhe(); ok('Rahmen vom letzten Abend', await page.$eval('.blk[data-v=p2]', (e) => e.textContent.includes('bereit')) && (await zeilen('h1')).length === 0); ok('zwei Abende', fs.readdirSync(NEU + '/_Abende').length === 2);
   await page.setViewportSize({ width: 820, height: 1000 }); await warte(); await shot('5-schmal'); ok('kein Querrollen', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); ok('keine Seitenfehler', !errs.length, errs.join());

@@ -1,8 +1,9 @@
 // Bereich „Abend vorbereiten“ nach dem abgestimmten Entwurf. Rechnen und Speichern: abend-werk.js.
-import { isMac, mac, mediaUrl } from "./mac.js?v=202611292225";
-import { kopf } from "./kopf.js?v=202611292225";
-import { waehleDatei } from "./dateiwahl.js?v=202611292225";
-import * as A from "./abend-werk.js?v=202611292225";
+import { isMac, mac, mediaUrl } from "./mac.js?v=202611292305";
+import { kopf } from "./kopf.js?v=202611292305";
+import { setzeOrdner } from "./ordner.js?v=202611292305";
+import { waehleDatei } from "./dateiwahl.js?v=202611292305";
+import * as A from "./abend-werk.js?v=202611292305";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -39,7 +40,7 @@ function setze(id, patch, zeichnen = true) { s.x.abend.blocks = s.x.abend.blocks
 // ---------- Laden ----------
 async function tue(text, work) { s.busy = text; s.fehler = ""; s.hinweis = ""; zeichne(); try { await work(); } catch (e) { s.fehler = e.message || String(e); } s.busy = ""; zeichne(); }
 async function lade() {
-  const info = await mac("info"); if (!info.games) throw new Error("Diese Mac-App ist zu alt.");
+  const info = await mac("info"); if (!info.games) throw new Error("Diese Mac-App ist zu alt."); setzeOrdner(info);
   const [r, kat] = [await A.abende(), await A.katalog().catch((e) => { s.fehler = "Steckbriefe nicht lesbar: " + (e.message || e); return null; })];
   s.liste = r.liste; s.kat = kat; if (r.fehler.length) s.fehler = "Nicht lesbar: " + r.fehler.join(", ");
   if (s.x) { const neu = r.liste.find((l) => l.pfad === s.x.pfad); if (neu && !schmutzig) s.x = neu; }
@@ -57,13 +58,13 @@ function zeichne() {
 }
 function auswahl(oben) {
   return `<div class="page">${kopf("abend")}<main class="mid"><h1>Welcher Abend?</h1>${oben}${s.liste ? `
-    <form class="row" data-form="neu"><input class="inp" style="max-width:360px" id="neuname" placeholder="Name des neuen SQUIZZZzZes" aria-label="Name des neuen SQUIZZZzZes"><button class="prim">Neuen Abend anlegen</button></form>
+    <form class="row" data-form="neu"><input class="inp" style="max-width:360px" id="neuname" placeholder="Name des neuen Abends" aria-label="Name des neuen Abends"><button class="prim">Neuen Abend anlegen</button></form>
     <div>${s.liste.map((l) => `<button type="button" class="line" style="grid-template-columns:minmax(0,1fr) auto" data-a="oeffne" data-v="${esc(l.pfad)}"><b>${esc(l.abend.name)}</b><span class="muted">geändert ${new Date(l.abend.geaendert).toLocaleDateString("de-DE")}</span></button>`).join("")}</div>` : ""}</main></div>`;
 }
 function seite(oben) {
   const a = s.x.abend, z = A.zeitplan(a), todos = a.blocks.map((b) => [b, warn(b)]).filter(([, w]) => w), res = a.blocks.filter((b) => b.type === "runde" && b.reserve).length;
   const std = z.gesamt >= 60 ? `ca. ${Math.floor(z.gesamt / 60)} h ${z.gesamt % 60 ? (z.gesamt % 60) + " min" : ""}` : `ca. ${z.gesamt} min`;
-  const name = `<input class="abname" id="abname" aria-label="Name des SQUIZZZzZes" value="${esc(a.name)}">`;
+  const name = `<input class="abname" id="abname" aria-label="Name des Abends" value="${esc(a.name)}">`;
   const rechts = `<span class="small muted" id="stand" role="status"></span><button type="button" class="quiet c" data-a="alle">Alle Abende</button><span class="code"><span>Spielcode</span><b>${esc(a.code)}</b></span>`;
   return `<div class="page ab">${kopf("abend", rechts, name)}${oben}
     <section class="ab4" aria-label="Überblick"><div class="box s3"><div class="bhead"><h2>Der Abend auf einen Blick</h2><span class="small">Spiel ${std}, ${z.runden} ${z.runden === 1 ? "Runde" : "Runden"}${res ? `<span class="muted">, + ${res} ${res === 1 ? "Reserverunde" : "Reserverunden"}, nicht im Zeitplan</span>` : ""}</span></div><ol class="mile">${meilen(a, z)}</ol></div>
@@ -128,7 +129,7 @@ function katListe() {
 }
 function katalog() {
   return `<div class="katk"><div><span class="kind">RUNDE HINZUFÜGEN</span><h2>${{ h1: "in die Erste Hälfte", h2: "in die Zweite Hälfte", reserve: "als Reserve" }[s.target]}</h2></div><button type="button" class="zu" data-a="katzu" aria-label="Katalog schließen">${svg('<path d="M6 6l12 12M18 6L6 18"/>', 18, 2.5)}</button></div>
-    <label class="lab" for="spielsuche">Spiel suchen</label><input class="inp dunkel" id="spielsuche" type="search" value="${esc(s.q)}" placeholder="Name, Buzzin, Film …"><div class="chips">${CHIPS.map((c) => `<button type="button" class="chip2" data-a="chip" data-v="${c}" aria-pressed="${s.chip === c}">${c}</button>`).join("")}</div><div class="kat" id="katliste">${katListe()}</div>`;
+    <label class="lab" for="spielsuche">SQUIZZZzZ suchen</label><input class="inp dunkel" id="spielsuche" type="search" value="${esc(s.q)}" placeholder="Name, Buzzin, Film …"><div class="chips">${CHIPS.map((c) => `<button type="button" class="chip2" data-a="chip" data-v="${c}" aria-pressed="${s.chip === c}">${c}</button>`).join("")}</div><div class="kat" id="katliste">${katListe()}</div>`;
 }
 
 // ---------- Bedienung ----------

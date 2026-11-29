@@ -127,6 +127,9 @@ export function dauerRange(s) {
   return { min, max };
 }
 
+/** Taschen aus allen Steckbriefen: Nummer → { designer, name, farbe, preis }. Master ist Alains Taschensammlung. */
+export const taschen = (games) => new Map(games.filter((g) => g.taschenInfo && g.tasche).map((g) => [parseInt(g.tasche, 10), g.taschenInfo]));
+
 /** Deck-Name für den Rundentitel – weggelassen, wenn er nur der Spielname als Dateiname ist („00 KrautUndRueben“). */
 const simple = (s) => s.normalize("NFC").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]/g, "");
 export function deckLabel(g, d) {

@@ -1,5 +1,6 @@
 // Fragenmanager F2: liest auf Martins Mac alle echten Rundendateien (nur lesend) und gibt nur Zahlen aus, keine Inhalte.
 // Geschrieben wird ausschließlich in einen Nachbau im Arbeitsspeicher.
+const V_ = require('fs').readFileSync(__dirname + '/.work/app/index.html', 'utf8').match(/sqz-build" content="(\d+)/)[1];
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.join(require('os').homedir(), 'Desktop/SQUIZZZzZ'), B = 'http://localhost:8770';
 const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
@@ -13,10 +14,10 @@ const stand = () => { const m = {}; for (const p of walk(path.join(ROOT, '00 Fra
   await page.exposeFunction('__mac', async ({ cmd, args: a }) => {
     if (cmd === 'read') return fs.readFileSync(path.join(ROOT, a.path), 'utf8');
     if (cmd === 'list') {
-      if (a.path === '') return [{ name: '00 Fragensammlung', dir: true }, ...(Object.keys(spiele).length || Object.keys(extra).length ? [{ name: '00 Spiele', dir: true }] : [])];
-      if (a.path.startsWith('00 Spiele')) {
+      if (a.path === '') return [{ name: '00 Fragensammlung', dir: true }, ...(Object.keys(spiele).length || Object.keys(extra).length ? [{ name: '00 SQUIZZZzZe', dir: true }] : [])];
+      if (a.path.startsWith('00 SQUIZZZzZe')) {
         if (a.path === extra.kaputt) throw new Error('Ordner nicht lesbar');
-        const pre = a.path === '00 Spiele' ? '' : a.path.slice(10) + '/', s = new Map();
+        const pre = a.path === '00 SQUIZZZzZe' ? '' : a.path.slice(14) + '/', s = new Map();
         for (const p of [...Object.keys(spiele), ...(extra.dateien || [])]) if (p.startsWith(pre)) { const r = p.slice(pre.length).split('/'); s.set(r[0], r.length > 1); }
         return [...s].map(([name, dir]) => ({ name, dir }));
       }
@@ -31,10 +32,10 @@ const stand = () => { const m = {}; for (const p of walk(path.join(ROOT, '00 Fra
     }
     throw new Error('nicht erlaubt: ' + cmd);
   });
-  await page.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });
+  await page.addInitScript((v) => { window.V = v; }, V_); await page.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });
   await page.goto(B + '/version.json');
   const r = await page.evaluate(async () => {
-    const A = await import('/app/js/fragen-ablage.js'), F = await import('/app/js/fragen.js');
+    (await import('/app/js/ordner.js?v=' + V)).setzeOrdner({ gamesDir: '00 SQUIZZZzZe' }); const A = await import('/app/js/fragen-ablage.js?v=' + V), F = await import('/app/js/fragen.js?v=' + V);
     const { dateien, fehler } = await A.findeRunden(), g = await A.leseAlle(dateien);
     const alle = g.runden.flatMap((x) => x.fragen), d = F.findeDoppelte(alle), zaehl = (l) => l.reduce((m, k) => (m[k] = (m[k] || 0) + 1, m), {});
     const mehrfach = (s) => d.filter((x) => x.stufe === s).reduce((z, x) => z + x.eintraege.length - 1, 0);
@@ -51,7 +52,7 @@ const stand = () => { const m = {}; for (const p of walk(path.join(ROOT, '00 Fra
 
   // Mängel, Doppelte, Reparatur an erfundenen Fragen
   const k = await page.evaluate(async () => {
-    const F = await import('/app/js/fragen.js');
+    const F = await import('/app/js/fragen.js?v=' + V);
     const x = (game, body) => `<?xml version="1.0"?><round><game>${game}</game><questions>${body}</questions></round>`;
     const q = (o) => `<question><id>${o.id || ''}</id><q>${o.q || ''}</q><user_view>${o.v || ''}</user_view><short_answer>${o.s || ''}</short_answer><long_answer>${o.l || ''}</long_answer>${o.o ? '<options>' + o.o.map((t) => `<option>${t}</option>`).join('') + '</options>' : ''}${o.p ? `<picture>${o.p}</picture>` : ''}</question>`;
     const P = '00 Fragensammlung/Testspiel/Deck/x.sqq', lies = (g, ...l) => F.leseRunde(x(g, l.map(q).join('')), P);
@@ -67,13 +68,13 @@ const stand = () => { const m = {}; for (const p of walk(path.join(ROOT, '00 Fra
   ok('Doppelte', JSON.stringify(k.d) === JSON.stringify(['gleich2', 'bild3', 'aehnlich4']), JSON.stringify(k.d)); ok('kaputte Datei gemeldet', k.kaputt.includes('keine lesbare'));
 
   // Nummern
-  const nr = (a, z) => page.evaluate(async ([a, z]) => { try { return await (await import('/app/js/fragen-ablage.js')).vergebeNummern(a, z); } catch (e) { return 'FEHLER ' + e.message; } }, [a, z]);
+  const nr = (a, z) => page.evaluate(async ([a, z]) => { try { return await (await import('/app/js/fragen-ablage.js?v=' + V)).vergebeNummern(a, z); } catch (e) { return 'FEHLER ' + e.message; } }, [a, z]);
   ok('erste', (await nr('F', 3)).join() === 'F0001,F0002,F0003'); ok('weiter', (await nr('F', 1)).join() === 'F0004'); ok('Filme eigene Zählung', (await nr('M', 1)).join() === 'M0001');
   extra.dateien = ['_Versionen/Dalli/Fragen/F0110.json/2026.json', 'Dalli/Medien/M0007 Film.mp4', 'Dalli/Fragen/F01.json']; ok('auch frühere Fassungen zählen', (await nr('F', 1)).join() === 'F0111'); ok('M nach Datei', (await nr('M', 1)).join() === 'M0008');
   stoer = 2; ok('jemand schneller', (await nr('F', 1)).join() === 'F0118');
   const zugleich = await Promise.all([nr('F', 5), nr('F', 5), nr('F', 5)]); ok('gleichzeitig ohne Doppelte', new Set(zugleich.flat()).size === 15, JSON.stringify(zugleich));
   extra.dateien.push('A/F9999 Clip.mp4'); ok('fünfstellig', (await nr('F', 1)).join() === 'F10000');
-  extra.kaputt = '00 Spiele/Dalli'; ok('unlesbarer Ordner: keine Nummer', String(await nr('F', 1)).startsWith('FEHLER')); extra.kaputt = null;
+  extra.kaputt = '00 SQUIZZZzZe/Dalli'; ok('unlesbarer Ordner: keine Nummer', String(await nr('F', 1)).startsWith('FEHLER')); extra.kaputt = null;
   const gut = spiele['_System/Nummern.json']; spiele['_System/Nummern.json'] = '{"format":2}'; ok('fremdes Format: keine Nummer', String(await nr('F', 1)).startsWith('FEHLER')); spiele['_System/Nummern.json'] = gut;
   for (const [a, z] of [['X', 1], ['F', 0], ['F', 1.5], ['F', 9999]]) ok('ungültig ' + a + z, String(await nr(a, z)).startsWith('FEHLER'));
   ok('keine Seitenfehler', !errs.length, errs.join());

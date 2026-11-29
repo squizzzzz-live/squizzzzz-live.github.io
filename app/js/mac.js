@@ -28,7 +28,7 @@ export async function readBlob(path) {
 /** Ordnerinhalt: [{ name, dir, size }] */
 export const listDir = (path) => mac("list", { path });
 
-// ---------- Spieleordner „00 Spiele“ (Pfade relativ dazu, nur .json) ----------
+// ---------- Spieleordner „00 SQUIZZZzZe“ (Pfade relativ dazu, nur .json) ----------
 // Ab Mac-App mit info.games === true. Gelöscht wird nie; frühere Fassungen liegen in „_Versionen“.
 
 /** { data, sha } oder null, wenn es die Datei noch nicht gibt. */
@@ -64,9 +64,9 @@ export const gameRestore = async (path, id, base) => settled(await mac("gameRest
 export const mediaUrl = (path) => "sqz-media://datei/" + path.split("/").map(encodeURIComponent).join("/");
 /** { sha, size } einer Mediendatei. */
 export const mediaHash = (path) => mac("mediaHash", { path });
-/** Kopie nach „00 Spiele“; das Original wird nur gelesen. Liefert die Prüfsumme. */
+/** Kopie nach „00 SQUIZZZzZe“; das Original wird nur gelesen. Liefert die Prüfsumme. */
 export const gameAdopt = async (from, path, base) => settled(await mac("gameAdopt", { from, path, base }));
-/** Bild (Data-URL) nach „00 Spiele“. */
+/** Bild (Data-URL) nach „00 SQUIZZZzZe“. */
 export const gameImage = async (dataUrl, path, base) => settled(await mac("gameImage", { base64: dataUrl.split(",")[1], path, base }));
 /** Finder-Etikett eines Spielordners: "orange", "gruen" oder "". */
 export const gameLabel = (folder, color) => mac("gameLabel", { folder, color });

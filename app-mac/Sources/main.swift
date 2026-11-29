@@ -3,7 +3,7 @@
 // Sie gibt der Seite, was ein Browser nicht kann:
 //   1. Dateien aus ~/Desktop/SQUIZZZzZ lesen und Filme, Töne, Bilder daraus zeigen (nur lesen)
 //   2. die Spiel-Steckbriefe SQ-0xx-….md aus dem Obsidian-Vault lesen (nur lesen, kein Pfad von außen)
-//   3. in ~/Desktop/SQUIZZZzZ/00 Spiele schreiben, mit früheren Fassungen (Store.swift)
+//   3. in ~/Desktop/SQUIZZZzZ/00 SQUIZZZzZe schreiben, mit früheren Fassungen (Store.swift)
 // Die Brücke antwortet nur der Hauptseite von squizzzzz-live.github.io unter /app/ über https.
 
 import Cocoa
@@ -12,14 +12,16 @@ import WebKit
 let ALLOWED_HOST = "squizzzzz-live.github.io"
 let START = URL(string: "https://squizzzzz-live.github.io/app/")!
 // Bereiche der Seite, wie im Menü der Seite selbst
-let PAGES = [("Abend vorbereiten", "abend"), ("Spieler", "spieler"), ("Fragenmanager", "fragen"), ("Show", "show")]
+let PAGES = [("Fragenmanager", "fragen"), ("Abend vorbereiten", "abend"), ("Spieler", "spieler"), ("Show", "show")]
 let ROOT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop/SQUIZZZzZ", isDirectory: true)
 // Obsidian-Vault in iCloud. Gelesen werden daraus nur die Steckbriefe SQ-0xx-….md direkt in diesem Ordner.
 let VAULT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/iCloud~md~obsidian/Documents/SQUIZZZzZ Operating System", isDirectory: true)
 let MAX_NOTE = 1_000_000
 func isSteckbrief(_ name: String) -> Bool { name.range(of: #"^SQ-0\d\d-[^/]*\.md$"#, options: .regularExpression) != nil }
 let APP_VERSION = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
-let GAMES = ROOT.appendingPathComponent("00 Spiele", isDirectory: true)
+// Ordner, in den die App schreibt. Hieß bis Version 1.0.1 „00 Spiele“ und wird beim ersten Start umbenannt.
+let GAMES_NAME = "00 SQUIZZZzZe"
+let GAMES = ROOT.appendingPathComponent(GAMES_NAME, isDirectory: true)
 let MAX_READ = 80_000_000
 
 // MARK: - Brücke Seite ⇄ Mac
@@ -32,7 +34,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     func onStore(_ replyHandler: @escaping (Any?, String?) -> Void, _ work: @escaping (Store) throws -> Any?) {
         storeQueue.async {
             do {
-                // „00 Spiele“ wird nur in einem vorhandenen, echten Ordner SQUIZZZzZ angelegt.
+                // Der Ordner wird nur in einem vorhandenen, echten Ordner SQUIZZZzZ angelegt.
                 var isDir: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir), isDir.boolValue else { throw StoreError("Ordner SQUIZZZzZ nicht gefunden.") }
                 let out = try work(self.store)
@@ -77,7 +79,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -138,7 +140,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
             }
 
-        // Spieleordner: Pfade sind relativ zu „00 Spiele“. Regeln und Prüfungen stehen in Store.swift.
+        // Spieleordner: Pfade sind relativ zu diesem Ordner. Regeln und Prüfungen stehen in Store.swift.
         case "gameRead":
             guard let path = args["path"] as? String else { replyHandler(nil, "Pfad fehlt."); return }
             onStore(replyHandler) { s in try s.read(path).map { ["text": $0.text, "sha": $0.sha] } }
@@ -163,7 +165,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             onStore(replyHandler) { s in Bridge.reply(try s.restore(path, id, base: base)) }
 
-        // Medien: Original nur lesen, Kopie nach „00 Spiele“.
+        // Medien: Original nur lesen, Kopie nach „00 SQUIZZZzZe“.
         case "mediaHash":
             guard let path = args["path"] as? String, let u = MediaFile.resolve(path, root: ROOT) else { replyHandler(nil, "Datei nicht gefunden oder nicht erlaubt."); return }
             onStore(replyHandler) { _ in
@@ -199,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var activity: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Store.adoptOldFolder(ROOT.appendingPathComponent("00 Spiele", isDirectory: true), as: GAMES)
         buildMenu()
 
         let cfg = WKWebViewConfiguration()

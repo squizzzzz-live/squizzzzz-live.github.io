@@ -166,5 +166,15 @@ do {
     for (h, r) in [("bytes=0-1", 0..<2), ("bytes=5-", 5..<10), ("bytes=-3", 7..<10), ("bytes=8-99", 8..<10), ("bytes=10-", 10..<10)] as [(String, Range<Int>)] { check(h, MediaFile.range(h, size: 10) == r) }
     for h in [nil, "", "bytes=a-b", "bytes=5-2", "bytes=0-1,3-4", "bytes=-0"] as [String?] { check("kein Bereich \(h ?? "nil")", MediaFile.range(h, size: 10) == nil) }
 }
+// 7 Früherer Ordner wird einmal umbenannt, nie überschrieben
+do {
+    let fm = FileManager.default, alt = fresh(), neu = alt.deletingLastPathComponent().appendingPathComponent("00 SQUIZZZzZe")
+    _ = try Store(root: alt).write(P, text: json(1), base: "")
+    Store.adoptOldFolder(alt, as: neu)
+    check("umbenannt", try Store(root: neu).read(P)?.text == json(1) && !fm.fileExists(atPath: alt.path))
+    Store.adoptOldFolder(alt, as: neu); check("ohne alten Ordner nichts", try Store(root: neu).read(P)?.text == json(1))
+    _ = try Store(root: alt).write(P, text: json(2), base: "")
+    Store.adoptOldFolder(alt, as: neu); check("beide da: nichts angefasst", try Store(root: neu).read(P)?.text == json(1) && Store(root: alt).read(P)?.text == json(2))
+}
 print("\(n) Prüfungen, \(bad) Fehler")
 exit(bad == 0 ? 0 : 1)

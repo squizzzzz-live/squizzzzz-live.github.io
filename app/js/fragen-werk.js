@@ -1,11 +1,11 @@
-// Fragenmanager F3: alte Blöcke in „00 Spiele“ übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
+// Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202611292225";
-import { FORMAT, leseRunde, maengel, schluessel } from "./fragen.js?v=202611292225";
-import { vergebeNummern } from "./fragen-ablage.js?v=202611292225";
-import { mapByNumber } from "./clipmap.js?v=202611292225";
+import { listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202611292305";
+import { FORMAT, leseRunde, maengel, schluessel } from "./fragen.js?v=202611292305";
+import { vergebeNummern } from "./fragen-ablage.js?v=202611292305";
+import { NEU } from "./ordner.js?v=202611292305";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202611292305";
 
-export const NEU = "00 Spiele";
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 export const ROLLE_ART = { clip: /\.(mp4|mov|m4v)$/i, aufloesung: /\.(mp4|mov|m4v|jpe?g|png|gif|webp|heic)$/i, bild: /\.(jpe?g|png|gif|webp|heic)$/i, ton: /\.(mp3|wav|aiff?|m4a|aac)$/i };
 const VERZEICHNIS = "_System/Fragenverzeichnis.json";
@@ -21,7 +21,7 @@ export function sichererName(s) {
   return n;
 }
 const fragePfad = (spiel, nr) => `${spiel}/Fragen/${nr}.json`;
-export const blockPfad = (spiel, name) => `${spiel}/Blöcke/${sichererName(name)}.json`;
+export const blockPfad = (spiel, name) => `${spiel}/Decks/${sichererName(name)}.json`;
 
 async function dateien(dir) { try { return (await listDir(dir)).filter((f) => !f.dir).map((f) => f.name); } catch (e) { if (await gibtEs(dir)) throw e; return []; } }
 async function gibtEs(dir) {
@@ -31,7 +31,7 @@ async function gibtEs(dir) {
 }
 
 // ---------- Überblick ----------
-/** Alle Spielordner in „00 Spiele“. */
+/** Alle Spielordner in „00 SQUIZZZzZe“. */
 export async function spiele() {
   if (!(await gibtEs(NEU))) return [];
   return (await listDir(NEU)).filter((f) => f.dir && !f.name.startsWith("_")).map((f) => f.name.normalize("NFC"));
@@ -40,16 +40,16 @@ export async function spiele() {
 /** Alle Blöcke: [{ spiel, pfad, sha, block }] · unlesbare in fehler. */
 export async function alleBloecke() {
   const liste = [], fehler = [];
-  for (const spiel of await spiele()) for (const n of await dateien(`${NEU}/${spiel}/Blöcke`)) {
+  for (const spiel of await spiele()) for (const n of await dateien(`${NEU}/${spiel}/Decks`)) {
     if (!/\.json$/i.test(n)) continue;
-    const pfad = `${spiel}/Blöcke/${n.normalize("NFC")}`;
+    const pfad = `${spiel}/Decks/${n.normalize("NFC")}`;
     try { const r = await gameRead(pfad); if (r) { pruefeFormat(r.data); liste.push({ spiel, pfad, sha: r.sha, block: r.data }); } } catch (e) { fehler.push({ pfad, grund: e.message || String(e) }); }
   }
   return { liste, fehler };
 }
 function pruefeFormat(d) { if (d.format !== FORMAT) throw new Error("Unbekanntes Format, die Datei bleibt unberührt."); }
 
-/** Alle Fragen aus „00 Spiele“: [{ spiel, f }]. */
+/** Alle Fragen aus „00 SQUIZZZzZe“: [{ spiel, f }]. */
 export async function alleFragen() {
   const out = [];
   for (const spiel of await spiele()) for (const n of await dateien(`${NEU}/${spiel}/Fragen`)) {
@@ -76,7 +76,11 @@ export async function dateiVorschlag(runde, medien) {
   const out = runde.fragen.map(() => ({})), bedarf = runde.fragen.map((e) => (e.bild ? ["bild"] : []));
   let unklar = [];
   if (art) {
-    const r = mapByNumber(namen, art, n), rolle = art === "video" ? "clip" : "ton";
+    const r = mapByNumber(namen, art, n);
+    // Ein oder zwei Clips ohne Nummer und keiner mit: ein Clip für das ganze Deck (Muhviestar, Zehnerkarte).
+    const ohne = namen.filter((x) => !x.startsWith(".") && !/^n\./i.test(x) && (VIDEO.test(x) || AUDIO.test(x)));
+    if (!r.clips.size && ohne.length && ohne.length <= 2 && n > 2) return { vorschlag: out, bedarf, unklar: [], dir, deckClips: ohne.map((x) => `${dir}/${x}`) };
+    const rolle = art === "video" ? "clip" : "ton";
     // Mehrfach vergebene Nummern sind nicht eindeutig: für diese Fragen kein Vorschlag.
     const doppelt = new Set(r.dup.map((x) => parseInt(x, 10)));
     for (let q = 1; q <= n; q++) {
@@ -86,34 +90,41 @@ export async function dateiVorschlag(runde, medien) {
     }
     unklar = [...r.dup, ...r.loose, ...r.extra.map((q) => r.clips.get(q))];
   }
-  return { vorschlag: out, bedarf, unklar, dir };
+  return { vorschlag: out, bedarf, unklar, dir, deckClips: null };
 }
 
 // ---------- Übernehmen ----------
 /**
- * Alten Block in „00 Spiele“ anlegen. Originale bleiben unverändert.
+ * Alten Block in „00 SQUIZZZzZe“ anlegen. Originale bleiben unverändert.
  * gemeinsam: Map Fragenindex → { nummer } einer vorhandenen Frage, die mitbenutzt werden soll.
  * Reihenfolge: erst der Block mit allen Nummern, dann die Fragen. Bricht es ab, holt oeffne() den Rest nach.
  */
-export async function uebernehme({ spiel, name, runde, vorschlag, bedarf, gemeinsam = new Map(), spielInfo = {} }) {
+export async function uebernehme({ spiel, name, runde, vorschlag, bedarf, deckClips = null, gemeinsam = new Map(), spielInfo = {} }) {
   const ordner = sichererName(spiel), pfad = blockPfad(ordner, name);
-  if (await gameRead(pfad)) throw new Error("Diesen Block gibt es in „00 Spiele“ schon.");
+  if (await gameRead(pfad)) throw new Error("Dieses Deck gibt es schon.");
   const eigene = runde.fragen.map((_, i) => i).filter((i) => !gemeinsam.has(i));
   const neu = eigene.length ? await vergebeNummern("F", eigene.length) : [];
   const nr = runde.fragen.map((_, i) => gemeinsam.get(i)?.nummer ?? neu[eigene.indexOf(i)]);
+  // deckClips: Liste der Clips für das ganze Deck ([] = gebraucht, aber noch keiner gefunden), null = keiner
+  const filme = deckClips ? await vergebeNummern("M", Math.max(1, deckClips.length)) : [];
+  const filmFuer = filme[0] || null;
   const block = {
-    format: FORMAT, name, spiel: ordner, fragen: nr,
+    format: FORMAT, name, squizzzzz: ordner, fragen: nr, filme,
     quelle: { datei: runde.path, stellen: Object.fromEntries(eigene.map((i) => [nr[i], i + 1])) },
-    vorschlag: Object.fromEntries(eigene.map((i) => [nr[i], vorschlag[i]])), bedarf: Object.fromEntries(eigene.map((i) => [nr[i], bedarf[i]])),
+    vorschlag: Object.fromEntries(eigene.map((i) => [nr[i], vorschlag[i]])), bedarf: Object.fromEntries(eigene.map((i) => [nr[i], bedarf[i]])), filmVorschlag: Object.fromEntries(filme.map((m, k) => [m, deckClips[k] || null])), filmFuer,
     moderation: { anmoderation: "", regeln: "", abmoderation: "" }, arthur: null, freigabe: null, uebernommen: jetzt(),
   };
-  if (!(await gameRead(`${ordner}/spiel.json`))) await gameWrite(`${ordner}/spiel.json`, { format: FORMAT, name: spiel, steckbrief: spielInfo.steckbrief || null, titelbild: null, erklaerfilm: null, tasche: spielInfo.tasche || null, vorschlag: { titelbild: spielInfo.titelbild || null, erklaerfilm: spielInfo.erklaerfilm || null } }, "");
+  if (!(await gameRead(`${ordner}/squizzzzz.json`))) await gameWrite(`${ordner}/squizzzzz.json`, { format: FORMAT, name: spiel, steckbrief: spielInfo.steckbrief || null, titelbild: null, erklaerfilm: null, tasche: spielInfo.tasche || null, vorschlag: { titelbild: spielInfo.titelbild || null, erklaerfilm: spielInfo.erklaerfilm || null } }, "");
   await gameWrite(pfad, block, "");
-  for (const i of eigene) await legeFrageAn(ordner, nr[i], runde.fragen[i].frage, bedarf[i]);
+  for (const m of filme) await legeFilmAn(ordner, m, block.filmVorschlag[m]);
+  for (const i of eigene) await legeFrageAn(ordner, nr[i], runde.fragen[i].frage, bedarf[i], filmFuer);
   await gameLabel(ordner, "orange").catch(() => {});
   return pfad;
 }
-async function legeFrageAn(spiel, nummer, f, braucht) { await gameWrite(fragePfad(spiel, nummer), { ...kopie(f), nummer, braucht: [...braucht] }, ""); }
+async function legeFrageAn(spiel, nummer, f, braucht, film = null) { await gameWrite(fragePfad(spiel, nummer), { ...kopie(f), nummer, braucht: [...braucht], film }, ""); }
+const filmPfad = (spiel, m) => `${spiel}/Filme/${m}.json`;
+async function legeFilmAn(spiel, nummer, vorschlag) { await gameWrite(filmPfad(spiel, nummer), { format: FORMAT, nummer, vorschlag, datei: null, original: null, sha256: null, bestaetigt: null }, ""); }
+async function findeFilm(m, zuerst) { for (const s of [zuerst, ...(await spiele()).filter((x) => x !== zuerst)]) { const r = await gameRead(filmPfad(s, m)); if (r) return { spiel: s, f: r.data, sha: r.sha }; } return null; }
 
 /** Spiel, in dem eine Frage liegt (gemeinsame Fragen können in einem anderen Spielordner liegen). */
 async function findeFrage(nummer, zuerst) {
@@ -123,20 +134,26 @@ async function findeFrage(nummer, zuerst) {
 
 /** Block mit allen Fragen laden. Fehlt eine Frage (Abbruch beim Übernehmen), wird sie aus der alten Datei nachgeholt. */
 export async function oeffne(pfad) {
-  const b = await gameRead(pfad); if (!b) throw new Error("Block nicht gefunden.");
+  const b = await gameRead(pfad); if (!b) throw new Error("Deck nicht gefunden.");
   pruefeFormat(b.data);
-  const w = { pfad, spiel: b.data.spiel, block: b.data, sha: b.sha, fragen: new Map(), spielInfo: null, spielSha: "", alt: null };
+  const w = { pfad, spiel: b.data.squizzzzz, block: b.data, sha: b.sha, fragen: new Map(), filme: new Map(), spielInfo: null, spielSha: "", alt: null };
   for (const nr of b.data.fragen) {
     let e = await findeFrage(nr, w.spiel);
     if (!e && b.data.quelle?.stellen?.[nr]) {
       const r = await alteRunde(w);
-      await legeFrageAn(w.spiel, nr, r.fragen[b.data.quelle.stellen[nr] - 1].frage, b.data.bedarf?.[nr] || []);
+      await legeFrageAn(w.spiel, nr, r.fragen[b.data.quelle.stellen[nr] - 1].frage, b.data.bedarf?.[nr] || [], b.data.filmFuer);
       e = await findeFrage(nr, w.spiel);
     }
     if (!e) throw new Error(`Frage ${nr} fehlt.`);
     pruefeFormat(e.f); w.fragen.set(nr, e);
   }
-  const s = await gameRead(`${w.spiel}/spiel.json`); if (!s) throw new Error("spiel.json fehlt.");
+  for (const m of new Set([...(b.data.filme || []), ...[...w.fragen.values()].map((e) => e.f.film).filter(Boolean)])) {
+    let e = await findeFilm(m, w.spiel);
+    if (!e && b.data.filmVorschlag && m in b.data.filmVorschlag) { await legeFilmAn(w.spiel, m, b.data.filmVorschlag[m]); e = await findeFilm(m, w.spiel); }
+    if (!e) throw new Error(`Clip ${m} fehlt.`);
+    pruefeFormat(e.f); w.filme.set(m, e);
+  }
+  const s = await gameRead(`${w.spiel}/squizzzzz.json`); if (!s) throw new Error("squizzzzz.json fehlt.");
   w.spielInfo = s.data; w.spielSha = s.sha;
   return w;
 }
@@ -253,6 +270,13 @@ export async function pruefeDateien(w) {
     await blockFreigabenWeg(w, nr);
     await schreibeFrage(w, nr, (f) => { delete f.medien[rolle]; f.pruefung.freigabe = null; });
   }
+  for (const [m, e] of w.filme) {
+    if (!e.f.bestaetigt) continue;
+    let sha = ""; try { sha = (await mediaHash(`${NEU}/${e.spiel}/Medien/${e.f.datei}`)).sha; } catch {}
+    if (sha === e.f.sha256) continue;
+    weg.push(`Clip ${m}: ${sha ? "Datei wurde ausgetauscht" : "Datei fehlt"}`);
+    await filmFreigabenWeg(w, m); await schreibeFilm(w, m, (f) => { f.bestaetigt = null; f.vorschlag = f.original; f.datei = null; f.sha256 = null; });
+  }
   for (const k of ["titelbild", "erklaerfilm"]) {
     const m = w.spielInfo[k]; if (!m) continue;
     let sha = ""; try { sha = (await mediaHash(`${NEU}/${w.spiel}/Runde/${m.datei}`)).sha; } catch {}
@@ -263,9 +287,54 @@ export async function pruefeDateien(w) {
   return weg;
 }
 
+// ---------- Clip je Deck (M-Nummer) ----------
+async function schreibeFilm(w, m, aendern) { const e = w.filme.get(m), f = kopie(e.f); aendern(f); if (gleich(f, e.f)) return; e.sha = await gameWrite(filmPfad(e.spiel, m), f, e.sha); e.f = f; }
+/** Freigaben aller Fragen und Decks zurücknehmen, die an diesem Clip hängen. Erst die Decks, dann die Fragen. */
+async function filmFreigabenWeg(w, m) {
+  const betroffen = (await alleFragen()).filter((x) => x.f.film === m).map((x) => x.f.nummer), ordner = new Set([w.spiel]);
+  await schreibeBlock(w, (b) => { b.freigabe = null; });
+  for (const x of (await alleBloecke()).liste) if (x.pfad !== w.pfad && x.block.freigabe && (x.block.filme?.includes(m) || x.block.fragen.some((n) => betroffen.includes(n)))) { await gameWrite(x.pfad, { ...x.block, freigabe: null }, x.sha); ordner.add(x.spiel); }
+  for (const n of betroffen) {
+    if (w.fragen.has(n)) await schreibeFrage(w, n, (f) => { f.pruefung.freigabe = null; });
+    else { const e = await findeFrage(n, w.spiel); if (e?.f.pruefung.freigabe) { e.f.pruefung.freigabe = null; await gameWrite(fragePfad(e.spiel, n), e.f, e.sha); } }
+  }
+  for (const s of ordner) await etikett(s);
+}
+export const istClip = (p) => VIDEO.test(p) || AUDIO.test(p);
+export function filmDatei(w, m) {
+  const e = w.filme.get(m); if (!e) return null;
+  if (e.f.bestaetigt) return { path: `${NEU}/${e.spiel}/Medien/${e.f.datei}`, name: e.f.datei, bestaetigt: true };
+  return e.f.vorschlag ? { path: e.f.vorschlag, name: e.f.vorschlag.split("/").pop(), bestaetigt: false } : null;
+}
+export async function bestaetigeFilm(w, m, path) {
+  if (!istClip(path)) throw new Error("Das ist kein Film und kein Ton.");
+  const e = w.filme.get(m), datei = `${m} ${AUDIO.test(path) ? "Ton" : "Film"}${endung(path)}`, sha = await uebernimmDatei(path, `${e.spiel}/Medien/${datei}`);
+  if (e.f.sha256 && e.f.sha256 !== sha) await filmFreigabenWeg(w, m);
+  await schreibeFilm(w, m, (f) => { Object.assign(f, { datei, original: path, sha256: sha, bestaetigt: jetzt() }); });
+}
+export async function andererFilm(w, m, path) {
+  if (!istClip(path)) throw new Error("Das ist kein Film und kein Ton.");
+  await filmFreigabenWeg(w, m); await schreibeFilm(w, m, (f) => { Object.assign(f, { vorschlag: path, datei: null, sha256: null, bestaetigt: null }); });
+}
+/** Weiterer Clip je Deck. Fragen ohne Clip werden ihm zugeordnet. */
+export async function neuerFilm(w, path) {
+  if (!istClip(path)) throw new Error("Das ist kein Film und kein Ton.");
+  const [m] = await vergebeNummern("M", 1);
+  await legeFilmAn(w.spiel, m, path); w.filme.set(m, await findeFilm(m, w.spiel));
+  await schreibeBlock(w, (b) => { b.filme = [...(b.filme || []), m]; b.freigabe = null; });
+  for (const [nr, e] of w.fragen) if (!e.f.film) { await blockFreigabenWeg(w, nr); await schreibeFrage(w, nr, (f) => { f.film = m; f.pruefung.freigabe = null; }); }
+  await etikett(w.spiel); return m;
+}
+/** Clip aus dem Deck nehmen. Die Datei und ihre Nummer bleiben bestehen. */
+export async function entferneFilm(w, m) {
+  for (const [nr, e] of w.fragen) if (e.f.film === m) { await blockFreigabenWeg(w, nr); await schreibeFrage(w, nr, (f) => { f.film = null; f.pruefung.freigabe = null; }); }
+  await schreibeBlock(w, (b) => { b.filme = (b.filme || []).filter((x) => x !== m); b.freigabe = null; });
+  w.filme.delete(m); await etikett(w.spiel);
+}
+
 // ---------- Titelbild, Erklärfilm, Tasche ----------
 export const RUNDE = { titelbild: "Titelbild", erklaerfilm: "Erklärfilm" };
-async function schreibeSpiel(w, aendern) { const s = kopie(w.spielInfo); aendern(s); if (gleich(s, w.spielInfo)) return; w.spielSha = await gameWrite(`${w.spiel}/spiel.json`, s, w.spielSha); w.spielInfo = s; }
+async function schreibeSpiel(w, aendern) { const s = kopie(w.spielInfo); aendern(s); if (gleich(s, w.spielInfo)) return; w.spielSha = await gameWrite(`${w.spiel}/squizzzzz.json`, s, w.spielSha); w.spielInfo = s; }
 async function spielFreigabenWeg(w) {
   await schreibeBlock(w, (b) => { b.freigabe = null; });
   for (const x of (await alleBloecke()).liste) if (x.spiel === w.spiel && x.pfad !== w.pfad && x.block.freigabe) await gameWrite(x.pfad, { ...x.block, freigabe: null }, x.sha);
@@ -286,24 +355,25 @@ export async function setzeTasche(w, t) { const v = String(t ?? "").trim() || nu
 
 // ---------- Freigeben ----------
 /** Was einer Frage zur Freigabe fehlt. */
-export function offen(f) {
+export function offen(f, w) {
   const m = maengel(f);
+  if (f.film && !w.filme.get(f.film)?.f.bestaetigt) m.push(`Clip des Decks (${f.film}) noch nicht bestätigt`);
   for (const r of rollen(f)) if (!f.medien[r]) m.push(`${ROLLEN[r]} noch nicht bestätigt`);
   return m;
 }
 export async function gibFrageFrei(w, nr) {
-  const m = offen(w.fragen.get(nr).f); if (m.length) throw new Error(m.join(", "));
+  const m = offen(w.fragen.get(nr).f, w); if (m.length) throw new Error(m.join(", "));
   await schreibeFrage(w, nr, (f) => { f.pruefung.freigabe = { am: jetzt(), von: "Martin" }; });
 }
 /** Was dem Block zur Freigabe fehlt. */
 export function offenBlock(w) {
-  const o = [], n = w.block.fragen.filter((nr) => !frei(w.fragen.get(nr).f)).length;
+  const o = [], n = w.block.fragen.filter((nr) => !frei(w.fragen.get(nr).f, w)).length;
   if (n) o.push(n === 1 ? "eine Frage ist noch nicht freigegeben" : `${n} Fragen sind noch nicht freigegeben`);
   for (const k of ["titelbild", "erklaerfilm"]) if (!w.spielInfo[k]) o.push(`${RUNDE[k]} noch nicht bestätigt`);
   if (!w.spielInfo.tasche) o.push("Tasche fehlt");
   return o;
 }
-export const frei = (f) => !!f.pruefung.freigabe && !offen(f).length;
+export const frei = (f, w) => !!f.pruefung.freigabe && !offen(f, w).length;
 
 export async function gibBlockFrei(w) {
   const weg = await pruefeDateien(w); if (weg.length) throw new Error(weg.join(", "));

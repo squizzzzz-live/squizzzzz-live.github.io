@@ -1,8 +1,9 @@
-// Fragenmanager: Dateien in „00 Fragensammlung“ finden (nur lesen) und Nummern in „00 Spiele“ vergeben.
-import { readText, listDir, gameRead, gameWrite } from "./mac.js?v=202611292225";
-import { leseRunde, RUNDENDATEI } from "./fragen.js?v=202611292225";
+// Fragenmanager: Dateien in „00 Fragensammlung“ finden (nur lesen) und Nummern in „00 SQUIZZZzZe“ vergeben.
+import { readText, listDir, gameRead, gameWrite } from "./mac.js?v=202611292305";
+import { NEU } from "./ordner.js?v=202611292305";
+import { leseRunde, RUNDENDATEI } from "./fragen.js?v=202611292305";
 
-const ALT = "00 Fragensammlung", NEU = "00 Spiele", NUMMERN = "_System/Nummern.json";
+const ALT = "00 Fragensammlung", NUMMERN = "_System/Nummern.json";
 
 /** Alle alten Rundendateien (Pfade). Unlesbare Ordner stehen in fehler. */
 export async function findeRunden(schritt = () => {}) {
@@ -32,7 +33,7 @@ export async function leseAlle(dateien, schritt = () => {}) {
 // ---------- Nummern ----------
 export const nummer = (art, n) => art + String(n).padStart(4, "0");
 
-/** Höchste Nummer, die irgendwo in „00 Spiele“ vorkommt, auch in früheren Fassungen. */
+/** Höchste Nummer, die irgendwo in „00 SQUIZZZzZe“ vorkommt, auch in früheren Fassungen. */
 export async function hoechsteNummer() {
   const max = { F: 0, M: 0 }, offen = [NEU];
   let wurzel;

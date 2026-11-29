@@ -1,6 +1,6 @@
-// Schreiben im Spieleordner „00 Spiele“ (Fragenmanager, Schritt F1).
+// Schreiben im Spieleordner „00 SQUIZZZzZe“ (Fragenmanager, Schritt F1).
 // Grundsätze:
-//   - geschrieben werden nur .json-Dateien und Medien (Film, Ton, Bild) innerhalb von „00 Spiele“, nie daneben, nie über Verknüpfungen
+//   - geschrieben werden nur .json-Dateien und Medien (Film, Ton, Bild) innerhalb von „00 SQUIZZZzZe“, nie daneben, nie über Verknüpfungen
 //   - gelöscht wird nichts; die vorherige Fassung wandert vor jedem Überschreiben nach „_Versionen“
 //   - eine Datei ist immer ganz alt oder ganz neu (erst Zwischendatei, dann in einem Zug umbenennen)
 //   - wer schreibt, nennt die Prüfsumme der Fassung, die er gelesen hat; passt sie nicht mehr, wird abgelehnt
@@ -31,11 +31,18 @@ final class Store {
         case conflict(sha: String)   // aktueller Stand; "" = Datei gibt es nicht
     }
 
+    /// Benennt den früheren Ordner einmalig um. Gibt es den neuen schon, bleibt alles, wie es ist; nichts wird überschrieben.
+    static func adoptOldFolder(_ old: URL, as new: URL) {
+        var st = stat()
+        guard lstat(old.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR, lstat(new.path, &st) != 0, errno == ENOENT else { return }
+        _ = renamex_np(old.path, new.path, UInt32(RENAME_EXCL))
+    }
+
     static func sha(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
 
     // MARK: Pfade
 
-    /// Prüft einen Pfad relativ zu „00 Spiele“ und liefert seine Teile.
+    /// Prüft einen Pfad relativ zu „00 SQUIZZZzZe“ und liefert seine Teile.
     static func parts(_ path: String) throws -> [String] {
         let parts = try names(path)
         guard parts.last!.lowercased().hasSuffix(".json") else { throw StoreError("Geschrieben werden nur .json-Dateien.") }

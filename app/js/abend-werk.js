@@ -1,7 +1,8 @@
-// Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „00 Spiele/_Abende“.
-import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202611292225";
-import { parseGames, deckLabel, dauerRange } from "./games.js?v=202611292225";
-import { alleBloecke, sichererName, NEU } from "./fragen-werk.js?v=202611292225";
+// Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_Abende“.
+import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202611292305";
+import { parseGames, deckLabel, dauerRange } from "./games.js?v=202611292305";
+import { alleBloecke, sichererName } from "./fragen-werk.js?v=202611292305";
+import { NEU } from "./ordner.js?v=202611292305";
 
 export const FORMAT = 1;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;
@@ -69,7 +70,7 @@ export function minuten(g, fragen) {
 export async function katalog() {
   const r = await mac("sqNotes"), { games, errors } = parseGames(r.notes), { liste } = await alleBloecke();
   const spiele = games.map((g) => {
-    const meine = liste.filter((x) => nfc(x.block.spiel) === nfc(sichererName(g.name)) || (g.ordner && x.block.quelle && nfc(x.block.quelle.datei).startsWith(nfc(g.ordner) + "/"))), benutzt = new Set();
+    const meine = liste.filter((x) => nfc(x.block.squizzzzz) === nfc(sichererName(g.name)) || (g.ordner && x.block.quelle && nfc(x.block.quelle.datei).startsWith(nfc(g.ordner) + "/"))), benutzt = new Set();
     const decks = g.decks.filter((d) => d.datei).map((d) => {
       const b = meine.find((x) => x.block.quelle && nfc(x.block.quelle.datei).split("/").pop() === nfc(d.datei)); if (b) benutzt.add(b.pfad);
       const fragen = b ? b.block.fragen.length : d.fragen || 0, mech = d.mechanik || g.mechanik[0] || "";
@@ -94,7 +95,7 @@ export function warnung(b, kat, da) {
   if (b.besonders) return b.besonders;
   if (!kat) return "";
   const { g, d } = deckVon(kat, b);
-  if (!g) return "Spiel nicht gefunden"; if (!d) return "Deck nicht gefunden";
+  if (!g) return "SQUIZZZzZ nicht gefunden"; if (!d) return "Deck nicht gefunden";
   if (!d.block) return "im Fragenmanager prüfen"; if (!d.frei) return "noch nicht freigegeben";
   return "";
 }
