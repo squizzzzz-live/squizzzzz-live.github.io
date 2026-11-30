@@ -9,8 +9,8 @@ if args.count >= 5, args[1] == "abbruch" {
     let s = Store(root: URL(fileURLWithPath: args[2]))
     var left = Int(args[4])!   // 1 = beim Sichern der alten Fassung, 2 = bei der neuen Datei
     s.checkpoint = { if $0 == args[3] { left -= 1; if left == 0 { kill(getpid(), SIGKILL) } } }
-    let cur = try s.read("Spiel/Fragen/F0001.json")!
-    _ = try s.write("Spiel/Fragen/F0001.json", text: json(2, 200_000), base: cur.sha)
+    let cur = try s.read("Spiel/_App/Fragen/F0001.json")!
+    _ = try s.write("Spiel/_App/Fragen/F0001.json", text: json(2, 200_000), base: cur.sha)
     exit(0)
 }
 // Kindprozess: zählt 40-mal hoch, alle gleichzeitig.
@@ -18,9 +18,9 @@ if args.count >= 3, args[1] == "zaehlen" {
     let s = Store(root: URL(fileURLWithPath: args[2]))
     var ok = 0
     while ok < 40 {
-        let c = try s.read("Spiel/Zähler.json")!
+        let c = try s.read("Spiel/_App/Zähler.json")!
         let n = (try JSONSerialization.jsonObject(with: Data(c.text.utf8)) as! [String: Any])["n"] as! Int
-        if case .written = try s.write("Spiel/Zähler.json", text: json(n + 1), base: c.sha) { ok += 1 }
+        if case .written = try s.write("Spiel/_App/Zähler.json", text: json(n + 1), base: c.sha) { ok += 1 }
     }
     exit(0)
 }
@@ -36,7 +36,7 @@ func fresh() -> URL {
 func run(_ a: [String]) -> Process { let p = Process(); p.executableURL = URL(fileURLWithPath: args[0]); p.arguments = a; try! p.run(); return p }
 func isWritten(_ r: Store.WriteResult) -> Bool { if case .written = r { return true }; return false }
 func isConflict(_ r: Store.WriteResult) -> Bool { if case .conflict = r { return true }; return false }
-let P = "Spiel/Fragen/F0001.json"
+let P = "Spiel/_App/Fragen/F0001.json"
 
 // 1 Schreiben, Lesen, Versionen, Zurückholen
 do {
@@ -61,11 +61,11 @@ do {
     check("neueste zuerst", v[0].id > v[1].id)
     for i in 10..<30 { _ = try s.write(P, text: json(i), base: try s.read(P)!.sha) }
     check("alle Fassungen da", try s.versions(P).count == 22)
-    let f = root.appendingPathComponent("_Versionen/\(P)/\(try s.versions(P)[0].id)")
+    let f = root.appendingPathComponent("_App/Versionen/\(P)/\(try s.versions(P)[0].id)")
     try Data("{\"n\":666}".utf8).write(to: f)
     fails("beschädigte Fassung erkannt") { _ = try s.readVersion(P, try s.versions(P)[0].id) }
-    check("Umlaute", isWritten(try s.write("Dalli-SQUIZZZzZ/Blöcke/Größe & Co.json", text: json(1), base: "")))
-    let zerlegt = "Dalli-SQUIZZZzZ/Blöcke/Größe & Co.json".decomposedStringWithCanonicalMapping
+    check("Umlaute", isWritten(try s.write("Dalli-SQUIZZZzZ/_App/Decks/Größe & Co.json", text: json(1), base: "")))
+    let zerlegt = "Dalli-SQUIZZZzZ/_App/Decks/Größe & Co.json".decomposedStringWithCanonicalMapping
     check("Umlaute anders geschrieben, gleiche Datei", try s.read(zerlegt)?.text == json(1))
 }
 
@@ -73,7 +73,7 @@ do {
 do {
     let root = fresh(), s = Store(root: root)
     for p in ["", "F.json", "/a/b.json", "../a/b.json", "a/../../b.json", "a/./b.json", "a//b.json", ".a/b.json", "a/.b.json", "a/b.txt", "a/b.mp4", "a/b",
-              "_Versionen/a/b.json", "_versionen/a/b.json", "a:b/c.json", "a/b\n.json", "a/b\0.json", "a\\b/c.json", " a/b.json", "a/b/c/d/e/f.json", "a/\(String(repeating: "x", count: 250)).json"] {
+              "_App/Versionen/a/b.json", "_app/versionen/b.json", "_App/versionen/b.json", "_App/x.json", "Spiel/x.json", "Spiel/Fragen/F0001.json", "_Abende/x.json", "_System/x.json", "Spiel/Vorlagen/x.json", "Spiel/Vorlagen/_App/x.json", "a:b/c.json", "a/b\n.json", "a/b\0.json", "a\\b/c.json", " a/b.json", "a/b/c/d/e/f.json", "a/\(String(repeating: "x", count: 250)).json"] {
         fails("Pfad „\(p.debugDescription)“") { _ = try s.write(p, text: json(1), base: "") }
         fails("Lesen „\(p.debugDescription)“") { _ = try s.read(p) }
     }
@@ -85,11 +85,13 @@ do {
     try fm.createDirectory(at: out, withIntermediateDirectories: true); try fm.createDirectory(at: root, withIntermediateDirectories: true)
     try Data(json(7).utf8).write(to: out.appendingPathComponent("z.json"))
     try fm.createSymbolicLink(at: root.appendingPathComponent("Link"), withDestinationURL: out)
-    try fm.createDirectory(at: root.appendingPathComponent("Echt"), withIntermediateDirectories: true)
-    try fm.createSymbolicLink(at: root.appendingPathComponent("Echt/z.json"), withDestinationURL: out.appendingPathComponent("z.json"))
-    fails("Ordner-Verknüpfung") { _ = try s.write("Link/neu.json", text: json(1), base: "") }
-    fails("Datei-Verknüpfung schreiben") { _ = try s.write("Echt/z.json", text: json(1), base: "") }
-    fails("Datei-Verknüpfung lesen") { _ = try s.read("Echt/z.json") }
+    try fm.createDirectory(at: root.appendingPathComponent("Echt2"), withIntermediateDirectories: true); try fm.createSymbolicLink(at: root.appendingPathComponent("Echt2/_App"), withDestinationURL: out)
+    fails("_App ist Verknüpfung") { _ = try s.write("Echt2/_App/neu.json", text: json(1), base: "") }
+    try fm.createDirectory(at: root.appendingPathComponent("Echt/_App"), withIntermediateDirectories: true)
+    try fm.createSymbolicLink(at: root.appendingPathComponent("Echt/_App/z.json"), withDestinationURL: out.appendingPathComponent("z.json"))
+    fails("Ordner-Verknüpfung") { _ = try s.write("Link/_App/neu.json", text: json(1), base: "") }
+    fails("Datei-Verknüpfung schreiben") { _ = try s.write("Echt/_App/z.json", text: json(1), base: "") }
+    fails("Datei-Verknüpfung lesen") { _ = try s.read("Echt/_App/z.json") }
     check("draußen unberührt", try fm.contentsOfDirectory(atPath: out.path) == ["z.json"] && String(contentsOf: out.appendingPathComponent("z.json"), encoding: .utf8) == json(7))
     let l = fresh(); try fm.createSymbolicLink(at: l, withDestinationURL: out)
     fails("00 Spiele selbst ist Verknüpfung") { _ = try Store(root: l).write(P, text: json(1), base: "") }
@@ -114,17 +116,17 @@ for stelle in ["nach Version", "halb geschrieben", "vor Umbenennen", "nach Umben
 // 4 Zwei Programme gleichzeitig: kein Schritt geht verloren
 do {
     let root = fresh(), s = Store(root: root)
-    _ = try s.write("Spiel/Zähler.json", text: json(0), base: "")
+    _ = try s.write("Spiel/_App/Zähler.json", text: json(0), base: "")
     let ps = (0..<4).map { _ in run(["zaehlen", root.path]) }; ps.forEach { $0.waitUntilExit() }
-    check("4 × 40 gleichzeitig", try s.read("Spiel/Zähler.json")!.text == json(160))
-    check("jede Fassung da", try s.versions("Spiel/Zähler.json").count == 160)
+    check("4 × 40 gleichzeitig", try s.read("Spiel/_App/Zähler.json")!.text == json(160))
+    check("jede Fassung da", try s.versions("Spiel/_App/Zähler.json").count == 160)
 }
 
 // 5 Platte nicht beschreibbar: Fehler, alter Stand bleibt
 do {
     let root = fresh(), s = Store(root: root)
     _ = try s.write(P, text: json(1), base: "")
-    let dir = root.appendingPathComponent("Spiel/Fragen").path
+    let dir = root.appendingPathComponent("Spiel/_App/Fragen").path
     chmod(dir, 0o555)
     fails("schreibgeschützt") { _ = try s.write(P, text: json(2), base: try s.read(P)!.sha) }
     chmod(dir, 0o755)
@@ -143,13 +145,13 @@ do {
     check("andere Datei ohne Stand abgelehnt", isConflict(try s.adopt(b, to: M, base: "")))
     check("getauscht", isWritten(try s.adopt(b, to: M, base: try Store.fileSha(a))))
     check("neue Datei da", try Store.fileSha(ziel) == Store.fileSha(b))
-    let alte = try fm.contentsOfDirectory(atPath: root.appendingPathComponent("_Versionen/" + M).path)
-    check("alte Datei gesichert", try alte.count == 1 && Store.fileSha(root.appendingPathComponent("_Versionen/\(M)/\(alte[0])")) == Store.fileSha(a))
+    let alte = try fm.contentsOfDirectory(atPath: root.appendingPathComponent("_App/Versionen/" + M).path)
+    check("alte Datei gesichert", try alte.count == 1 && Store.fileSha(root.appendingPathComponent("_App/Versionen/\(M)/\(alte[0])")) == Store.fileSha(a))
     try Data(repeating: 9, count: 10).write(to: ziel)
     check("Original bleibt bei Änderung der Kopie", try Data(contentsOf: b).count == 9_000_000)
     check("keine Zwischendateien", try fm.contentsOfDirectory(atPath: ziel.deletingLastPathComponent().path) == ["F0001 Clip.mp4"])
-    for p in ["Spiel/Medien/F.mov", "Spiel/Medien/F.json", "Spiel/Medien/F.sh", "../x.mp4", "_Versionen/a/x.mp4", "x.mp4"] { fails("Ziel \(p)") { _ = try s.adopt(a, to: p, base: "") } }
-    fails("Original fehlt") { _ = try s.adopt(alt.appendingPathComponent("weg.mp4"), to: "S/a.mp4", base: "") }
+    for p in ["Spiel/Medien/F.mov", "Spiel/Medien/F.json", "Spiel/Medien/F.sh", "../x.mp4", "_App/Versionen/x.mp4", "x.mp4", "Spiel/Vorlagen/x.mp4", "Spiel/Runde/Titelbild.mp4", "Spiel/Clip.mp4", "Spiel/_App/x.mp4", "Spiel/Vorlagen/Clip/Titelbild.mp4"] { fails("Ziel \(p)") { _ = try s.adopt(a, to: p, base: "") } }
+    fails("Original fehlt") { _ = try s.adopt(alt.appendingPathComponent("weg.mp4"), to: "S/Medien/a.mp4", base: "") }
     check("Bild", isWritten(try s.putImage(Data([1, 2, 3]), to: "Spiel/Medien/F0001 Bild.jpg", base: "")))
     fails("Bild als Film") { _ = try s.putImage(Data([1]), to: "Spiel/Medien/F0001 Clip2.mp4", base: "") }
     fails("leeres Bild") { _ = try s.putImage(Data(), to: "Spiel/Medien/x.jpg", base: "") }
@@ -162,7 +164,7 @@ do {
     let basis = root.deletingLastPathComponent()
     check("Quelle erlaubt", MediaFile.resolve("alt/01 A.mp4", root: basis) != nil)
     try fm.createSymbolicLink(at: alt.appendingPathComponent("raus.mp4"), withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))
-    for p in ["", "/etc/hosts", "../x.mp4", "alt/../../../x.mp4", "alt", "alt/raus.mp4", "alt/nix.mp4", "00 Spiele/_System/.sperre"] { check("Quelle gesperrt \(p)", MediaFile.resolve(p, root: basis) == nil) }
+    for p in ["", "/etc/hosts", "../x.mp4", "alt/../../../x.mp4", "alt", "alt/raus.mp4", "alt/nix.mp4", "00 Spiele/_App/System/.sperre"] { check("Quelle gesperrt \(p)", MediaFile.resolve(p, root: basis) == nil) }
     for (h, r) in [("bytes=0-1", 0..<2), ("bytes=5-", 5..<10), ("bytes=-3", 7..<10), ("bytes=8-99", 8..<10), ("bytes=10-", 10..<10)] as [(String, Range<Int>)] { check(h, MediaFile.range(h, size: 10) == r) }
     for h in [nil, "", "bytes=a-b", "bytes=5-2", "bytes=0-1,3-4", "bytes=-0"] as [String?] { check("kein Bereich \(h ?? "nil")", MediaFile.range(h, size: 10) == nil) }
 }
@@ -175,6 +177,32 @@ do {
     Store.adoptOldFolder(alt, as: neu); check("ohne alten Ordner nichts", try Store(root: neu).read(P)?.text == json(1))
     _ = try Store(root: alt).write(P, text: json(2), base: "")
     Store.adoptOldFolder(alt, as: neu); check("beide da: nichts angefasst", try Store(root: neu).read(P)?.text == json(1) && Store(root: alt).read(P)?.text == json(2))
+}
+// 8 Umzug auf Aufbau 2
+do {
+    let fm = FileManager.default
+    for abbruch in 0...1 {
+        let r = fresh()
+        func put(_ p: String, _ s: String) { let u = r.appendingPathComponent(p); try! fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); try! Data(s.utf8).write(to: u) }
+        func get(_ p: String) -> String? { try? String(contentsOf: r.appendingPathComponent(p), encoding: .utf8) }
+        let alt = "2026-11-29T10-00-00-000-"
+        let v1 = json(1), vid = alt + Store.sha(Data(v1.utf8)).prefix(8) + ".json"
+        put("Dalli/squizzzzz.json", "s"); put("Dalli/Fragen/F0001.json", json(2)); put("Dalli/Decks/A.json", "d"); put("Dalli/Filme/M0001.json", "m"); put("Dalli/Medien/F0001 Clip.mp4", "film"); put("Dalli/Runde/Titelbild.jpg", "t"); put("Dalli/Runde/Erklärfilm.mp4", "e")
+        put("_Abende/T.json", json(7)); put("_System/Nummern.json", "n"); put("_Versionen/Dalli/Fragen/F0001.json/\(vid)", v1); put("_Versionen/_System/Nummern.json/x.json", "nv"); put("_Versionen/Dalli/Runde/Titelbild.jpg/x.jpg", "tv")
+        if abbruch == 1 { put("Dalli/_App/Decks/B.json", "b") }   // halber Umzug: Ziel gibt es schon
+        Store.migrate(r); Store.migrate(r)
+        let s = Store(root: r)
+        check("Umzug Frage", get("Dalli/_App/Fragen/F0001.json") == json(2) && get("Dalli/Fragen/F0001.json") == nil)
+        check("Umzug Rest", get("Dalli/_App/squizzzzz.json") == "s" && get("Dalli/_App/Filme/M0001.json") == "m" && get("Dalli/Medien/F0001 Clip.mp4") == "film" && get("Dalli/Titelbild.jpg") == "t" && get("Dalli/Erklärfilm.mp4") == "e")
+        check("Runde weg", !fm.fileExists(atPath: r.appendingPathComponent("Dalli/Runde").path))
+        check("Abend und System", try s.read("_App/Abende/T.json")?.text == json(7) && get("_App/System/Nummern.json") == "n" && get("_App/Versionen/_App/System/Nummern.json/x.json") == "nv")
+        check("Fassungen ziehen mit", try s.versions("Dalli/_App/Fragen/F0001.json").map { $0.id } == [vid] && s.readVersion("Dalli/_App/Fragen/F0001.json", vid) == v1)
+        check("Titelbild-Fassung", get("_App/Versionen/Dalli/Titelbild.jpg/x.jpg") == "tv")
+        check("Vorlagen angelegt", fm.fileExists(atPath: r.appendingPathComponent("Dalli/Vorlagen/Clip").path) && fm.fileExists(atPath: r.appendingPathComponent("Dalli/Vorlagen/Erklärfilm").path))
+        check("nichts verloren", abbruch == 0 ? get("Dalli/_App/Decks/A.json") == "d" : get("Dalli/Decks/A.json") == "d" && get("Dalli/_App/Decks/B.json") == "b")
+        put("Dalli/Vorlagen/Clip/wand.psd", "p"); Store.migrate(r); check("Vorlagen bleiben", get("Dalli/Vorlagen/Clip/wand.psd") == "p")
+        try s.makeFolders("Dalli"); fails("kein Ordner in _App") { try s.makeFolders("_App") }; fails("fehlender Ordner") { try s.makeFolders("Neu") }
+    }
 }
 print("\(n) Prüfungen, \(bad) Fehler")
 exit(bad == 0 ? 0 : 1)

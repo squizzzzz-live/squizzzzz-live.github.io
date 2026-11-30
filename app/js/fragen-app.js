@@ -1,12 +1,12 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202611302159";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202611302159";
-import { kopf } from "./kopf.js?v=202611302159";
-import { findeRunden } from "./fragen-ablage.js?v=202611302159";
-import { leseRunde, ART_NAME, norm } from "./fragen.js?v=202611302159";
-import { setzeOrdner } from "./ordner.js?v=202611302159";
-import { waehleDatei } from "./dateiwahl.js?v=202611302159";
-import * as W from "./fragen-werk.js?v=202611302159";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202611302214";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202611302214";
+import { kopf } from "./kopf.js?v=202611302214";
+import { findeRunden } from "./fragen-ablage.js?v=202611302214";
+import { leseRunde, ART_NAME, norm } from "./fragen.js?v=202611302214";
+import { setzeOrdner } from "./ordner.js?v=202611302214";
+import { waehleDatei } from "./dateiwahl.js?v=202611302214";
+import * as W from "./fragen-werk.js?v=202611302214";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

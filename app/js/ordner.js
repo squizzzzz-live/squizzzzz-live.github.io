@@ -1,3 +1,6 @@
-// Name des Ordners, in den die App schreibt. Die Mac-App nennt ihn (info.gamesDir); ältere Versionen kennen nur „00 Spiele“.
-export let NEU = "00 Spiele";
-export const setzeOrdner = (info) => { NEU = info.gamesDir || "00 Spiele"; };
+// Name des Ordners, in den die App schreibt, und sein Aufbau. Die Mac-App nennt beides (info.gamesDir, info.layout).
+export let NEU = "00 SQUIZZZzZe";
+export function setzeOrdner(info) {
+  if (info.layout !== 2) throw new Error("Bitte die App einmal beenden (⌘Q) und neu öffnen. Die neue Version ist schon installiert.");
+  NEU = info.gamesDir;
+}

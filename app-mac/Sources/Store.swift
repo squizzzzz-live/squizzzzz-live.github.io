@@ -1,7 +1,7 @@
 // Schreiben im Spieleordner „00 SQUIZZZzZe“ (Fragenmanager, Schritt F1).
 // Grundsätze:
 //   - geschrieben werden nur .json-Dateien und Medien (Film, Ton, Bild) innerhalb von „00 SQUIZZZzZe“, nie daneben, nie über Verknüpfungen
-//   - gelöscht wird nichts; die vorherige Fassung wandert vor jedem Überschreiben nach „_Versionen“
+//   - gelöscht wird nichts; die vorherige Fassung wandert vor jedem Überschreiben nach „_App/Versionen“
 //   - eine Datei ist immer ganz alt oder ganz neu (erst Zwischendatei, dann in einem Zug umbenennen)
 //   - wer schreibt, nennt die Prüfsumme der Fassung, die er gelesen hat; passt sie nicht mehr, wird abgelehnt
 // Nur Foundation, damit es sich ohne App-Fenster testen lässt (mac/Tests/run.sh).
@@ -17,7 +17,9 @@ struct StoreError: LocalizedError {
 
 final class Store {
     static let maxBytes = 5_000_000
-    static let versionsDir = "_Versionen"
+    /// Alles Technische liegt unter „_App“; daneben nur, was Martin braucht (Titelbild, Erklärfilm, Medien, Vorlagen).
+    static let appDir = "_App", versionsDir = "_App/Versionen"
+    static let layout = 2
     let root: URL
     /// Nur für Tests: wird an jeder Stelle aufgerufen, an der ein Abbruch besonders weh täte.
     var checkpoint: (String) -> Void = { _ in }
@@ -38,6 +40,50 @@ final class Store {
         _ = renamex_np(old.path, new.path, UInt32(RENAME_EXCL))
     }
 
+    /// Umzug auf den Aufbau 2. Es wird nur umbenannt, nie überschrieben oder gelöscht (außer dem leeren Ordner „Runde“);
+    /// bricht es ab, macht der nächste Start dort weiter.
+    static func migrate(_ root: URL) {
+        func kind(_ u: URL) -> mode_t? { var st = stat(); return lstat(u.path, &st) == 0 ? st.st_mode & S_IFMT : nil }
+        func move(_ a: URL, _ b: URL) { if kind(a) != nil, kind(b) == nil { _ = renamex_np(a.path, b.path, UInt32(RENAME_EXCL)) } }
+        func dirs(_ u: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: u.path)) ?? []).filter { !$0.hasPrefix("_") && !$0.hasPrefix(".") && kind(u.appendingPathComponent($0)) == S_IFDIR } }
+        guard kind(root) == S_IFDIR else { return }
+        let app = root.appendingPathComponent(appDir), ver = root.appendingPathComponent(versionsDir)
+        mkdir(app.path, 0o755)
+        for (alt, neu) in [("_Abende", "Abende"), ("_System", "System"), ("_Versionen", "Versionen")] { move(root.appendingPathComponent(alt), app.appendingPathComponent(neu)) }
+        /// Ein SQUIZZZzZ-Ordner bzw. sein Gegenstück unter „Versionen“
+        func one(_ d: URL) {
+            let names = ["Fragen", "Decks", "Filme", "squizzzzz.json"]
+            if names.contains(where: { kind(d.appendingPathComponent($0)) != nil }) {
+                mkdir(d.appendingPathComponent(appDir).path, 0o755)
+                for n in names { move(d.appendingPathComponent(n), d.appendingPathComponent(appDir).appendingPathComponent(n)) }
+            }
+            let runde = d.appendingPathComponent("Runde")
+            for n in (try? FileManager.default.contentsOfDirectory(atPath: runde.path)) ?? [] where n.precomposedStringWithCanonicalMapping.hasPrefix("Titelbild.") || n.precomposedStringWithCanonicalMapping.hasPrefix("Erklärfilm.") { move(runde.appendingPathComponent(n), d.appendingPathComponent(n)) }
+            rmdir(runde.path)   // klappt nur, wenn er leer ist
+        }
+        for n in dirs(root) where kind(root.appendingPathComponent(n + "/squizzzzz.json")) != nil || kind(root.appendingPathComponent(n + "/Runde")) != nil || kind(root.appendingPathComponent("\(n)/\(appDir)")) != nil {
+            one(root.appendingPathComponent(n)); folders(root.appendingPathComponent(n))
+        }
+        if kind(ver) == S_IFDIR {
+            for n in dirs(ver) { one(ver.appendingPathComponent(n)) }
+            mkdir(ver.appendingPathComponent(appDir).path, 0o755)
+            for (alt, neu) in [("_Abende", "Abende"), ("_System", "System")] { move(ver.appendingPathComponent(alt), ver.appendingPathComponent("\(appDir)/\(neu)")) }
+        }
+    }
+
+    /// Leere Ordner für Martins Arbeitsdateien; die App schreibt nie hinein.
+    static func folders(_ sq: URL) {
+        for n in ["Vorlagen", "Vorlagen/Clip", "Vorlagen/Erklärfilm", "Vorlagen/Titelbild"] { mkdir(sq.appendingPathComponent(n).path, 0o755) }
+    }
+    func makeFolders(_ folder: String) throws {
+        let parts = try Store.names(folder + "/x")
+        guard parts.count == 2, !parts[0].hasPrefix("_") else { throw StoreError("Ungültiger Ordner.") }
+        let u = root.appendingPathComponent(parts[0], isDirectory: true)
+        guard type(root) == .typeDirectory, type(u) == .typeDirectory else { throw StoreError("Ordner nicht gefunden.") }
+        if type(u.appendingPathComponent("Vorlagen")) == .typeSymbolicLink { throw StoreError("„Vorlagen“ ist eine Verknüpfung.") }
+        Store.folders(u)
+    }
+
     static func sha(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
 
     // MARK: Pfade
@@ -46,6 +92,9 @@ final class Store {
     static func parts(_ path: String) throws -> [String] {
         let parts = try names(path)
         guard parts.last!.lowercased().hasSuffix(".json") else { throw StoreError("Geschrieben werden nur .json-Dateien.") }
+        // Erlaubt: _App/Abende/…, _App/System/… und <SQUIZZZzZ>/_App/…
+        let ok = parts[0] == appDir ? parts.count == 3 && ["Abende", "System"].contains(parts[1]) : !parts[0].hasPrefix("_") && parts.count >= 3 && parts[1] == appDir
+        guard ok else { throw StoreError("An dieser Stelle darf die App nicht schreiben. Bitte die Seite neu laden.") }
         return parts
     }
 
@@ -53,6 +102,9 @@ final class Store {
     static func mediaParts(_ path: String) throws -> [String] {
         let parts = try names(path)
         guard MediaFile.types[(parts.last! as NSString).pathExtension.lowercased()] != nil else { throw StoreError("Diese Dateiart ist hier nicht erlaubt.") }
+        // Erlaubt: <SQUIZZZzZ>/Medien/…, <SQUIZZZzZ>/Titelbild.…, <SQUIZZZzZ>/Erklärfilm.…  Nie: Vorlagen
+        let stem = (parts.last! as NSString).deletingPathExtension
+        guard !parts[0].hasPrefix("_"), parts.count == 3 ? parts[1] == "Medien" : parts.count == 2 && ["Titelbild", "Erklärfilm"].contains(stem) else { throw StoreError("An dieser Stelle darf die App nicht schreiben. Bitte die Seite neu laden.") }
         return parts
     }
 
@@ -65,8 +117,6 @@ final class Store {
             let bad = c.unicodeScalars.contains { $0 == ":" || $0 == "\\" || CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) }
             if bad { throw StoreError("Ungültiges Zeichen im Pfad: „\(c)“.") }
         }
-        // Das Dateisystem des Macs unterscheidet Groß und klein nicht, deshalb hier auch nicht.
-        guard parts[0].compare(versionsDir, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) != .orderedSame else { throw StoreError("„\(versionsDir)“ ist nur lesbar.") }
         return parts
     }
 
@@ -102,7 +152,8 @@ final class Store {
 
     private func locked<T>(_ work: () throws -> T) throws -> T {
         try ensureDir(root, create: true)
-        let sys = root.appendingPathComponent("_System", isDirectory: true)
+        let app = root.appendingPathComponent(Store.appDir, isDirectory: true), sys = app.appendingPathComponent("System", isDirectory: true)
+        try ensureDir(app, create: true)
         try ensureDir(sys, create: true)
         let fd = open(sys.appendingPathComponent(".sperre").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o644)
         guard fd >= 0 else { throw posix("Sperre nicht möglich") }
@@ -193,7 +244,7 @@ final class Store {
 
     // MARK: Versionen
 
-    private func versionParts(_ parts: [String]) -> [String] { [Store.versionsDir] + parts }
+    private func versionParts(_ parts: [String]) -> [String] { Store.versionsDir.components(separatedBy: "/") + parts }
 
     private static let stamp: DateFormatter = {
         let f = DateFormatter()
@@ -203,7 +254,7 @@ final class Store {
     }()
 
     private func keepVersion(_ parts: [String], _ data: Data) throws {
-        // _Versionen/<Ordner>/<Datei.json>/<Zeit>-<Prüfsumme>.json
+        // _App/Versionen/<Ordner>/<Datei.json>/<Zeit>-<Prüfsumme>.json
         let name = "\(Store.stamp.string(from: Date()))-\(Store.sha(data).prefix(8)).json"
         let u = try locate(versionParts(parts) + [name], create: true)
         if type(u) != nil { return }   // gleiche Millisekunde, gleicher Inhalt
@@ -299,7 +350,7 @@ final class Store {
         guard synced else { throw posix("Sichern auf die Platte fehlgeschlagen") }
         guard try Store.fileSha(tmp) == sha else { throw StoreError("Kopie und Original stimmen nicht überein.") }
         if !have.isEmpty {
-            // Bisherige Datei zusätzlich unter „_Versionen“ einhängen; danach tritt die neue in einem Zug an ihre Stelle.
+            // Bisherige Datei zusätzlich unter „_App/Versionen“ einhängen; danach tritt die neue in einem Zug an ihre Stelle.
             let ext = (parts.last! as NSString).pathExtension
             let keep = try locate(versionParts(parts) + ["\(Store.stamp.string(from: Date()))-\(have.prefix(8)).\(ext)"], create: true)
             guard link(target.path, keep.path) == 0 || errno == EEXIST else { throw posix("Bisherige Datei lässt sich nicht sichern") }

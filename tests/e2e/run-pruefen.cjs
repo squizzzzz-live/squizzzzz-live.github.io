@@ -7,10 +7,10 @@ const sha = (x) => crypto.createHash('sha256').update(x).digest('hex'), fsha = (
 let n = 0, bad = 0; const ok = (name, c, info = '') => { n++; if (!c) { bad++; console.log('FEHLER', name, String(info).slice(0, 300)); } };
 const echt = (p) => (p === '00 SQUIZZZzZe' || p.startsWith('00 SQUIZZZzZe/') ? path.join(TMP, p) : path.join(ROOT, p));
 const labels = {}; let verweigern = 0, schreiben = 0, zaehl = 0;
-const keep = (p, ext) => { const d = path.join(NEU, '_Versionen', path.relative(NEU, p)); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(p, path.join(d, String(++zaehl).padStart(6, '0') + ext)); };
+const keep = (p, ext) => { const d = path.join(NEU, '_App/Versionen', path.relative(NEU, p)); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(p, path.join(d, String(++zaehl).padStart(6, '0') + ext)); };
 const put = (p, base, make, s) => { const z = path.join(NEU, p), have = fs.existsSync(z) ? fsha(z) : ''; if (have === s) return { status: 'unverändert', sha: s }; if (have !== base) return { status: 'konflikt', sha: have }; fs.mkdirSync(path.dirname(z), { recursive: true }); if (have) keep(z, path.extname(z)); make(z); schreiben++; return { status: 'geschrieben', sha: s }; };
 const mac = async ({ cmd, args: a }) => {
-  if (cmd === 'info') return { version: 'test', games: true, media: true, gamesDir: '00 SQUIZZZzZe', rootFound: true, root: ROOT };
+  if (cmd === 'info') return { version: 'test', games: true, media: true, gamesDir: '00 SQUIZZZzZe', layout: 2, rootFound: true, root: ROOT };
   if (cmd === 'sqNotes') return { notes: fs.readdirSync(VAULT).filter((f) => /^SQ-0\d\d-.*\.md$/.test(f)).map((name) => ({ name, text: fs.readFileSync(path.join(VAULT, name), 'utf8') })), pending: [] };
   if (cmd === 'read') return fs.readFileSync(echt(a.path), 'utf8');
   if (cmd === 'list') { let l = fs.readdirSync(echt(a.path), { withFileTypes: true }); if (a.path === '') l = [...l.filter((e) => e.name !== '00 SQUIZZZzZe'), ...fs.readdirSync(TMP, { withFileTypes: true })]; return l.filter((e) => !e.name.startsWith('.')).map((e) => ({ name: e.name, dir: e.isDirectory(), size: 0 })); }
@@ -19,6 +19,7 @@ const mac = async ({ cmd, args: a }) => {
   if (cmd === 'mediaHash') return { sha: fsha(echt(a.path)), size: 1 };
   if (cmd === 'gameAdopt') { if (path.extname(a.from).toLowerCase() !== path.extname(a.path).toLowerCase()) throw new Error('Dateiart'); return put(a.path, a.base, (z) => fs.copyFileSync(echt(a.from), z, fs.constants.COPYFILE_FICLONE), fsha(echt(a.from))); }
   if (cmd === 'gameImage') { const d = Buffer.from(a.base64, 'base64'); return put(a.path, a.base, (z) => fs.writeFileSync(z, d), sha(d)); }
+  if (cmd === 'gameFolders') { fs.mkdirSync(path.join(NEU, a.folder, 'Vorlagen/Clip'), { recursive: true }); return true; }
   if (cmd === 'gameLabel') { labels[a.folder] = a.color; return true; }
   throw new Error('nicht erlaubt: ' + cmd);
 };
@@ -47,57 +48,57 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
   await klick('[data-a=pruefen]'); ok('92 Blöcke', (await page.$$('[data-a=wahl]')).length === 92); ok('Titel eindeutig', new Set(await page.$$eval('[data-a=wahl]', (l) => l.map((x) => x.dataset.titel))).size === 92); await shot('2-waehlen'); await klick('[data-a=zurueck]');
   await waehleBlock(DW); let t = await text(); ok('Kopf', /SQUIZZZzZ\s+Dalli-SQUIZZZzZ\s+Deck\s+Around the World/.test(t), t.slice(0, 300)); ok('eingelesen', t.includes('10 eingelesen') && !t.includes('Block') && t.includes('10 gefunden')); ok('Tasche mit Angaben', t.includes(TASCHE.join(' · ')), t); ok('noch nichts geschrieben', !fs.existsSync(NEU)); await shot('3-vollstaendigkeit');
 
-  // Abbruch mitten im Übernehmen: Nummern, squizzzzz.json, Block und zwei Fragen sind da, dann „Platte voll“
+  // Abbruch mitten im Übernehmen: Nummern, _App/squizzzzz.json, Block und zwei Fragen sind da, dann „Platte voll“
   verweigern = 6; await klick('[data-a=weiter]'); ok('Abbruch gemeldet', (await text()).includes('Platte voll'));
-  ok('Teilstand', fs.readdirSync(NEU + '/Dalli-SQUIZZZzZ/Fragen').length < 10); verweigern = 0;
+  ok('Teilstand', fs.readdirSync(NEU + '/Dalli-SQUIZZZzZ/_App/Fragen').length < 10); verweigern = 0;
   await start(); ok('zum Weitermachen', (await text()).includes('Weitermachen')); await klick('[data-a=oeffne]');
-  const F = NEU + '/Dalli-SQUIZZZzZ/Fragen'; ok('nachgeholt', fs.readdirSync(F).length === 10, fs.readdirSync(F)); ok('Nummern', fs.readdirSync(F).sort().join() === Array.from({ length: 10 }, (_, i) => `F${String(i + 1).padStart(4, '0')}.json`).join());
+  const F = NEU + '/Dalli-SQUIZZZzZ/_App/Fragen'; ok('nachgeholt', fs.readdirSync(F).length === 10, fs.readdirSync(F)); ok('Nummern', fs.readdirSync(F).sort().join() === Array.from({ length: 10 }, (_, i) => `F${String(i + 1).padStart(4, '0')}.json`).join());
   await shot('4-frage');
   ok('Passt gesperrt', await page.isDisabled('[data-a=ok]'));
   await klick('[data-a=zeige][data-v=clip]'); ok('erst ansehen', await page.isDisabled('[data-a=passt]')); await gesehen(); await shot('5-film'); await klick('[data-a=passt]');
-  ok('kopiert', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0001 Clip.mp4') === fsha(path.join(deck, clip('01')))); ok('vermerkt', json('Dalli-SQUIZZZzZ/Fragen/F0001.json').medien.clip.sha256.length === 64); await klick('[data-a=ok]');
-  ok('freigegeben', !!json('Dalli-SQUIZZZzZ/Fragen/F0001.json').pruefung.freigabe); ok('nächste Frage', (await text()).includes('F0002'));
+  ok('kopiert', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0001 Clip.mp4') === fsha(path.join(deck, clip('01')))); ok('vermerkt', json('Dalli-SQUIZZZzZ/_App/Fragen/F0001.json').medien.clip.sha256.length === 64); await klick('[data-a=ok]');
+  ok('freigegeben', !!json('Dalli-SQUIZZZzZ/_App/Fragen/F0001.json').pruefung.freigabe); ok('nächste Frage', (await text()).includes('F0002'));
   for (let i = 2; i <= 10; i++) { await klick('[data-a=zeige][data-v=clip]'); await gesehen(); await klick('[data-a=passt]'); await klick('[data-a=ok]'); }
   ok('alle zehn', (await text()).includes('10 von 10 freigegeben') && (await text()).includes('Alle Fragen sind freigegeben'));
   // Ändern hebt die Freigabe auf, Moderation nicht
   await klick('[data-a=frage][data-v=F0003]'); await klick('[data-a=edit]'); await page.click('summary:has-text("Moderation")'); await page.fill('[data-e=vorlesen]', 'Test'); await shot('6-aendern'); await klick('[data-a=sichern]');
-  ok('Moderation lässt Freigabe', !!json('Dalli-SQUIZZZzZ/Fragen/F0003.json').pruefung.freigabe && json('Dalli-SQUIZZZzZ/Fragen/F0003.json').moderation.vorlesen === 'Test');
-  await klick('[data-a=edit]'); await page.fill('[data-e=text]', 'Geändert?'); await klick('[data-a=sichern]'); ok('Text hebt Freigabe auf', !json('Dalli-SQUIZZZzZ/Fragen/F0003.json').pruefung.freigabe); ok('frühere Fassung da', fs.readdirSync(NEU + '/_Versionen/Dalli-SQUIZZZzZ/Fragen/F0003.json').length >= 3); await klick('[data-a=ok]');
+  ok('Moderation lässt Freigabe', !!json('Dalli-SQUIZZZzZ/_App/Fragen/F0003.json').pruefung.freigabe && json('Dalli-SQUIZZZzZ/_App/Fragen/F0003.json').moderation.vorlesen === 'Test');
+  await klick('[data-a=edit]'); await page.fill('[data-e=text]', 'Geändert?'); await klick('[data-a=sichern]'); ok('Text hebt Freigabe auf', !json('Dalli-SQUIZZZzZ/_App/Fragen/F0003.json').pruefung.freigabe); ok('frühere Fassung da', fs.readdirSync(NEU + '/_App/Versionen/Dalli-SQUIZZZzZ/_App/Fragen/F0003.json').length >= 3); await klick('[data-a=ok]');
   // Freigabe des Blocks
   await klick('[data-a=weiter]'); ok('Titelbild fehlt', (await text()).includes('Titelbild noch nicht bestätigt') && await page.isDisabled('[data-a=weiter]')); await shot('7-freigeben');
-  await klick('[data-a=zeige][data-v=erklaerfilm]'); await gesehen(); await klick('[data-a=passt]'); ok('Erklärfilm', fs.existsSync(NEU + '/Dalli-SQUIZZZzZ/Runde/Erklärfilm.mp4'));
+  await klick('[data-a=zeige][data-v=erklaerfilm]'); await gesehen(); await klick('[data-a=passt]'); ok('Erklärfilm', fs.existsSync(NEU + '/Dalli-SQUIZZZzZ/Erklärfilm.mp4'));
   const bild = path.join(TMP, '00 SQUIZZZzZe/_Testbild.png'); fs.writeFileSync(bild, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
   await klick('[data-a=suche][data-v=titelbild]'); await page.waitForSelector('dialog[open]'); for (let i = 0; i < 4; i++) { await page.click('dialog [data-d=".."]'); await page.waitForTimeout(80); } await page.click('dialog [data-d="00 SQUIZZZzZe"]'); await page.waitForTimeout(80); await page.click('dialog [data-f="_Testbild.png"]'); await page.waitForTimeout(60); await ruhe();
-  await gesehen(); await klick('[data-a=passt]'); ok('Titelbild', fs.existsSync(NEU + '/Dalli-SQUIZZZzZ/Runde/Titelbild.png')); ok('Tasche aus Steckbrief', json('Dalli-SQUIZZZzZ/squizzzzz.json').tasche === '19');
-  ok('vorher orange', labels['Dalli-SQUIZZZzZ'] === 'orange'); await klick('[data-a=weiter]'); const BL = 'Dalli-SQUIZZZzZ/Decks/Around the World.json';
-  ok('Block frei', !!json(BL).freigabe, await text()); ok('grün', labels['Dalli-SQUIZZZzZ'] === 'gruen'); ok('Verzeichnis', json('_System/Fragenverzeichnis.json').fragen.length === 10); await shot('8-freigegeben');
+  await gesehen(); await klick('[data-a=passt]'); ok('Titelbild', fs.existsSync(NEU + '/Dalli-SQUIZZZzZ/Titelbild.png')); ok('Tasche aus Steckbrief', json('Dalli-SQUIZZZzZ/_App/squizzzzz.json').tasche === '19');
+  ok('vorher orange', labels['Dalli-SQUIZZZzZ'] === 'orange'); await klick('[data-a=weiter]'); const BL = 'Dalli-SQUIZZZzZ/_App/Decks/Around the World.json';
+  ok('Block frei', !!json(BL).freigabe, await text()); ok('grün', labels['Dalli-SQUIZZZzZ'] === 'gruen'); ok('Verzeichnis', json('_App/System/Fragenverzeichnis.json').fragen.length === 10); await shot('8-freigegeben');
 
   // Weiteres Deck desselben SQUIZZZzZes: Titelbild, Erklärfilm und Tasche sind schon da
   await klick('[data-a=home]'); await waehleBlock('Dalli-SQUIZZZzZ, Geschmackvoll'); t = await text(); ok('Titelbild gilt für alle Decks', (t.match(/schon bestätigt, gilt für alle Decks/g) || []).length === 2 && !t.includes('nicht gefunden'), t); await shot('14-zweites-deck'); await klick('[data-a=weiter]'); await klick('[data-a=weiter]'); await klick('[data-a=weiter]'); t = await text(); ok('nichts mehr zuzuordnen', !t.includes('Titelbild noch') && !t.includes('Erklärfilm noch') && !t.includes('Tasche fehlt') && t.includes('12 Fragen sind noch nicht freigegeben'), t); ok('erstes Deck bleibt frei', !!json(BL).freigabe); const mehr = 12;
   // Zweites Übernehmen öffnet denselben Block; ausgetauschte Datei fällt auf
-  await klick('[data-a=home]'); await waehleBlock(DW); ok('kein zweites Mal', json('_System/Nummern.json').letzte.F === 10 + mehr);
+  await klick('[data-a=home]'); await waehleBlock(DW); ok('kein zweites Mal', json('_App/System/Nummern.json').letzte.F === 10 + mehr);
   fs.appendFileSync(NEU + '/Dalli-SQUIZZZzZ/Medien/F0005 Clip.mp4', 'x'); await start(); await klick('[data-a=oeffne]:has-text("Around the World")');
-  ok('Austausch bemerkt', (await text()).includes('F0005 Clip: Datei wurde ausgetauscht')); ok('Freigaben weg', !json(BL).freigabe && !json('Dalli-SQUIZZZzZ/Fragen/F0005.json').pruefung.freigabe && labels['Dalli-SQUIZZZzZ'] === 'orange');
+  ok('Austausch bemerkt', (await text()).includes('F0005 Clip: Datei wurde ausgetauscht')); ok('Freigaben weg', !json(BL).freigabe && !json('Dalli-SQUIZZZzZ/_App/Fragen/F0005.json').pruefung.freigabe && labels['Dalli-SQUIZZZzZ'] === 'orange');
   await klick('[data-a=zeige][data-v=clip]'); await gesehen(); await klick('[data-a=passt]'); ok('wieder verbunden', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0005 Clip.mp4') === fsha(path.join(deck, clip('05')))); await klick('[data-a=ok]');
   // Andere Datei
   await klick('[data-a=frage][data-v=F0002]'); await klick('[data-a=zeige][data-v=clip]'); await klick('.player [data-a=suche]').catch(() => {}); await page.waitForSelector('dialog[open]'); await page.click(`dialog [data-f="${clip('07')}"]`); await page.waitForTimeout(60); await ruhe();
-  ok('andere Datei', !json('Dalli-SQUIZZZzZ/Fragen/F0002.json').medien.clip && !json('Dalli-SQUIZZZzZ/Fragen/F0002.json').pruefung.freigabe); await gesehen(); await klick('[data-a=passt]'); ok('ersetzt', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0002 Clip.mp4') === fsha(path.join(deck, clip('07'))));
+  ok('andere Datei', !json('Dalli-SQUIZZZzZ/_App/Fragen/F0002.json').medien.clip && !json('Dalli-SQUIZZZzZ/_App/Fragen/F0002.json').pruefung.freigabe); await gesehen(); await klick('[data-a=passt]'); ok('ersetzt', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0002 Clip.mp4') === fsha(path.join(deck, clip('07'))));
   // Gleichzeitig geändert: nichts überschreiben
-  const p3 = path.join(NEU, 'Dalli-SQUIZZZzZ/Fragen/F0004.json'), fremd = { ...json('Dalli-SQUIZZZzZ/Fragen/F0004.json'), zusatz: 'fremd' }; fs.writeFileSync(p3, JSON.stringify(fremd));
-  await klick('[data-a=frage][data-v=F0004]'); await klick('[data-a=edit]'); await page.fill('[data-e=text]', 'meins'); await klick('[data-a=sichern]'); ok('Konflikt', (await text()).includes('anderer Stelle geändert') && json('Dalli-SQUIZZZzZ/Fragen/F0004.json').zusatz === 'fremd');
+  const p3 = path.join(NEU, 'Dalli-SQUIZZZzZ/_App/Fragen/F0004.json'), fremd = { ...json('Dalli-SQUIZZZzZ/_App/Fragen/F0004.json'), zusatz: 'fremd' }; fs.writeFileSync(p3, JSON.stringify(fremd));
+  await klick('[data-a=frage][data-v=F0004]'); await klick('[data-a=edit]'); await page.fill('[data-e=text]', 'meins'); await klick('[data-a=sichern]'); ok('Konflikt', (await text()).includes('anderer Stelle geändert') && json('Dalli-SQUIZZZzZ/_App/Fragen/F0004.json').zusatz === 'fremd');
 
   // Gemeinsame Frage: zweiter Block mit denselben Fragen
   const r = await page.evaluate(async () => {
     const W = await import('/app/js/fragen-werk.js?v=' + V), A = await import('/app/js/fragen-ablage.js?v=' + V), P = await import('/app/js/fragen.js?v=' + V), M = await import('/app/js/mac.js?v=' + V), D = '00 Fragensammlung/Dalli-SQUIZZZzZ/00 Decks/04 Around the World/04 DalliSQUIZZZzZ_AroundTheWorld.sqb';
     const runde = await P.leseRunde(await M.readText(D), D), v = await W.dateiVorschlag(runde, 'Film'), da = await W.vorhandene(), g = new Map(); runde.fragen.forEach((e, i) => { const h = da.get(W.vergleich(e)); if (h) g.set(i, h); });
     const zahl = g.size, w2 = await W.oeffne(await W.uebernehme({ spiel: 'Dalli-SQUIZZZzZ', name: 'Zwei/te', runde, ...v, gemeinsam: g })), gem = [...g.values()][0].nummer;
-    const usage = (await W.verwendet(gem)).length, hier = await W.aendereFrage(w2, gem, { text: 'nur hier' }, 'hier'), w1 = await W.oeffne('Dalli-SQUIZZZzZ/Decks/Around the World.json');
+    const usage = (await W.verwendet(gem)).length, hier = await W.aendereFrage(w2, gem, { text: 'nur hier' }, 'hier'), w1 = await W.oeffne('Dalli-SQUIZZZzZ/_App/Decks/Around the World.json');
     const out = { zahl, usage, pfad: w2.pfad, hier, gem, verkn: w2.fragen.get(hier).f.verknuepft, clip: w2.fragen.get(hier).f.medien.clip?.datei, alt: w1.fragen.get(gem).f.text };
     const g2 = [...g.values()][1].nummer; await W.aendereFrage(w2, g2, { text: 'überall' }, 'ueberall'); out.ueberall = (await W.oeffne(w1.pfad)).fragen.get(g2).f.text;
     let f = []; for (const x of ['..', ' ', '/', '']) try { W.sichererName(x); if (x === '/') f.push('ok'); } catch { f.push('nein'); } out.namen = f;
     return out;
   });
-  ok('gemeinsam erkannt', r.zahl >= 8, r.zahl); ok('in zwei Blöcken', r.usage === 2); ok('Name sicher', r.pfad === 'Dalli-SQUIZZZzZ/Decks/Zwei-te.json', r.pfad); ok('nur hier', r.hier !== r.gem && r.verkn === r.gem && r.alt !== 'nur hier' && r.clip === `${r.hier} Clip.mp4`, JSON.stringify(r)); ok('überall', r.ueberall === 'überall'); ok('Namen', r.namen.join() === 'nein,nein,ok,nein', r.namen);
+  ok('gemeinsam erkannt', r.zahl >= 8, r.zahl); ok('in zwei Blöcken', r.usage === 2); ok('Name sicher', r.pfad === 'Dalli-SQUIZZZzZ/_App/Decks/Zwei-te.json', r.pfad); ok('nur hier', r.hier !== r.gem && r.verkn === r.gem && r.alt !== 'nur hier' && r.clip === `${r.hier} Clip.mp4`, JSON.stringify(r)); ok('überall', r.ueberall === 'überall'); ok('Namen', r.namen.join() === 'nein,nein,ok,nein', r.namen);
 
   // Keypad mit eingebetteten Bildern
   await start(); await waehleBlock('Kraut und Rüben, Deck 1').catch(() => {}); t = await text(); ok('Kraut eingelesen', t.includes('18 eingelesen') && t.includes('18 in der alten Datei'), t.slice(0, 400)); await klick('[data-a=weiter]'); await klick('[data-a=weiter]'); await klick('[data-a=zeige][data-v=bild]'); await gesehen(); await shot('9-bild'); await klick('[data-a=passt]'); await klick('[data-a=ok]');
@@ -105,8 +106,8 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
   // Clip je Deck: Muhviestar (Film vor den Fragen)
   await start(); await waehleBlock('Muhviestar, Tour Eiffel'); t = await text(); ok('Clip je Deck erkannt', t.includes('Clip je Deck') && await page.getAttribute('[data-a=deckclip]', 'aria-pressed') === 'true' && await page.getAttribute('[data-a=bedarf][data-v=clip]', 'aria-pressed') === 'false'); await shot('11-deckclip');
   await klick('[data-a=deckclip]'); ok('abwählbar', await page.getAttribute('[data-a=deckclip]', 'aria-pressed') === 'false'); await klick('[data-a=deckclip]'); await klick('[data-a=weiter]'); await klick('[data-a=weiter]');
-  const MF = NEU + '/Muhviestar/Fragen', mq = () => fs.readdirSync(MF).map((f) => JSON.parse(fs.readFileSync(MF + '/' + f))), MD = 'Muhviestar/Decks/Tour Eiffel.json'; ok('alle Fragen am Clip', mq().length === 17 && mq().every((q) => q.film === 'M0001') && json(MD).filme.join() === 'M0001'); ok('gesperrt', await page.isDisabled('[data-a=ok]') && (await text()).includes('Clip des Decks (M0001) noch nicht bestätigt'));
-  await klick('[data-a=zeige][data-v=M0001]'); ok('gilt für alle', (await text()).includes('Gilt für 17 Fragen')); await gesehen(); await shot('12-muhviestar'); await klick('[data-a=passt]'); ok('Clip kopiert', fs.readdirSync(NEU + '/Muhviestar/Medien').join() === 'M0001 Film.mp4' && !!json('Muhviestar/Filme/M0001.json').bestaetigt);
+  const MF = NEU + '/Muhviestar/_App/Fragen', mq = () => fs.readdirSync(MF).map((f) => JSON.parse(fs.readFileSync(MF + '/' + f))), MD = 'Muhviestar/_App/Decks/Tour Eiffel.json'; ok('alle Fragen am Clip', mq().length === 17 && mq().every((q) => q.film === 'M0001') && json(MD).filme.join() === 'M0001'); ok('gesperrt', await page.isDisabled('[data-a=ok]') && (await text()).includes('Clip des Decks (M0001) noch nicht bestätigt'));
+  await klick('[data-a=zeige][data-v=M0001]'); ok('gilt für alle', (await text()).includes('Gilt für 17 Fragen')); await gesehen(); await shot('12-muhviestar'); await klick('[data-a=passt]'); ok('Clip kopiert', fs.readdirSync(NEU + '/Muhviestar/Medien').join() === 'M0001 Film.mp4' && !!json('Muhviestar/_App/Filme/M0001.json').bestaetigt);
   await klick('[data-a=ok]'); await klick('[data-a=ok]'); ok('zwei freigegeben, Film nur einmal', (await text()).includes('2 von 17 freigegeben'));
   fs.appendFileSync(NEU + '/Muhviestar/Medien/M0001 Film.mp4', 'x'); await start(); await klick('[data-a=oeffne]:has-text("Muhviestar")'); ok('Austausch am Clip', (await text()).includes('Clip M0001: Datei wurde ausgetauscht') && mq().every((q) => !q.pruefung.freigabe)); await klick('[data-a=zeige][data-v=M0001]'); await gesehen(); await klick('[data-a=passt]'); await klick('[data-a=ok]'); ok('wieder verbunden', (await text()).includes('1 von 17 freigegeben'));
   const oet = await page.evaluate(async () => { const W = await import('/app/js/fragen-werk.js?v=' + V), P = await import('/app/js/fragen.js?v=' + V), M = await import('/app/js/mac.js?v=' + V), out = {}; const lies = async (d) => { const r = await P.leseRunde(await M.readText(d), d); return [r, await W.dateiVorschlag(r, 'Film')]; };

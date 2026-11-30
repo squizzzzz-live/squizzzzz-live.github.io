@@ -79,7 +79,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -181,6 +181,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let path = args["path"] as? String, let b64 = args["base64"] as? String, let base = args["base"] as? String, let d = Data(base64Encoded: b64) else { replyHandler(nil, "Bild, Pfad oder Prüfsumme fehlt."); return }
             onStore(replyHandler) { s in Bridge.reply(try s.putImage(d, to: path, base: base)) }
 
+        case "gameFolders":
+            guard let folder = args["folder"] as? String else { replyHandler(nil, "Ordner fehlt."); return }
+            onStore(replyHandler) { s in try s.makeFolders(folder); return true }
+
         case "gameLabel":
             guard let folder = args["folder"] as? String, let color = args["color"] as? String else { replyHandler(nil, "Ordner oder Farbe fehlt."); return }
             onStore(replyHandler) { s in try s.label(folder, color); return true }
@@ -202,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Store.adoptOldFolder(ROOT.appendingPathComponent("00 Spiele", isDirectory: true), as: GAMES)
+        Store.migrate(GAMES)
         buildMenu()
 
         let cfg = WKWebViewConfiguration()
@@ -230,7 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // Während der Show soll der Bildschirm nicht schlafen gehen
         activity = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "SQUIZZZzZ Live-Show")
 
-        web.load(URLRequest(url: START))
+        web.load(URLRequest(url: START, cachePolicy: .reloadIgnoringLocalCacheData))
         NSApp.activate(ignoringOtherApps: true)
     }
 

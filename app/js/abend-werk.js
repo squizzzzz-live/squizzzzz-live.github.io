@@ -1,12 +1,12 @@
-// Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_Abende“.
-import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202611302159";
-import { parseGames, deckLabel, dauerRange } from "./games.js?v=202611302159";
-import { alleBloecke, sichererName } from "./fragen-werk.js?v=202611302159";
-import { NEU } from "./ordner.js?v=202611302159";
+// Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_App/Abende“.
+import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202611302214";
+import { parseGames, deckLabel, dauerRange } from "./games.js?v=202611302214";
+import { alleBloecke, sichererName, gibtEs } from "./fragen-werk.js?v=202611302214";
+import { NEU } from "./ordner.js?v=202611302214";
 
 export const FORMAT = 1;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;
-const DIR = "_Abende";
+const DIR = "_App/Abende";
 const nfc = (x) => String(x ?? "").normalize("NFC");
 
 /** Abschnitte des Abends in fester Reihenfolge. */
@@ -33,7 +33,7 @@ export const RAHMEN = [
 // ---------- Speichern ----------
 export async function abende() {
   const liste = [], fehler = [];
-  if (!(await listDir("")).some((f) => f.dir && f.name === NEU) || !(await listDir(NEU)).some((f) => f.dir && nfc(f.name) === DIR)) return { liste, fehler };
+  if (!(await gibtEs(`${NEU}/${DIR}`))) return { liste, fehler };
   for (const f of await listDir(`${NEU}/${DIR}`)) {
     if (f.dir || !/\.json$/i.test(f.name)) continue;
     const pfad = `${DIR}/${nfc(f.name)}`;

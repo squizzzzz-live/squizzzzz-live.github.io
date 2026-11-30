@@ -1,9 +1,9 @@
 // Fragenmanager: Dateien in „00 Fragensammlung“ finden (nur lesen) und Nummern in „00 SQUIZZZzZe“ vergeben.
-import { readText, listDir, gameRead, gameWrite } from "./mac.js?v=202611302159";
-import { NEU } from "./ordner.js?v=202611302159";
-import { leseRunde, RUNDENDATEI } from "./fragen.js?v=202611302159";
+import { readText, listDir, gameRead, gameWrite } from "./mac.js?v=202611302214";
+import { NEU } from "./ordner.js?v=202611302214";
+import { leseRunde, RUNDENDATEI } from "./fragen.js?v=202611302214";
 
-const ALT = "00 Fragensammlung", NUMMERN = "_System/Nummern.json";
+const ALT = "00 Fragensammlung", NUMMERN = "_App/System/Nummern.json";
 
 /** Alle alten Rundendateien (Pfade). Unlesbare Ordner stehen in fehler. */
 export async function findeRunden(schritt = () => {}) {
@@ -45,7 +45,7 @@ export async function hoechsteNummer() {
     for (const f of await listDir(dir)) {
       const m = f.name.match(/^([FM])(\d{4,})(?=[ .]|$)/);
       if (m) max[m[1]] = Math.max(max[m[1]], Number(m[2]));
-      if (f.dir) offen.push(dir + "/" + f.name);
+      if (f.dir && f.name !== "Vorlagen") offen.push(dir + "/" + f.name);   // dort liegen nur Martins Arbeitsdateien
     }
   }
   return max;
