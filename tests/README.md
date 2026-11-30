@@ -23,6 +23,8 @@
 
    - `node run-abend.cjs`: neue Plattform, Abend vorbereiten (Steckbriefe nur lesend, „00 Spiele“ in einem Wegwerf-Ordner)
 
+   - `node run-neu.cjs`: Fragenmanager, neues Deck entwickeln (neues und vorhandenes SQUIZZZzZ), nutzt `mac-fake.cjs`
+
    Erwartet wird am Ende `ERRORS []`. Bildschirmfotos landen in `tests/e2e/shots/`.
 
 In der Cloud-Umgebung (Cowork) liegt Chromium unter `/opt/pw-browsers/chromium`. Die Skripte nehmen es dort automatisch, sonst das Chromium von Playwright.

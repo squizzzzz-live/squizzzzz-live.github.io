@@ -3,7 +3,8 @@
 :root { --o: #FF8E00; --bg: #060945; --c: #0B106C; --f: #121889; --t: #F4F5FF; --m: rgba(244,245,255,.72); --l: rgba(255,255,255,.12); --g: #3DDC8F; --w: #FFB255; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); }
 body { color: var(--t); font-family: Avenir, "Nunito Sans", system-ui, sans-serif; font-size: 16px; -webkit-font-smoothing: antialiased; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
+select { color-scheme: dark; -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23F4F5FF' stroke-width='2.5'%3E%3Cpath d='M3 6l5 5 5-5'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 12px center !important; padding-right: 38px !important; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--w); outline-offset: 2px; }
 h1, h2 { margin: 0; font-weight: 900; } h1 { font-size: 32px; } h2 { font-size: 20px; }
 .page { max-width: 1440px; min-height: 100vh; margin: 0 auto; padding: 20px 32px 0; display: flex; flex-direction: column; gap: 26px; }

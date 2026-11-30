@@ -1,9 +1,9 @@
 // Bereich „Abend vorbereiten“ nach dem abgestimmten Entwurf. Rechnen und Speichern: abend-werk.js.
-import { isMac, mac, mediaUrl } from "./mac.js?v=202611302214";
-import { kopf } from "./kopf.js?v=202611302214";
-import { setzeOrdner } from "./ordner.js?v=202611302214";
-import { waehleDatei } from "./dateiwahl.js?v=202611302214";
-import * as A from "./abend-werk.js?v=202611302214";
+import { isMac, mac, mediaUrl } from "./mac.js?v=202611302249";
+import { kopf } from "./kopf.js?v=202611302249";
+import { setzeOrdner } from "./ordner.js?v=202611302249";
+import { waehleDatei } from "./dateiwahl.js?v=202611302249";
+import * as A from "./abend-werk.js?v=202611302249";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -99,7 +99,7 @@ function detail(b) {
   let kind, facts, extra = "";
   if (b.type === "runde") {
     const { g, d } = A.deckVon(s.kat, b), gg = g || s.kat?.spiele.find((x) => x.id === b.game), t = gg?.taschenInfo;
-    kind = `RUNDE · ${esc(b.game)}`;
+    kind = b.game.startsWith("X:") ? "RUNDE" : `RUNDE · ${esc(b.game)}`;
     const tasche = t ? `<span class="tip" tabindex="0">${esc(t.name)}<span class="tipbox" role="tooltip"><span>Name</span><b>${esc(t.name)}</b><span>Designer</span><b>${esc(t.designer)}</b><span>Farbe/Form</span><b>${esc(t.farbe)}</b><span>Preis</span><b>${esc(t.preis)}</b></span></span>` : gg?.tasche ? "Nr. " + esc(gg.tasche) : "noch nicht zugeordnet";
     facts = f("Fragen", d?.fragen || b.fragen) + f("Dauer", `ca. ${b.dur} min`) + f("Erklärfilm", gg?.erklaerfilm ? "gefunden" : "fehlt", gg?.erklaerfilm ? "g" : "w") + f("Medien", b.medien === "keine" ? "keine, Leinwand zeigt Grundbild" : esc(b.medien)) + f("Tasche", tasche, t || gg?.tasche ? "" : "w") + hin;
     const key = b.mech === "Keypad" || b.mech === "Nearest Wins", set = b.settings || {};

@@ -1,0 +1,29 @@
+// Nachbau der Mac-App für Tests: liest echte Dateien, schreibt nur in einen Wegwerf-Ordner. Prüft die Schreiborte wie Store.swift.
+const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
+let n = 0, bad = 0;
+const ROOT = path.join(os.homedir(), 'Desktop/SQUIZZZzZ'), TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sqz-f3-')), NEU = path.join(TMP, '00 SQUIZZZzZe');
+const VAULT = path.join(os.homedir(), 'Library/Mobile Documents/iCloud~md~obsidian/Documents/SQUIZZZzZ Operating System');
+const sha = (x) => crypto.createHash('sha256').update(x).digest('hex'), fsha = (p) => sha(fs.readFileSync(p));
+const ok = (name, c, info = '') => { n++; if (!c) { bad++; console.log('FEHLER', name, String(info).slice(0, 300)); } };
+const echt = (p) => (p === '00 SQUIZZZzZe' || p.startsWith('00 SQUIZZZzZe/') ? path.join(TMP, p) : path.join(ROOT, p));
+const labels = {}; let verweigern = 0, schreiben = 0, zaehl = 0;
+const keep = (p, ext) => { const d = path.join(NEU, '_App/Versionen', path.relative(NEU, p)); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(p, path.join(d, String(++zaehl).padStart(6, '0') + ext)); };
+const put = (p, base, make, s) => { const z = path.join(NEU, p), have = fs.existsSync(z) ? fsha(z) : ''; if (have === s) return { status: 'unverändert', sha: s }; if (have !== base) return { status: 'konflikt', sha: have }; fs.mkdirSync(path.dirname(z), { recursive: true }); if (have) keep(z, path.extname(z)); make(z); schreiben++; return { status: 'geschrieben', sha: s }; };
+const mac = async ({ cmd, args: a }) => {
+  if (cmd === 'info') return { version: 'test', games: true, media: true, gamesDir: '00 SQUIZZZzZe', layout: 2, rootFound: true, root: ROOT };
+  if (cmd === 'sqNotes') return { notes: fs.readdirSync(VAULT).filter((f) => /^SQ-0\d\d-.*\.md$/.test(f)).map((name) => ({ name, text: fs.readFileSync(path.join(VAULT, name), 'utf8') })), pending: [] };
+  if (cmd === 'read') return fs.readFileSync(echt(a.path), 'utf8');
+  if (cmd === 'list') { let l = fs.readdirSync(echt(a.path), { withFileTypes: true }); if (a.path === '') l = [...l.filter((e) => e.name !== '00 SQUIZZZzZe'), ...fs.readdirSync(TMP, { withFileTypes: true })]; return l.filter((e) => !e.name.startsWith('.')).map((e) => ({ name: e.name, dir: e.isDirectory(), size: 0 })); }
+  if (cmd === 'gameRead') { const z = path.join(NEU, a.path); if (!fs.existsSync(z)) return null; const t = fs.readFileSync(z, 'utf8'); return { text: t, sha: sha(t) }; }
+  if (cmd === 'gameWrite') { if (verweigern && --verweigern === 0) throw new Error('Platte voll (Test)'); return put(a.path, a.base, (z) => fs.writeFileSync(z, a.text), sha(a.text)); }
+  if (cmd === 'mediaHash') return { sha: fsha(echt(a.path)), size: 1 };
+  if (cmd === 'gameAdopt') { if (path.extname(a.from).toLowerCase() !== path.extname(a.path).toLowerCase()) throw new Error('Dateiart'); return put(a.path, a.base, (z) => fs.copyFileSync(echt(a.from), z, fs.constants.COPYFILE_FICLONE), fsha(echt(a.from))); }
+  if (cmd === 'gameImage') { const d = Buffer.from(a.base64, 'base64'); return put(a.path, a.base, (z) => fs.writeFileSync(z, d), sha(d)); }
+  if (cmd === 'gameFolders') { fs.mkdirSync(path.join(NEU, a.folder, 'Vorlagen/Clip'), { recursive: true }); return true; }
+  if (cmd === 'gameLabel') { labels[a.folder] = a.color; return true; }
+  throw new Error('nicht erlaubt: ' + cmd);
+};
+
+const ortOk = (cmd, p) => { const t = p.split('/'); if (cmd === 'gameWrite') return /\.json$/.test(p) && (t[0] === '_App' ? t.length === 3 && ['Abende', 'System'].includes(t[1]) : t.length >= 3 && t[1] === '_App'); return !t[0].startsWith('_') && (t.length === 3 ? t[1] === 'Medien' : t.length === 2 && /^(Titelbild|Erklärfilm)\./.test(t[1])); };
+const streng = async (m) => { if (['gameWrite', 'gameAdopt', 'gameImage'].includes(m.cmd) && !ortOk(m.cmd, m.args.path)) throw new Error('Schreibort verboten: ' + m.args.path); return mac(m); };
+module.exports = { mac: streng, ok, NEU, ROOT, VAULT, echt, fsha, labels, stand: () => ({ n, bad }), verweigere: (k) => { verweigern = k; } };

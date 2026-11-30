@@ -1,8 +1,8 @@
 // Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_App/Abende“.
-import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202611302214";
-import { parseGames, deckLabel, dauerRange } from "./games.js?v=202611302214";
-import { alleBloecke, sichererName, gibtEs } from "./fragen-werk.js?v=202611302214";
-import { NEU } from "./ordner.js?v=202611302214";
+import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202611302249";
+import { parseGames, deckLabel, dauerRange } from "./games.js?v=202611302249";
+import { alleBloecke, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202611302249";
+import { NEU } from "./ordner.js?v=202611302249";
 
 export const FORMAT = 1;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;
@@ -79,6 +79,16 @@ export async function katalog() {
     for (const x of meine) if (!benutzt.has(x.pfad)) decks.push({ key: "b:" + x.pfad, nr: "", label: x.block.name, datei: null, block: x.pfad, frei: !!x.block.freigabe, fragen: x.block.fragen.length, mech: g.mechanik[0] || "", arten: "", dur: minuten(g, x.block.fragen.length) });
     return { id: g.id, name: g.name, mech: g.mechanik, medien: g.medien, dauer: g.dauer, ok: g.geprueft, tasche: g.tasche, taschenInfo: g.taschenInfo, erklaerfilm: g.erklaerfilm, decks };
   });
+  // SQUIZZZzZe, die es nur in der App gibt (noch ohne Steckbrief)
+  const bekannt = new Set(games.map((g) => nfc(sichererName(g.name))));
+  for (const o of await ordnerListe()) {
+    if (bekannt.has(nfc(o))) continue;
+    const meine = liste.filter((x) => nfc(x.block.squizzzzz) === nfc(o)); if (!meine.length) continue;
+    const st = await stand(o).catch(() => null), arten = [...new Set(meine.flatMap((x) => x.block.entwurf?.arten || []))];
+    const mech = [...new Set(arten.map((a) => (a === "buzzin" ? "Buzzin" : a === "nearest" ? "Nearest Wins" : "Keypad")))], g = { dauer: "", decks: [] };
+    spiele.push({ id: "X:" + o, name: st?.name || o, mech, medien: "keine", dauer: "", ok: false, tasche: st?.tasche || null, taschenInfo: null, erklaerfilm: st?.erklaerfilm ? st.erklaerfilm.datei : "",
+      decks: meine.map((x) => ({ key: "b:" + x.pfad, nr: "", label: x.block.name, datei: null, block: x.pfad, frei: !!x.block.freigabe, fragen: x.block.fragen.length, mech: mech[0] || "", arten: "", dur: Math.max(5, x.block.fragen.length) })) });
+  }
   return { spiele, pending: r.pending || [], fehler: errors };
 }
 export const deckVon = (kat, b) => { const g = kat?.spiele.find((x) => x.id === b.game); return { g, d: g?.decks.find((x) => x.key === b.deckKey) }; };

@@ -1,19 +1,23 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202611302214";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202611302214";
-import { kopf } from "./kopf.js?v=202611302214";
-import { findeRunden } from "./fragen-ablage.js?v=202611302214";
-import { leseRunde, ART_NAME, norm } from "./fragen.js?v=202611302214";
-import { setzeOrdner } from "./ordner.js?v=202611302214";
-import { waehleDatei } from "./dateiwahl.js?v=202611302214";
-import * as W from "./fragen-werk.js?v=202611302214";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202611302249";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202611302249";
+import { kopf } from "./kopf.js?v=202611302249";
+import { findeRunden } from "./fragen-ablage.js?v=202611302249";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202611302249";
+import { setzeOrdner } from "./ordner.js?v=202611302249";
+import { waehleDatei } from "./dateiwahl.js?v=202611302249";
+import * as W from "./fragen-werk.js?v=202611302249";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const tag = (iso) => (iso ? new Date(iso).toLocaleDateString("de-DE") : "");
 const SCHRITTE = [["pick", "Deck wählen"], ["material", "Vollständigkeit"], ["arthur", "Arthur prüft vor"], ["check", "Fragen prüfen"], ["release", "Freigeben"]];
 
-const s = { ansicht: "home", schritt: "pick", fehler: "", hinweis: "", busy: "", bloecke: null, wahl: null, suche: "", neu: null, werk: null, nr: null, rolle: null, gesehen: false, edit: null, such: null };
+const SCHRITTE_NEU = [["idee", "Idee"], ["sammeln", "Sammeln"], ["bauen", "Ausarbeiten"], ["material", "Vollständigkeit"], ["arthur", "Arthur prüft vor"], ["check", "Fragen prüfen"], ["release", "Freigeben"]];
+const folge = () => (s.flow === "neu" ? SCHRITTE_NEU : SCHRITTE);
+const BRAUCHT = { clip: "Clip je Frage", aufloesung: "Auflösung je Frage", bild: "Bild je Frage", ton: "Ton je Frage" };
+
+const s = { flow: "pruefen", idee: null, ansicht: "home", schritt: "pick", fehler: "", hinweis: "", busy: "", bloecke: null, wahl: null, suche: "", neu: null, werk: null, nr: null, rolle: null, gesehen: false, edit: null, such: null };
 let ende = false;   // verhindert Doppelklicks, solange etwas läuft
 
 /** Etwas Längeres ausführen: Anzeige, Fehler abfangen, danach neu zeichnen. */
@@ -61,7 +65,9 @@ async function oeffneWerk(pfad, schritt) {
   const weg = await W.pruefeDateien(s.werk);
   if (weg.length) s.hinweis = "Diese Dateien musst Du neu bestätigen:\n" + weg.join("\n");
   const erste = s.werk.block.fragen.find((nr) => !W.frei(s.werk.fragen.get(nr).f, s.werk)) || s.werk.block.fragen[0];
-  Object.assign(s, { ansicht: "werk", schritt: schritt || (s.werk.block.freigabe ? "release" : "check"), nr: erste, rolle: null, edit: null, neu: null });
+  const entwurf = s.werk.block.entwurf;
+  Object.assign(s, { ansicht: "werk", flow: entwurf ? "neu" : "pruefen", schritt: schritt || (s.werk.block.freigabe ? "release" : entwurf ? entwurf.schritt : "check"), nr: erste || null, rolle: null, edit: null, neu: null, idee: null });
+  if (s.schritt === "bauen") await oeffneEdit();
 }
 const frage = () => s.werk.fragen.get(s.nr).f;
 
@@ -89,17 +95,17 @@ function home(oben) {
     <div class="cases">
       <button type="button" class="case" data-a="pruefen" ${s.bloecke ? "" : "disabled"}><b>Vorhandenes Deck prüfen</b><span>Frage für Frage durchgehen, Dateien abgleichen, freigeben.</span></button>
       <button type="button" class="case" disabled><b>Deck neu zusammen­stellen</b><span>Folgt in einem späteren Schritt.</span></button>
-      <button type="button" class="case" disabled><b>Neues Deck entwickeln</b><span>Folgt in einem späteren Schritt.</span></button>
+      <button type="button" class="case" data-a="entwickeln" ${s.bloecke ? "" : "disabled"}><b>Neues Deck entwickeln</b><span>Für ein neues oder ein vorhandenes SQUIZZZzZ, von der Idee bis zur Freigabe.</span></button>
     </div>
-    ${offen.length ? `<section><h2>Weitermachen</h2>${offen.map((x) => zeile(x, "noch nicht freigegeben")).join("")}</section>` : ""}
+    ${offen.length ? `<section><h2>Weitermachen</h2>${offen.map((x) => zeile(x, x.block.entwurf ? "in Entwicklung" : "noch nicht freigegeben")).join("")}</section>` : ""}
     ${fertig.length ? `<section><h2>Freigegeben</h2>${fertig.map((x) => zeile(x, "seit " + tag(x.block.freigabe.am))).join("")}</section>` : ""}</main>`;
 }
 
 function werk(oben) {
-  const i = SCHRITTE.findIndex(([k]) => k === s.schritt), wer = s.werk ? [s.werk.spielInfo.name, s.werk.block.name] : s.neu ? [s.neu.a.spiel, s.neu.name] : null;
-  const T = { pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], material: ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Dieser Schritt folgt später. Bis dahin prüfst Du allein."], check: [s.werk && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
-  const schritte = `<nav class="steps" aria-label="Schritte">${SCHRITTE.map(([, n], k) => `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
-  const inhalt = { pick: pick, material: material, arthur: () => `<section class="card"><span class="help">Arthurs Vorprüfung ist noch nicht gebaut. Du kannst direkt weitergehen.</span></section>`, check: check, release: release }[s.schritt]();
+  const F = folge(), i = F.findIndex(([k]) => k === s.schritt), wer = s.werk ? [s.werk.spielInfo.name, s.werk.block.name] : s.neu ? [s.neu.a.spiel, s.neu.name] : null;
+  const T = { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Dieser Schritt folgt später. Bis dahin prüfst Du allein."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
+  const schritte = `<nav class="steps" aria-label="Schritte">${F.map(([, n], k) => `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
+  const inhalt = { idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, material: material, arthur: () => `<section class="card"><span class="help">Arthurs Vorprüfung ist noch nicht gebaut. Du kannst direkt weitergehen.</span></section>`, check: check, release: release }[s.schritt]();
   return `${schritte}<main class="mid"><div><h1>${T[0]}</h1>${wer ? `<dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(wer[0])}</dd><dt>Deck</dt><dd>${esc(wer[1])}</dd></dl>` : ""}<span class="help">${T[1]}</span></div>${oben}${inhalt}</main>${fuss()}`;
 }
 function fuss() {
@@ -107,10 +113,13 @@ function fuss() {
   let hint = "", label = "Weiter", off = !!s.busy;
   if (s.schritt === "pick") { off ||= !s.wahl; hint = s.wahl ? "" : "Bitte ein Deck wählen"; label = "Weiter: Vollständigkeit"; }
   if (s.schritt === "material") { off ||= !!s.neu && s.neu.doppelt.some((d) => d.wahl === undefined); hint = off && s.neu ? "Bitte die doppelten Fragen entscheiden" : ""; label = s.neu ? "Deck übernehmen" : "Weiter: Arthur"; }
+  if (s.schritt === "idee") { label = w ? "Weiter: Sammeln" : s.idee?.typ === "neu" ? "SQUIZZZzZ anlegen" : "Deck anlegen"; off ||= !s.idee?.typ; hint = s.idee?.typ ? "" : "Bitte oben wählen"; }
+  if (s.schritt === "sammeln") { const z = w.block.fragen.length, ziel = w.block.entwurf.ziel; off ||= !z; hint = `${z} von ${ziel} Fragen`; label = "Weiter: Ausarbeiten"; }
+  if (s.schritt === "bauen") { const z = w.block.fragen.filter((nr) => !maengel(w.fragen.get(nr).f).length).length; hint = `${z} von ${w.block.fragen.length} ausgearbeitet`; label = "Weiter: Vollständigkeit"; }
   if (s.schritt === "arthur") label = "Weiter: Fragen prüfen";
   if (s.schritt === "check") { hint = `${nFrei} von ${w.block.fragen.length} freigegeben`; label = "Weiter: Freigeben"; }
   if (s.schritt === "release") { const o = W.offenBlock(w); off ||= !!o.length || !!w.block.freigabe; hint = w.block.freigabe ? "Freigegeben am " + tag(w.block.freigabe.am) : o.join(", "); label = "Deck freigeben"; }
-  return `<footer class="foot"><div><button type="button" class="quiet f" data-a="zurueck" ${s.busy ? "disabled" : ""}>${s.schritt === "pick" ? "Abbrechen" : "Zurück"}</button><span class="h">${esc(hint)}</span><button type="button" class="${s.schritt === "check" && nFrei < w.block.fragen.length ? "quiet f" : "prim big"}" data-a="weiter" ${off ? "disabled" : ""}>${label}</button></div></footer>`;
+  return `<footer class="foot"><div><button type="button" class="quiet f" data-a="zurueck" ${s.busy ? "disabled" : ""}>${s.schritt === "pick" || s.schritt === "idee" ? (s.werk ? "Zur Übersicht" : "Abbrechen") : "Zurück"}</button><span class="h">${esc(hint)}</span><button type="button" class="${(s.schritt === "check" && nFrei < w.block.fragen.length) || s.schritt === "bauen" || (s.schritt === "sammeln" && w.block.fragen.length < w.block.entwurf.ziel) ? "quiet f" : "prim big"}" data-a="weiter" ${off ? "disabled" : ""}>${label}</button></div></footer>`;
 }
 
 function pick() {
@@ -133,7 +142,7 @@ function tascheText(nr) {
 }
 const zeileM = (ok, label, text, knoepfe = "", lang = false) => `<div class="line g4"><span class="mark ${ok ? "ok" : ""}">${ok ? "✓" : "!"}</span><b>${label}</b><span class="muted ${lang ? "" : "cut"}" title="${esc(text)}">${esc(text)}</span><span class="btns">${knoepfe}</span></div>`;
 function material() {
-  if (!s.neu) return filmZeilen() + rundenZeilen() + modRunde();
+  if (!s.neu) return (s.flow === "neu" ? fragenZeilen() : "") + filmZeilen() + rundenZeilen() + modRunde();
   const n = s.neu, g = n.a.g, fehlt = (r) => n.bedarf.map((b, i) => (b.includes(r) && r !== "bild" && !n.vorschlag[i][r] ? i + 1 : 0)).filter(Boolean);
   // Titelbild, Erklärfilm und Tasche gehören zum SQUIZZZzZ und gelten für alle seine Decks.
   const gemeinsam = (k) => { const da = n.fest?.[k], pfad = n.fest?.vorschlag?.[k] || g?.[k]; return zeileM(!!(da || pfad), W.RUNDE[k], da ? "schon bestätigt, gilt für alle Decks" : pfad ? pfad.split("/").pop() : "nicht gefunden"); };
@@ -170,15 +179,54 @@ function player(d, rolle) {
   return `<div class="player">${el}<span id="mfehler" class="warn"></span><div class="row"><button type="button" class="prim" data-a="passt" ${fest || !s.gesehen ? "disabled" : ""}>${fest ? "Verbunden" : rolle in W.RUNDE ? "Gehört zum SQUIZZZzZ" : istM(rolle) ? "Gehört zu diesen Fragen" : "Gehört zur Frage"}</button><button type="button" class="quiet f" data-a="suche" data-v="${rolle}">Andere Datei</button></div><span class="small muted">${fest ? "" : bild ? "" : "Zum Bestätigen einmal starten. "}${fest ? "Liegt im Ordner des SQUIZZZzZes als " + esc(d.name) : "Wird in den Ordner des SQUIZZZzZes kopiert, das Original bleibt liegen."}</span>${istM(rolle) ? `<span class="small" style="font-weight:800">Gilt für ${[...s.werk.fragen.values()].filter((e) => e.f.film === rolle).length} Fragen in diesem Deck. Nur einmal ansehen.</span>` : ""}</div>`;
 }
 
+/** Dateien einer Frage mit Player. */
+function medienTeil(f) {
+  const w = s.werk;
+  const rollen = [...(f.film ? [f.film] : []), ...W.rollen(f)], dat = (r) => (istM(r) ? W.filmDatei(w, r) : W.datei(w, s.nr, r));
+  return rollen.length ? `<div class="media"><div class="mlist">${rollen.map((r) => { const d = dat(r); return `<button type="button" class="mbtn" data-a="${d ? "zeige" : "suche"}" data-v="${r}" aria-pressed="${s.rolle === r}"><span style="min-width:0"><b>${istM(r) ? "Clip " + r : W.ROLLEN[r]}</b><span class="small muted cut" style="display:block">${esc(d?.name || "noch keine Datei")}</span></span><span class="s ${d?.bestaetigt ? "ok" : ""}">${d ? (d.bestaetigt ? "verbunden" : r === "ton" || /\.(mp3|wav|aiff?|m4a|aac)$/i.test(d.name) ? "noch anhören" : "noch ansehen") : "zuordnen"}</span></button>`; }).join("")}</div>${s.rolle && rollen.includes(s.rolle) && dat(s.rolle) ? player(dat(s.rolle), s.rolle) : ""}</div>` : "";
+}
+function punkte(fertig) { const w = s.werk; return w.block.fragen.map((nr, k) => `<button type="button" class="dot ${fertig(w.fragen.get(nr).f) ? "ok" : ""}" data-a="frage" data-v="${nr}" aria-current="${nr === s.nr}" title="${nr}">${k + 1}</button>`).join(""); }
+
+// ---------- Neu entwickeln ----------
+function ideeTeil() {
+  const e = s.idee; if (!e) return "";
+  const fest = !!s.werk, artChips = `<div class="lab">Welche Fragearten?<div class="chips">${Object.entries(ART_NAME).map(([k, l]) => `<button type="button" class="chip" data-a="iart" data-v="${k}" aria-pressed="${e.arten.includes(k)}">${l}</button>`).join("")}</div></div>`;
+  const wahl = fest ? "" : `<div class="two"><button type="button" class="pickb" data-a="ityp" data-v="neu" aria-pressed="${e.typ === "neu"}"><b>Neues SQUIZZZzZ</b><span>Ein neues Konzept mit seinem ersten Deck</span></button><button type="button" class="pickb" data-a="ityp" data-v="alt" aria-pressed="${e.typ === "alt"}"><b>Neues Deck</b><span>Für ein SQUIZZZzZ, das es schon gibt</span></button></div>`;
+  if (!e.typ) return wahl;
+  const namen = fest ? "" : e.typ === "neu"
+    ? `<div class="two"><label class="lab">Name des SQUIZZZzZes<input class="inp" data-i="sqName" value="${esc(e.sqName)}" placeholder="z. B. Kuhle Sache"></label><label class="lab">Name des ersten Decks<input class="inp" data-i="name" value="${esc(e.name)}"></label></div>`
+    : `<div class="two"><label class="lab">SQUIZZZzZ<select class="inp" data-i="sq"><option value="">Bitte wählen</option>${e.liste.map((x) => `<option value="${esc(x.name)}" ${x.name === e.sq ? "selected" : ""}>${esc(x.name)} (${x.decks.length} ${x.decks.length === 1 ? "Deck" : "Decks"})</option>`).join("")}</select></label><label class="lab">Name des Decks<input class="inp" data-i="name" value="${esc(e.name)}"></label></div>${e.sq ? `<span class="small muted">Vorhandene Decks: ${esc(e.liste.find((x) => x.name === e.sq)?.decks.join(", ") || "keine")}</span>` : ""}`;
+  return `${wahl}${namen}<label class="lab">${e.typ === "neu" ? "Worum geht es, wie wird gespielt?" : "Worum geht es in diesem Deck?"}<textarea class="inp" rows="4" data-i="idee">${esc(e.idee)}</textarea></label>${artChips}
+    <div class="lab">Was wird gebraucht?<div class="chips">${fest ? "" : `<button type="button" class="chip" data-a="iclip" aria-pressed="${e.clipJeDeck}">Clip je Deck</button>`}${Object.entries(BRAUCHT).map(([k, l]) => `<button type="button" class="chip" data-a="ibraucht" data-v="${k}" aria-pressed="${e.braucht.includes(k)}">${l}</button>`).join("")}</div></div>
+    <div class="row" style="font-size:17px;font-weight:800">Ziel<button type="button" class="quiet f" data-a="iziel" data-v="-1" aria-label="Weniger Fragen">−</button><span style="min-width:110px;text-align:center">${e.ziel} ${e.ziel === 1 ? "Frage" : "Fragen"}</span><button type="button" class="quiet f" data-a="iziel" data-v="1" aria-label="Mehr Fragen">+</button></div>
+    ${!fest && e.typ === "neu" ? `<span class="help">Titelbild, Erklärfilm und Tasche ordnest Du später zu. Den Steckbrief im Vault legt Oskar an.</span>` : ""}`;
+}
+function sammeln() {
+  const w = s.werk, arten = w.block.entwurf.arten.length ? w.block.entwurf.arten : Object.keys(ART_NAME), art = arten.includes(s.sArt) ? s.sArt : arten[0];
+  return `<form data-form="sammeln" style="display:flex;flex-direction:column;gap:10px"><textarea class="inp" rows="2" id="sneu" style="font-size:18px" placeholder="Frage oder Idee, so wie sie Dir einfällt" aria-label="Neue Frage">${esc(s.sText || "")}</textarea><div class="row">${arten.map((k) => `<button type="button" class="chip" data-a="sart" data-v="${k}" aria-pressed="${k === art}">${ART_NAME[k]}</button>`).join("")}<span style="flex:1"></span><button class="prim">Hinzufügen</button></div></form>
+    <section><h2>${w.block.fragen.length} gesammelt</h2>${w.block.fragen.map((nr, i) => { const f = w.fragen.get(nr).f; return `<div class="line" style="grid-template-columns:30px minmax(0,1fr) auto"><b>${i + 1}</b><span style="min-width:0"><b class="cut" style="display:block">${esc(f.text) || "(ohne Text)"}</b><span class="small muted">${nr}, ${ART_NAME[f.art]}</span></span><span class="row" style="flex-wrap:nowrap;gap:2px"><button type="button" class="quiet" data-a="rauf" data-v="${nr}" aria-label="Nach oben" ${i ? "" : "disabled"}>↑</button><button type="button" class="quiet" data-a="runter" data-v="${nr}" aria-label="Nach unten" ${i < w.block.fragen.length - 1 ? "" : "disabled"}>↓</button><button type="button" class="quiet" data-a="raussammeln" data-v="${nr}" aria-label="Herausnehmen">✕</button></span></div>`; }).join("")}</section>`;
+}
+function bauen() {
+  const w = s.werk, f = s.nr && frage(); if (!f || !s.edit) return "";
+  const m = maengel({ ...f, ...ausEdit() });
+  return `<div class="dots">${punkte((x) => !maengel(x).length)}</div><section class="card"><div class="qh"><b>Frage ${w.block.fragen.indexOf(s.nr) + 1} von ${w.block.fragen.length}</b><span class="sp"></span><span class="muted">${f.nummer}</span></div>${formular(f)}${medienTeil(f)}${m.length ? `<span class="warn">Noch offen: ${esc(m.join(", "))}</span>` : ""}</section>
+    <div class="row"><button type="button" class="prim big" data-a="bauweiter">Speichern und weiter</button><button type="button" class="quiet c" data-a="bausichern">Speichern</button></div>`;
+}
+/** Was an den Fragen eines neuen Decks noch fehlt. */
+function fragenZeilen() {
+  const w = s.werk, offen = w.block.fragen.map((nr, i) => [nr, i, [...maengel(w.fragen.get(nr).f), ...W.rollen(w.fragen.get(nr).f).filter((x) => !W.datei(w, nr, x)).map((x) => W.ROLLEN[x] + " fehlt")]]).filter(([, , m]) => m.length), n = w.block.fragen.length, ziel = w.block.entwurf.ziel;
+  return `<div>${zeileM(n >= ziel && !offen.length, "Fragen", `${n} von ${ziel}${offen.length ? `, ${offen.length} noch unvollständig` : ""}`)}${offen.map(([nr, i, m]) => zeileM(false, `Frage ${i + 1}`, m.join(", "), `<button type="button" class="quiet rim" data-a="zurfrage" data-v="${nr}">Ausarbeiten</button>`)).join("")}</div>`;
+}
+
 function check() {
+  if (!s.nr) return `<span class="help">Noch keine Fragen im Deck.</span>`;
   const w = s.werk, nrs = w.block.fragen, f = frage(), o = W.offen(f, w), frei = W.frei(f, w), i = nrs.indexOf(s.nr);
   const dots = nrs.map((nr, k) => `<button type="button" class="dot ${W.frei(w.fragen.get(nr).f, w) ? "ok" : ""}" data-a="frage" data-v="${nr}" aria-current="${nr === s.nr}" title="${nr}">${k + 1}</button>`).join("");
   const kopf = `<div class="qh"><b>Frage ${i + 1} von ${nrs.length}</b><span class="muted">${ART_NAME[f.art] || f.art}</span><span class="sp"></span><span class="muted">${f.nummer}${f.verknuepft ? ", verknüpft mit " + f.verknuepft : ""}</span></div>`;
   if (s.edit) return `<div class="dots">${dots}</div><section class="card">${kopf}${formular(f)}</section><div class="row"><button type="button" class="prim big" data-a="sichern">Speichern</button><button type="button" class="quiet c" data-a="verwerfen">Verwerfen</button></div>`;
   const opts = f.antworten.length ? `<div class="two">${f.antworten.map((a, k) => `<span class="opt ${f.art === "multiplechoice" && f.richtig === k ? "r" : ""}"><strong>${f.art === "reihenfolge" ? k + 1 : String.fromCharCode(65 + k)}</strong>${esc(a)}</span>`).join("")}</div>` : "";
   const sol = f.art === "multiplechoice" || f.art === "reihenfolge" ? (f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : "") : `<span class="sol">Lösung: <strong>${esc([f.loesung, f.einheit].filter(Boolean).join(" ") || "fehlt")}</strong>${f.art === "buchstabe" && f.richtig ? ` (${esc(f.richtig)})` : ""}</span>${f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : ""}`;
-  const rollen = [...(f.film ? [f.film] : []), ...W.rollen(f)], dat = (r) => (istM(r) ? W.filmDatei(w, r) : W.datei(w, s.nr, r));
-  const media = rollen.length ? `<div class="media"><div class="mlist">${rollen.map((r) => { const d = dat(r); return `<button type="button" class="mbtn" data-a="${d ? "zeige" : "suche"}" data-v="${r}" aria-pressed="${s.rolle === r}"><span style="min-width:0"><b>${istM(r) ? "Clip " + r : W.ROLLEN[r]}</b><span class="small muted cut" style="display:block">${esc(d?.name || "noch keine Datei")}</span></span><span class="s ${d?.bestaetigt ? "ok" : ""}">${d ? (d.bestaetigt ? "verbunden" : r === "ton" || /\.(mp3|wav|aiff?|m4a|aac)$/i.test(d.name) ? "noch anhören" : "noch ansehen") : "zuordnen"}</span></button>`; }).join("")}</div>${s.rolle && rollen.includes(s.rolle) && dat(s.rolle) ? player(dat(s.rolle), s.rolle) : ""}</div>` : "";
+  const media = medienTeil(f);
   return `<div class="dots">${dots}</div><section class="card">${kopf}<span class="qt">${esc(f.text) || "(ohne Text)"}</span>${opts}${sol}${media}${frei ? `<span class="muted">Freigegeben am ${tag(f.pruefung.freigabe.am)}</span>` : o.length ? `<span class="warn">${esc(o.join(", "))}</span>` : ""}</section>
     <div class="row"><button type="button" class="prim big" data-a="ok" ${frei || o.length ? "disabled" : ""}>${frei ? "Freigegeben" : "Passt"}</button><button type="button" class="quiet c" data-a="edit">Ändern</button><button type="button" class="quiet c" data-a="spaeter">${frei ? "Nächste" : "Später"}</button><button type="button" class="quiet c" data-a="raus" ${nrs.length < 2 ? "disabled" : ""}>Herausnehmen</button></div>`;
 }
@@ -201,37 +249,56 @@ function release() {
 
 // ---------- Bedienung ----------
 const A = {
-  home: () => tue("Lade …", async () => { Object.assign(s, { ansicht: "home", werk: null, neu: null, edit: null, rolle: null, wahl: null }); await ladeStart(); }),
-  pruefen: () => tue("Suche Rundendateien …", async () => { Object.assign(s, { ansicht: "werk", schritt: "pick", wahl: null, neu: null, werk: null, suche: "" }); await ladeAuswahl(); }),
+  home: () => { if (inArbeit()) liesFelder(); return tue("Lade …", async () => { if (inArbeit()) await sichern(); Object.assign(s, { ansicht: "home", idee: null, werk: null, neu: null, edit: null, rolle: null, wahl: null }); await ladeStart(); }); },
+  pruefen: () => tue("Suche Rundendateien …", async () => { Object.assign(s, { ansicht: "werk", flow: "pruefen", schritt: "pick", wahl: null, neu: null, werk: null, suche: "" }); await ladeAuswahl(); }),
   oeffne: (v) => tue("Öffne und vergleiche die Dateien …", () => oeffneWerk(v)),
   wahl: (v) => { s.wahl = v; zeichne(); },
+  entwickeln: () => tue("Lade …", async () => {
+    const games = parseGames((await mac("sqNotes").catch(() => ({ notes: [] }))).notes).games, m = new Map(games.map((g) => [norm(g.name), { name: g.name, g, decks: g.decks.map((d) => deckLabel(g, d) || "Deck " + d.nr) }]));
+    for (const o of await W.spiele()) { const st = await W.stand(o), n = st?.name || o; if (!m.has(norm(n))) m.set(norm(n), { name: n, g: null, decks: [] }); }
+    for (const { spiel, block } of (await W.alleBloecke()).liste) { const x = [...m.values()].find((y) => norm(W.sichererName(y.name)) === norm(spiel)); if (x && !x.decks.some((y) => norm(y) === norm(block.name))) x.decks.push(block.name); }
+    Object.assign(s, { ansicht: "werk", flow: "neu", schritt: "idee", werk: null, neu: null, edit: null, rolle: null, nr: null, idee: { typ: null, sq: "", sqName: "", name: "", idee: "", arten: [], ziel: 10, braucht: [], clipJeDeck: false, liste: [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de")) } });
+  }),
+  ityp: (v) => idee((e) => { e.typ = v; e.name = v === "neu" ? "Deck 1" : naechstesDeck(e); }),
+  iart: (v) => idee((e) => { e.arten = e.arten.includes(v) ? e.arten.filter((x) => x !== v) : [...e.arten, v]; }),
+  ibraucht: (v) => idee((e) => { e.braucht = e.braucht.includes(v) ? e.braucht.filter((x) => x !== v) : [...e.braucht, v]; }),
+  iclip: () => idee((e) => { e.clipJeDeck = !e.clipJeDeck; }), iziel: (v) => idee((e) => { e.ziel = Math.max(1, Math.min(60, e.ziel + +v)); }),
+  sart: (v) => { s.sText = document.getElementById("sneu").value; s.sArt = v; zeichne(); document.getElementById("sneu").focus(); },
+  rauf: (nr) => tue("Speichere …", () => W.ruecke(s.werk, nr, -1)), runter: (nr) => tue("Speichere …", () => W.ruecke(s.werk, nr, 1)),
+  raussammeln: (nr) => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { await W.herausnehmen(s.werk, nr); if (s.nr === nr) s.nr = s.werk.block.fragen[0] || null; }); },
+  bausichern: () => bau(async () => {}), bauweiter: () => bau(async () => { const nrs = s.werk.block.fragen, i = nrs.indexOf(s.nr), rund = [...nrs.slice(i + 1), ...nrs.slice(0, i)]; s.nr = rund.find((nr) => maengel(s.werk.fragen.get(nr).f).length) || nrs[i + 1] || s.nr; }),
+  zurfrage: (nr) => tue("Öffne …", async () => { s.nr = nr; await gehe("bauen"); }),
   zurueck: () => {
-    const z = { pick: "home", material: "pick", arthur: "material", check: "arthur", release: "check" }[s.schritt];
-    if (z === "home") return A.home();
+    const F = folge(), z = F[F.findIndex(([k]) => k === s.schritt) - 1]?.[0];
+    if (!z) return A.home();
     if (z === "pick") return A.pruefen();
+    if (s.flow === "neu") return s.schritt === "bauen" ? bau(() => gehe(z)) : tue("Speichere …", () => gehe(z));
     Object.assign(s, { schritt: z, rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne();
   },
   weiter: () => {
     if (s.schritt === "pick") { const a = s.auswahl.find((x) => x.path === s.wahl); return tue("Lese ein …", async () => { if (a.schon) return oeffneWerk(a.schon.pfad); await ladeNeu(a); s.schritt = "material"; }); }
+    if (s.schritt === "idee") { liesIdee(); return tue("Lege an …", ideeFertig); }
     if (s.schritt === "material" && s.neu) return tue("Übernehme das Deck …", uebernimm);
     if (s.schritt === "release") return tue("Prüfe alle Dateien und gebe frei …", async () => { await W.gibBlockFrei(s.werk); });
-    Object.assign(s, { schritt: { material: "arthur", arthur: "check", check: "release" }[s.schritt], rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne();
+    const F = folge(), n = F[F.findIndex(([k]) => k === s.schritt) + 1][0];
+    if (s.flow === "neu") return s.schritt === "bauen" ? bau(() => gehe(n)) : tue("Speichere …", () => gehe(n));
+    Object.assign(s, { schritt: n, rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne();
   },
   bedarf: (r) => { merkeName(); const n = s.neu, an = n.bedarf.every((b) => b.includes(r)); n.bedarf = n.bedarf.map((b) => (an ? b.filter((x) => x !== r) : [...new Set([...b, r])])); zeichne(); },
   gemeinsam: (k) => { merkeName(); s.neu.doppelt[k].wahl = true; zeichne(); }, eigene: (k) => { merkeName(); s.neu.doppelt[k].wahl = false; zeichne(); },
-  frage: (nr) => { Object.assign(s, { nr, rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne(); },
-  zeige: (r) => { if (s.rolle === r) { s.rolle = null; return zeichne(); } const mitBild = s.schritt === "check" && !istM(r) && W.datei(s.werk, s.nr, r)?.path === null; s.gesehen = false; if (!mitBild) { s.rolle = r; return zeichne(); } return tue("Lade Bild …", async () => { s.bild = await W.altesBild(s.werk, s.nr); s.rolle = r; }); },
-  passt: () => { const r = s.rolle; if (!s.gesehen) return; return tue("Kopiere und vergleiche …", async () => { if (istM(r)) { await W.bestaetigeFilm(s.werk, r, W.filmDatei(s.werk, r).path); s.rolle = null; return; } if (r in W.RUNDE) { await W.bestaetigeRunde(s.werk, r, W.rundenDatei(s.werk, r).path); s.rolle = null; return; } await W.bestaetige(s.werk, s.nr, r, W.datei(s.werk, s.nr, r).path); const f = frage(), next = W.rollen(f).find((x) => !f.medien[x] && W.datei(s.werk, s.nr, x)); s.rolle = null; s.gesehen = false; if (next && next !== "bild") s.rolle = next; }); },
-  suche: (r) => waehle(r),
+  frage: (nr) => { if (s.schritt === "bauen") return bau(async () => { s.nr = nr; }); Object.assign(s, { nr, rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne(); },
+  zeige: (r) => { if (s.edit) liesFelder(); if (s.rolle === r) { s.rolle = null; return zeichne(); } const mitBild = s.schritt === "check" && !istM(r) && W.datei(s.werk, s.nr, r)?.path === null; s.gesehen = false; if (!mitBild) { s.rolle = r; return zeichne(); } return tue("Lade Bild …", async () => { s.bild = await W.altesBild(s.werk, s.nr); s.rolle = r; }); },
+  passt: () => { if (s.edit) liesFelder(); const r = s.rolle; if (!s.gesehen) return; return tue("Kopiere und vergleiche …", async () => { if (istM(r)) { await W.bestaetigeFilm(s.werk, r, W.filmDatei(s.werk, r).path); s.rolle = null; return; } if (r in W.RUNDE) { await W.bestaetigeRunde(s.werk, r, W.rundenDatei(s.werk, r).path); s.rolle = null; return; } await W.bestaetige(s.werk, s.nr, r, W.datei(s.werk, s.nr, r).path); const f = frage(), next = W.rollen(f).find((x) => !f.medien[x] && W.datei(s.werk, s.nr, x)); s.rolle = null; s.gesehen = false; if (next && next !== "bild") s.rolle = next; }); },
+  suche: (r) => { if (s.edit) liesFelder(); return waehle(r); },
   ok: () => tue("Speichere …", async () => { await W.gibFrageFrei(s.werk, s.nr); naechste(); }),
   spaeter: () => { naechste(); zeichne(); },
   raus: () => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { const nrs = s.werk.block.fragen, i = nrs.indexOf(s.nr); await W.herausnehmen(s.werk, s.nr); s.nr = s.werk.block.fragen[Math.min(i, s.werk.block.fragen.length - 1)]; s.rolle = null; }); },
-  edit: () => tue("Öffne …", async () => { const f = frage(); s.rolle = null; s.edit = { art: f.art, text: f.text, antworten: [...f.antworten], richtig: f.richtig, loesung: f.loesung, buchstabe: f.art === "buchstabe" ? f.richtig || "" : "", einheit: f.einheit, zusatz: f.zusatz, film: f.film, braucht: [...f.braucht], ...f.moderation, schlagwoerter: f.schlagwoerter.join(", "), geteilt: (await W.verwendet(s.nr)).length, wo: "ueberall" }; }),
+  edit: () => tue("Öffne …", oeffneEdit),
   verwerfen: () => { s.edit = null; zeichne(); },
   wo: (v) => feld(() => { s.edit.wo = v; }), art: (v) => feld(() => { const e = s.edit; if (v !== e.art) { e.art = v; e.richtig = null; if ((v === "multiplechoice" || v === "reihenfolge") && e.antworten.length < 2) e.antworten = [...e.antworten, "", ""].slice(0, 2); } }),
   richtig: (k) => feld(() => { s.edit.richtig = +k; }), antneu: () => feld(() => s.edit.antworten.push("")),
   antweg: (k) => feld(() => { const e = s.edit; e.antworten.splice(+k, 1); if (e.richtig === +k) e.richtig = null; else if (e.richtig > +k) e.richtig--; }),
-  braucht: (r) => feld(() => { const b = s.edit.braucht; s.edit.braucht = b.includes(r) ? b.filter((x) => x !== r) : [...b, r]; }),
+  braucht: (r) => { feld(() => { const b = s.edit.braucht; s.edit.braucht = b.includes(r) ? b.filter((x) => x !== r) : [...b, r]; }); if (s.schritt === "bauen") bau(async () => {}); },
   filmfuer: (m) => feld(() => { s.edit.film = m || null; }),
   deckclip: () => { merkeName(); const n = s.neu; if (n.deckClips) { n.gemerkt = n.deckClips; n.deckClips = null; } else n.deckClips = n.gemerkt || []; zeichne(); },
   clipweg: (m) => { if (confirm("Diesen Clip aus dem Deck nehmen? Die Datei und ihre Nummer bleiben bestehen.")) tue("Speichere …", async () => { await W.entferneFilm(s.werk, m); s.rolle = null; }); },
@@ -240,6 +307,31 @@ const A = {
   tasche: () => { const v = document.getElementById("tasche").value; return tue("Speichere …", () => W.setzeTasche(s.werk, v)); },
   modrunde: () => { const m = {}; app.querySelectorAll("[data-mod]").forEach((t) => { m[t.dataset.mod] = t.value; }); return tue("Speichere …", async () => { await W.aendereBlock(s.werk, { moderation: m }); s.hinweis = "Moderation gespeichert."; }); },
 };
+async function oeffneEdit() { if (!s.nr) { s.edit = null; return; } const f = frage(); s.rolle = null; s.edit = { art: f.art, text: f.text, antworten: [...f.antworten], richtig: f.richtig, loesung: f.loesung, buchstabe: f.art === "buchstabe" ? f.richtig || "" : "", einheit: f.einheit, zusatz: f.zusatz, film: f.film, braucht: [...f.braucht], ...f.moderation, schlagwoerter: f.schlagwoerter.join(", "), geteilt: (await W.verwendet(s.nr)).length, wo: "ueberall" }; }
+/** Schritt wechseln und im Deck merken, damit Weitermachen dort beginnt. */
+async function gehe(schritt) {
+  const w = s.werk, e = w.block.entwurf; if (schritt !== "idee" && e.schritt !== schritt) await W.aendereBlock(w, { entwurf: { ...e, schritt } });
+  if (!w.block.fragen.includes(s.nr)) s.nr = w.block.fragen[0] || null;
+  Object.assign(s, { schritt, rolle: null, edit: null }); if (schritt === "idee") s.idee = { typ: "fest", ...e, liste: [] };
+  if (schritt === "bauen") await oeffneEdit();
+  scrollTo(0, 0);
+}
+/** Im Ausarbeiten: erst speichern, dann weiter. */
+const bau = (danach) => { liesFelder(); return tue("Speichere …", async () => { if (s.edit) await sichern(); s.rolle = null; await danach(); if (s.schritt === "bauen") await oeffneEdit(); }); };
+function liesIdee() { app.querySelectorAll("[data-i]").forEach((t) => { s.idee[t.dataset.i] = t.value; }); }
+function idee(f) { liesIdee(); s.fehler = ""; f(s.idee); zeichne(); }
+const naechstesDeck = (e) => { const d = e.liste.find((x) => x.name === e.sq)?.decks || []; let n = d.length + 1; while (d.some((x) => norm(x) === norm("Deck " + n))) n++; return e.sq ? "Deck " + n : ""; };
+async function ideeFertig() {
+  const e = s.idee, felder = { idee: e.idee.trim(), arten: e.arten, ziel: e.ziel, braucht: e.braucht };
+  if (s.werk) { await W.aendereBlock(s.werk, { entwurf: { ...s.werk.block.entwurf, ...felder } }); return gehe("sammeln"); }
+  const sq = (e.typ === "neu" ? e.sqName : e.sq).trim(); if (!sq) throw new Error(e.typ === "neu" ? "Bitte das SQUIZZZzZ benennen." : "Bitte ein SQUIZZZzZ wählen."); if (!e.name.trim()) throw new Error("Bitte das Deck benennen.");
+  const x = e.liste.find((y) => norm(y.name) === norm(sq));
+  if (e.typ === "neu" && x) throw new Error("Dieses SQUIZZZzZ gibt es schon. Wähle dafür „Neues Deck“.");
+  if (x?.decks.some((d) => norm(d) === norm(e.name))) throw new Error("Ein Deck mit diesem Namen gibt es schon.");
+  const g = x?.g, pfad = await W.neuesDeck({ squizzzzz: sq, neu: e.typ === "neu", name: e.name, ...felder, clipJeDeck: e.clipJeDeck, spielInfo: { steckbrief: g?.id, titelbild: g?.titelbild, erklaerfilm: g?.erklaerfilm, tasche: g?.tasche } });
+  await oeffneWerk(pfad, "sammeln");
+}
+const inArbeit = () => s.schritt === "bauen" && !!s.edit && !!s.werk;
 const merkeName = () => { const n = document.getElementById("blockname"); if (n && s.neu) s.neu.name = n.value; };
 function liesFelder() { const e = s.edit; app.querySelectorAll("[data-e]").forEach((t) => { e[t.dataset.e] = t.value; }); app.querySelectorAll("[data-ant]").forEach((t) => { e.antworten[+t.dataset.ant] = t.value; }); }
 function feld(f) { liesFelder(); f(); const offen = [...app.querySelectorAll("details")].map((d) => d.open); zeichne(); app.querySelectorAll("details").forEach((d, i) => { d.open = offen[i]; }); }
@@ -253,14 +345,15 @@ async function uebernimm() {
   const pfad = await W.uebernehme({ spiel: n.a.spiel, name: n.name, runde: n.runde, vorschlag: n.vorschlag, bedarf: n.bedarf, deckClips: n.deckClips, gemeinsam: n.gemeinsam, spielInfo: { steckbrief: g?.id, titelbild: g?.titelbild, erklaerfilm: g?.erklaerfilm, tasche: g?.tasche } });
   await oeffneWerk(pfad, "arthur");
 }
-async function sichern() {
+function ausEdit() {
   const e = s.edit, mc = e.art === "multiplechoice", opt = mc || e.art === "reihenfolge", antworten = opt ? e.antworten.map((a) => a.trim()) : [];
   const zahl = () => { const t = e.loesung.replace(/\s/g, "").replace(",", "."); return t !== "" && Number.isFinite(+t) ? +t : null; };
   const richtig = mc ? (antworten[e.richtig] ? e.richtig : null) : e.art === "buchstabe" ? (/^\p{L}$/u.test(e.buchstabe.trim()) ? e.buchstabe.trim().toUpperCase() : null) : e.art === "zahl" || e.art === "nearest" ? zahl() : null;
   const neu = { art: e.art, text: e.text.trim(), antworten, richtig, loesung: mc ? antworten[richtig] || "" : opt ? antworten.join(" → ") : e.loesung.trim(), zusatz: e.zusatz.trim(), einheit: e.art === "zahl" || e.art === "nearest" ? e.einheit.trim() : "", braucht: e.braucht, film: e.film || null,
     moderation: { vorlesen: e.vorlesen, stichworte: e.stichworte, aussprache: e.aussprache, wissen: e.wissen }, schlagwoerter: e.schlagwoerter.split(",").map((x) => x.trim()).filter(Boolean) };
-  s.nr = await W.aendereFrage(s.werk, s.nr, neu, e.wo); s.edit = null;
+  return neu;
 }
+async function sichern() { s.nr = await W.aendereFrage(s.werk, s.nr, ausEdit(), s.edit.wo); s.edit = null; }
 /** Datei wählen: Liste der passenden Dateien, startet im alten Ordner. */
 async function waehle(rolle) {
   const re = rolle === "neu" || istM(rolle) ? { test: W.istClip } : rolle === "titelbild" ? W.ROLLE_ART.bild : rolle === "erklaerfilm" ? W.ROLLE_ART.clip : W.ROLLE_ART[rolle];
@@ -272,8 +365,13 @@ export function start(el) {
   app = el;
   const klick = (ev) => { const b = ev.target.closest("[data-a]"); if (b && !b.disabled && !ende) A[b.dataset.a](b.dataset.v); };
   const tippen = (ev) => { if (ev.target.id !== "suche") return; s.suche = ev.target.value; const q = norm(s.suche); document.getElementById("pickliste").innerHTML = pickListe(s.auswahl.filter((a) => !q || norm(a.titel).includes(q))); };
+  const absenden = (ev) => { ev.preventDefault(); if (ende) return; const f = document.getElementById("sneu"), text = f.value.trim(); if (!text) return f.focus(); const arten = s.werk.block.entwurf.arten.length ? s.werk.block.entwurf.arten : Object.keys(ART_NAME), art = arten.includes(s.sArt) ? s.sArt : arten[0]; s.sText = text; tue("Speichere …", async () => { await W.ergaenzeFrage(s.werk, { text, art }); s.sText = ""; }).then(() => document.getElementById("sneu")?.focus()); };
+  // ⌘↩ im Textfeld fügt hinzu
+  const taste = (ev) => { if (ev.target.id === "sneu" && ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) absenden(ev); };
+  const wechsel = (ev) => { if (ev.target.dataset.i === "sq") idee((e) => { if (!e.name.trim() || /^Deck \d+$/.test(e.name)) e.name = naechstesDeck(e); }); };
+  app.addEventListener("submit", absenden); app.addEventListener("keydown", taste); app.addEventListener("change", wechsel);
   app.addEventListener("click", klick); app.addEventListener("input", tippen);
   zeichne();
   if (isMac() && !s.bloecke) tue("Lade …", ladeStart);
-  return () => { app.removeEventListener("click", klick); app.removeEventListener("input", tippen); s.rolle = null; app = document.createElement("div"); };
+  return () => { if (inArbeit() && !ende && app.querySelector("[data-e]")) { liesFelder(); tue("Speichere …", async () => { await sichern(); await oeffneEdit(); }); } el.removeEventListener("submit", absenden); el.removeEventListener("keydown", taste); el.removeEventListener("change", wechsel); app.removeEventListener("click", klick); app.removeEventListener("input", tippen); s.rolle = null; app = document.createElement("div"); };
 }
