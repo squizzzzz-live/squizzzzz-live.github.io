@@ -72,9 +72,11 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
   ok('vorher orange', labels['Dalli-SQUIZZZzZ'] === 'orange'); await klick('[data-a=weiter]'); const BL = 'Dalli-SQUIZZZzZ/Decks/Around the World.json';
   ok('Block frei', !!json(BL).freigabe, await text()); ok('grün', labels['Dalli-SQUIZZZzZ'] === 'gruen'); ok('Verzeichnis', json('_System/Fragenverzeichnis.json').fragen.length === 10); await shot('8-freigegeben');
 
+  // Weiteres Deck desselben SQUIZZZzZes: Titelbild, Erklärfilm und Tasche sind schon da
+  await klick('[data-a=home]'); await waehleBlock('Dalli-SQUIZZZzZ, Geschmackvoll'); t = await text(); ok('Titelbild gilt für alle Decks', (t.match(/schon bestätigt, gilt für alle Decks/g) || []).length === 2 && !t.includes('nicht gefunden'), t); await shot('14-zweites-deck'); await klick('[data-a=weiter]'); await klick('[data-a=weiter]'); await klick('[data-a=weiter]'); t = await text(); ok('nichts mehr zuzuordnen', !t.includes('Titelbild noch') && !t.includes('Erklärfilm noch') && !t.includes('Tasche fehlt') && t.includes('12 Fragen sind noch nicht freigegeben'), t); ok('erstes Deck bleibt frei', !!json(BL).freigabe); const mehr = 12;
   // Zweites Übernehmen öffnet denselben Block; ausgetauschte Datei fällt auf
-  await klick('[data-a=home]'); await waehleBlock(DW); ok('kein zweites Mal', json('_System/Nummern.json').letzte.F === 10);
-  fs.appendFileSync(NEU + '/Dalli-SQUIZZZzZ/Medien/F0005 Clip.mp4', 'x'); await start(); await klick('[data-a=oeffne]');
+  await klick('[data-a=home]'); await waehleBlock(DW); ok('kein zweites Mal', json('_System/Nummern.json').letzte.F === 10 + mehr);
+  fs.appendFileSync(NEU + '/Dalli-SQUIZZZzZ/Medien/F0005 Clip.mp4', 'x'); await start(); await klick('[data-a=oeffne]:has-text("Around the World")');
   ok('Austausch bemerkt', (await text()).includes('F0005 Clip: Datei wurde ausgetauscht')); ok('Freigaben weg', !json(BL).freigabe && !json('Dalli-SQUIZZZzZ/Fragen/F0005.json').pruefung.freigabe && labels['Dalli-SQUIZZZzZ'] === 'orange');
   await klick('[data-a=zeige][data-v=clip]'); await gesehen(); await klick('[data-a=passt]'); ok('wieder verbunden', fsha(NEU + '/Dalli-SQUIZZZzZ/Medien/F0005 Clip.mp4') === fsha(path.join(deck, clip('05')))); await klick('[data-a=ok]');
   // Andere Datei

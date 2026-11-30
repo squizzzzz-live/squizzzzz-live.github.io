@@ -1,12 +1,12 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202611292305";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202611292305";
-import { kopf } from "./kopf.js?v=202611292305";
-import { findeRunden } from "./fragen-ablage.js?v=202611292305";
-import { leseRunde, ART_NAME, norm } from "./fragen.js?v=202611292305";
-import { setzeOrdner } from "./ordner.js?v=202611292305";
-import { waehleDatei } from "./dateiwahl.js?v=202611292305";
-import * as W from "./fragen-werk.js?v=202611292305";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202611302159";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202611302159";
+import { kopf } from "./kopf.js?v=202611302159";
+import { findeRunden } from "./fragen-ablage.js?v=202611302159";
+import { leseRunde, ART_NAME, norm } from "./fragen.js?v=202611302159";
+import { setzeOrdner } from "./ordner.js?v=202611302159";
+import { waehleDatei } from "./dateiwahl.js?v=202611302159";
+import * as W from "./fragen-werk.js?v=202611302159";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -53,8 +53,8 @@ async function ladeAuswahl() {
   if (fehler.length) s.fehler = `${fehler.length} Ordner ließen sich nicht lesen.`;
 }
 async function ladeNeu(a) {
-  const runde = await leseRunde(await readText(a.path), a.path), v = await W.dateiVorschlag(runde, a.g?.medien), da = await W.vorhandene();
-  s.neu = { a, runde, ...v, name: a.deck, gemeinsam: new Map(), doppelt: runde.fragen.map((e, i) => ({ i, hit: da.get(W.vergleich(e)) })).filter((x) => x.hit) };
+  const runde = await leseRunde(await readText(a.path), a.path), v = await W.dateiVorschlag(runde, a.g?.medien), da = await W.vorhandene(), fest = await W.stand(a.spiel);
+  s.neu = { a, runde, fest, ...v, name: a.deck, gemeinsam: new Map(), doppelt: runde.fragen.map((e, i) => ({ i, hit: da.get(W.vergleich(e)) })).filter((x) => x.hit) };
 }
 async function oeffneWerk(pfad, schritt) {
   s.werk = await W.oeffne(pfad);
@@ -135,13 +135,16 @@ const zeileM = (ok, label, text, knoepfe = "", lang = false) => `<div class="lin
 function material() {
   if (!s.neu) return filmZeilen() + rundenZeilen() + modRunde();
   const n = s.neu, g = n.a.g, fehlt = (r) => n.bedarf.map((b, i) => (b.includes(r) && r !== "bild" && !n.vorschlag[i][r] ? i + 1 : 0)).filter(Boolean);
+  // Titelbild, Erklärfilm und Tasche gehören zum SQUIZZZzZ und gelten für alle seine Decks.
+  const gemeinsam = (k) => { const da = n.fest?.[k], pfad = n.fest?.vorschlag?.[k] || g?.[k]; return zeileM(!!(da || pfad), W.RUNDE[k], da ? "schon bestätigt, gilt für alle Decks" : pfad ? pfad.split("/").pop() : "nicht gefunden"); };
+  const tasche = n.fest ? n.fest.tasche : g?.tasche;
   const brauchtRolle = (r) => n.bedarf.every((b) => b.includes(r));
   const rollen = `<button type="button" class="chip" data-a="deckclip" aria-pressed="${!!n.deckClips}">Clip je Deck</button>` + ["clip", "aufloesung", "ton"].map((r) => `<button type="button" class="chip" data-a="bedarf" data-v="${r}" aria-pressed="${brauchtRolle(r)}">${W.ROLLEN[r]} je Frage</button>`).join("");
   const zeilen = ["clip", "aufloesung", "ton"].filter((r) => n.bedarf.some((b) => b.includes(r))).map((r) => { const f = fehlt(r), z = n.bedarf.filter((b) => b.includes(r)).length; return zeileM(!f.length, W.ROLLEN[r], f.length ? `${z - f.length} von ${z} gefunden, offen: Frage ${f.join(", ")}` : `${z} gefunden`); }).join("");
   const bilder = n.runde.fragen.filter((e) => e.bild).length, schlecht = n.runde.fragen.map((e, i) => (e.maengel.length ? `Frage ${i + 1}: ${e.maengel.join(", ")}` : "")).filter(Boolean);
   return `<label class="lab" style="max-width:480px">Name des Decks<input class="inp" id="blockname" value="${esc(n.name)}"></label>
     <div>${zeileM(true, "Fragen", `${n.runde.fragen.length} eingelesen${n.runde.repariert ? ", beim Einlesen repariert" : ""}`)}${n.deckClips ? zeileM(!!n.deckClips.length, "Clip je Deck", n.deckClips.length ? n.deckClips.map((p) => p.split("/").pop()).join(", ") : "nicht gefunden, nach dem Übernehmen zuordnen") : ""}${bilder ? zeileM(true, "Bilder", `${bilder} in der alten Datei`) : ""}${zeilen}
-    ${zeileM(!!g?.erklaerfilm, "Erklärfilm", g?.erklaerfilm?.split("/").pop() || "nicht gefunden")}${zeileM(!!g?.titelbild, "Titelbild", g?.titelbild?.split("/").pop() || "nicht gefunden")}${zeileM(!!g?.tasche, "Tasche", tascheText(g?.tasche), "", true)}</div>
+    ${gemeinsam("erklaerfilm")}${gemeinsam("titelbild")}${zeileM(!!tasche, "Tasche", tascheText(tasche), "", true)}</div>
     <div class="lab">Was wird gebraucht?<div class="chips">${rollen}</div></div>
     ${schlecht.length ? `<div class="warn" style="white-space:pre-line">${esc(schlecht.join("\n"))}</div>` : ""}
     ${n.unklar.length ? `<details><summary>${n.unklar.length} Dateien nicht eindeutig zugeordnet</summary><div class="muted small">${n.unklar.map(esc).join("<br>")}</div></details>` : ""}

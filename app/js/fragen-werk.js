@@ -1,10 +1,10 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202611292305";
-import { FORMAT, leseRunde, maengel, schluessel } from "./fragen.js?v=202611292305";
-import { vergebeNummern } from "./fragen-ablage.js?v=202611292305";
-import { NEU } from "./ordner.js?v=202611292305";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202611292305";
+import { listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202611302159";
+import { FORMAT, leseRunde, maengel, schluessel } from "./fragen.js?v=202611302159";
+import { vergebeNummern } from "./fragen-ablage.js?v=202611302159";
+import { NEU } from "./ordner.js?v=202611302159";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202611302159";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 export const ROLLE_ART = { clip: /\.(mp4|mov|m4v)$/i, aufloesung: /\.(mp4|mov|m4v|jpe?g|png|gif|webp|heic)$/i, bild: /\.(jpe?g|png|gif|webp|heic)$/i, ton: /\.(mp3|wav|aiff?|m4a|aac)$/i };
@@ -59,6 +59,9 @@ export async function alleFragen() {
   }
   return out;
 }
+
+/** Was zu einem SQUIZZZzZ schon festliegt (Titelbild, Erklärfilm, Tasche), oder null. Gilt für alle seine Decks. */
+export async function stand(name) { const r = await gameRead(`${sichererName(name)}/squizzzzz.json`); return r ? r.data : null; }
 
 /** Gibt es diese Frage schon? Map: Schlüssel (mit Bild) → { nummer, spiel }. */
 export async function vorhandene() {
