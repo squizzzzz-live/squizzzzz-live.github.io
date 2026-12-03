@@ -1,6 +1,6 @@
 // Fragenmanager, Schritt F2: alte Rundendateien in das neue Frageformat übersetzen, prüfen, Doppelte finden.
 // Hier wird nichts geschrieben und nichts verändert. Format: APP-007 im Vault, Abschnitt 6.
-import { parseSpeedquizzing } from "./sqq.js?v=202611302249";
+import { parseSpeedquizzing } from "./sqq.js?v=202612031519";
 
 export const FORMAT = 1;
 export const ARTEN = { multi: "multiplechoice", letters: "buchstabe", numbers: "zahl", sequence: "reihenfolge", buzz: "buzzin", nearest: "nearest" };
@@ -62,7 +62,9 @@ async function bildDaten(url) {
 export function maengel(f) {
   const m = [];
   if (f.art === "unbekannt") m.push("Frageart unbekannt");
-  if (!f.text.trim() && !f.herkunft.bild) m.push("Fragetext fehlt");
+  // Stellt der Clip, der Ton oder das Bild die Frage, darf der Text fehlen.
+  const stellt = f.film || (f.braucht || []).some((r) => r === "clip" || r === "ton" || r === "bild");
+  if (!f.text.trim() && !f.herkunft.bild && !stellt) m.push("Fragetext fehlt");
   if (f.herkunft.bild?.sha256 === "unlesbar") m.push("Bild nicht lesbar");
   if (f.art === "multiplechoice" || f.art === "reihenfolge") {
     if (f.antworten.length < 2) m.push("Antworten fehlen");

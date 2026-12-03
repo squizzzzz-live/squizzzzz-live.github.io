@@ -290,6 +290,51 @@ final class Store {
         try write(path, text: try readVersion(path, id), base: base)
     }
 
+    // MARK: Papierkorb
+
+    static let trashDir = "_App/Papierkorb"
+    /// Nur Fragen, Decks, Clips (je SQUIZZZzZ) und Medien dürfen in den Papierkorb.
+    static func trashable(_ path: String) throws -> [String] {
+        let p = try names(path), json = p.last!.lowercased().hasSuffix(".json")
+        guard !p[0].hasPrefix("_"), (p.count == 4 && p[1] == appDir && ["Fragen", "Decks", "Filme"].contains(p[2]) && json) || (p.count == 3 && p[1] == "Medien" && !json) else { throw StoreError("Das darf nicht in den Papierkorb: \(path)") }
+        return p
+    }
+    /// Verschiebt Dateien nach „_App/Papierkorb/<Zeit> <Name>/…“. Es wird nichts gelöscht; fehlende Dateien werden übergangen.
+    func trash(_ name: String, _ paths: [String]) throws -> String {
+        let n = try Store.names(name + "/x")
+        guard n.count == 2, (1...5000).contains(paths.count) else { throw StoreError("Ungültiger Name oder nichts zu verschieben.") }
+        let all = try paths.map(Store.trashable)
+        return try locked {
+            let folder = "\(Store.stamp.string(from: Date())) \(n[0])"
+            for p in all {
+                let from = try locate(p, create: false)
+                guard type(from) != nil else { continue }
+                let to = try locate(Store.trashDir.components(separatedBy: "/") + [folder] + p, create: true)
+                guard renamex_np(from.path, to.path, UInt32(RENAME_EXCL)) == 0 else { throw posix("Verschieben fehlgeschlagen") }
+                checkpoint("verschoben")
+            }
+            return folder
+        }
+    }
+    /// Holt alles aus einem Papierkorb-Ordner zurück. Ist ein Platz schon belegt, passiert nichts.
+    func untrash(_ folder: String) throws -> [String] {
+        let n = try Store.names(folder + "/x")
+        guard n.count == 2 else { throw StoreError("Ungültiger Ordner.") }
+        return try locked {
+            let base = root.appendingPathComponent(Store.trashDir).appendingPathComponent(n[0], isDirectory: true)
+            for part in [root.appendingPathComponent(Store.appDir), root.appendingPathComponent(Store.trashDir), base] { guard type(part) == .typeDirectory else { throw StoreError("Diesen Papierkorb-Ordner gibt es nicht.") } }
+            let files = (fm.enumerator(atPath: base.path)?.compactMap { $0 as? String } ?? []).filter { type(base.appendingPathComponent($0)) == .typeRegular && !$0.hasSuffix(".DS_Store") }
+            // Decks zuletzt: erst wenn ihre Fragen wieder da sind
+            let all = try files.map { ($0, try Store.trashable($0)) }.sorted { a, b in (a.1.count > 2 && a.1[2] == "Decks" ? 1 : 0) < (b.1.count > 2 && b.1[2] == "Decks" ? 1 : 0) }
+            for (_, p) in all where type(try locate(p, create: false)) != nil { throw StoreError("„\(p.last!)“ gibt es schon wieder. Es wurde nichts zurückgeholt.") }
+            for (rel, p) in all {
+                let to = try locate(p, create: true)
+                guard renamex_np(base.appendingPathComponent(rel).path, to.path, UInt32(RENAME_EXCL)) == 0 else { throw posix("Zurückholen fehlgeschlagen") }
+            }
+            return all.map { $0.0.precomposedStringWithCanonicalMapping }
+        }
+    }
+
     // MARK: Filme, Töne, Bilder
 
     /// Prüfsumme einer Datei, in Stücken gelesen.

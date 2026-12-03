@@ -79,7 +79,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -184,6 +184,14 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "gameFolders":
             guard let folder = args["folder"] as? String else { replyHandler(nil, "Ordner fehlt."); return }
             onStore(replyHandler) { s in try s.makeFolders(folder); return true }
+
+        case "gameTrash":
+            guard let name = args["name"] as? String, let paths = args["paths"] as? [String] else { replyHandler(nil, "Name oder Dateien fehlen."); return }
+            onStore(replyHandler) { s in try s.trash(name, paths) }
+
+        case "gameUntrash":
+            guard let folder = args["folder"] as? String else { replyHandler(nil, "Ordner fehlt."); return }
+            onStore(replyHandler) { s in try s.untrash(folder) }
 
         case "gameLabel":
             guard let folder = args["folder"] as? String, let color = args["color"] as? String else { replyHandler(nil, "Ordner oder Farbe fehlt."); return }

@@ -1,12 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202611302249";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202611302249";
-import { kopf } from "./kopf.js?v=202611302249";
-import { findeRunden } from "./fragen-ablage.js?v=202611302249";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202611302249";
-import { setzeOrdner } from "./ordner.js?v=202611302249";
-import { waehleDatei } from "./dateiwahl.js?v=202611302249";
-import * as W from "./fragen-werk.js?v=202611302249";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612031519";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612031519";
+import { kopf } from "./kopf.js?v=202612031519";
+import { findeRunden } from "./fragen-ablage.js?v=202612031519";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612031519";
+import { setzeOrdner } from "./ordner.js?v=202612031519";
+import { waehleDatei } from "./dateiwahl.js?v=202612031519";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612031519";
+import * as W from "./fragen-werk.js?v=202612031519";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -14,7 +15,10 @@ const tag = (iso) => (iso ? new Date(iso).toLocaleDateString("de-DE") : "");
 const SCHRITTE = [["pick", "Deck wählen"], ["material", "Vollständigkeit"], ["arthur", "Arthur prüft vor"], ["check", "Fragen prüfen"], ["release", "Freigeben"]];
 
 const SCHRITTE_NEU = [["idee", "Idee"], ["sammeln", "Sammeln"], ["bauen", "Ausarbeiten"], ["material", "Vollständigkeit"], ["arthur", "Arthur prüft vor"], ["check", "Fragen prüfen"], ["release", "Freigeben"]];
-const folge = () => (s.flow === "neu" ? SCHRITTE_NEU : SCHRITTE);
+const direkt = () => !!(s.werk?.block.entwurf?.direkt ?? s.idee?.direkt);
+const folge = () => (s.flow === "neu" ? SCHRITTE_NEU.filter(([k]) => k !== "sammeln" || !direkt()) : SCHRITTE);
+/** Titel einer Frage in Listen: Text, sonst Lösung. */
+const titel = (f) => f.text || f.loesung || "(noch leer)";
 const BRAUCHT = { clip: "Clip je Frage", aufloesung: "Auflösung je Frage", bild: "Bild je Frage", ton: "Ton je Frage" };
 
 const s = { flow: "pruefen", idee: null, ansicht: "home", schritt: "pick", fehler: "", hinweis: "", busy: "", bloecke: null, wahl: null, suche: "", neu: null, werk: null, nr: null, rolle: null, gesehen: false, edit: null, such: null };
@@ -38,12 +42,13 @@ async function ladeStart() {
   if (!info.rootFound) throw new Error("Der Ordner SQUIZZZzZ auf dem Schreibtisch wurde nicht gefunden.");
   s.taschen = taschen(parseGames((await mac("sqNotes").catch(() => ({ notes: [] }))).notes).games);
   const { liste, fehler } = await W.alleBloecke();
-  s.bloecke = liste; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
+  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
 }
 async function ladeAuswahl() {
   const [{ dateien, fehler }, notes] = [await findeRunden((n) => { const el = document.getElementById("busy"); if (el) el.textContent = `Suche Rundendateien … ${n}`; }), await mac("sqNotes").catch(() => ({ notes: [] }))];
   const spiele = parseGames(notes.notes).games, nfc = (x) => x.normalize("NFC");
-  s.auswahl = dateien.map((path) => {
+  const weg = new Set((await W.ausgeblendet()).map(nfc));
+  s.auswahl = dateien.filter((p) => !weg.has(nfc(p))).map((path) => {
     const name = path.split("/").pop(), ordner = path.split("/")[1];
     const g = spiele.find((x) => x.ordner && nfc(path).startsWith(nfc(x.ordner) + "/")), d = g?.decks.find((x) => x.datei && nfc(x.datei) === nfc(name));
     const spiel = g?.name || ordner, deck = d ? deckLabel(g, d) || (g.decks.length > 1 ? `Deck ${d.nr}` : "Deck 1") : name.replace(/\.\w+$/, "");
@@ -66,7 +71,7 @@ async function oeffneWerk(pfad, schritt) {
   if (weg.length) s.hinweis = "Diese Dateien musst Du neu bestätigen:\n" + weg.join("\n");
   const erste = s.werk.block.fragen.find((nr) => !W.frei(s.werk.fragen.get(nr).f, s.werk)) || s.werk.block.fragen[0];
   const entwurf = s.werk.block.entwurf;
-  Object.assign(s, { ansicht: "werk", flow: entwurf ? "neu" : "pruefen", schritt: schritt || (s.werk.block.freigabe ? "release" : entwurf ? entwurf.schritt : "check"), nr: erste || null, rolle: null, edit: null, neu: null, idee: null });
+  Object.assign(s, { folge: false, zuvor: null, ansicht: "werk", flow: entwurf ? "neu" : "pruefen", schritt: schritt || (s.werk.block.freigabe ? "release" : entwurf ? entwurf.schritt : "check"), nr: erste || null, rolle: null, edit: null, neu: null, idee: null });
   if (s.schritt === "bauen") await oeffneEdit();
 }
 const frage = () => s.werk.fragen.get(s.nr).f;
@@ -90,7 +95,7 @@ const rahmen = (inhalt) => `<div class="page">${kopf("fragen", s.ansicht !== "ho
 
 function home(oben) {
   const b = s.bloecke || [], offen = b.filter((x) => !x.block.freigabe), fertig = b.filter((x) => x.block.freigabe);
-  const zeile = (x, text) => `<button type="button" class="line g3" data-a="oeffne" data-v="${esc(x.pfad)}"><b>${esc(x.spiel)}, ${esc(x.block.name)}</b><span class="muted">${x.block.fragen.length} Fragen</span><span class="${x.block.freigabe ? "muted" : "warn"}">${text}</span></button>`;
+  const zeile = (x, text) => `<div class="reihe"><button type="button" class="line g3" data-a="oeffne" data-v="${esc(x.pfad)}"><b>${esc(x.spiel)}, ${esc(x.block.name)}</b><span class="muted">${x.block.fragen.length} Fragen</span><span class="${x.block.freigabe ? "muted" : "warn"}">${text}</span></button><button type="button" class="quiet" data-a="loeschen" data-v="${esc(x.pfad)}" aria-label="${esc(x.block.name)} löschen">Löschen</button></div>`;
   return `<main class="mid" style="max-width:none"><h1>Was möchtest Du tun?</h1>${oben}
     <div class="cases">
       <button type="button" class="case" data-a="pruefen" ${s.bloecke ? "" : "disabled"}><b>Vorhandenes Deck prüfen</b><span>Frage für Frage durchgehen, Dateien abgleichen, freigeben.</span></button>
@@ -98,14 +103,15 @@ function home(oben) {
       <button type="button" class="case" data-a="entwickeln" ${s.bloecke ? "" : "disabled"}><b>Neues Deck entwickeln</b><span>Für ein neues oder ein vorhandenes SQUIZZZzZ, von der Idee bis zur Freigabe.</span></button>
     </div>
     ${offen.length ? `<section><h2>Weitermachen</h2>${offen.map((x) => zeile(x, x.block.entwurf ? "in Entwicklung" : "noch nicht freigegeben")).join("")}</section>` : ""}
-    ${fertig.length ? `<section><h2>Freigegeben</h2>${fertig.map((x) => zeile(x, "seit " + tag(x.block.freigabe.am))).join("")}</section>` : ""}</main>`;
+    ${fertig.length ? `<section><h2>Freigegeben</h2>${fertig.map((x) => zeile(x, "seit " + tag(x.block.freigabe.am))).join("")}</section>` : ""}
+    ${s.korb?.length ? `<details><summary>Gelöschte Decks (${s.korb.length})</summary><div>${s.korb.map((k) => `<div class="line" style="grid-template-columns:minmax(0,1fr) auto auto"><b>${esc(k.name)}</b><span class="muted small">gelöscht ${k.am.toLocaleDateString("de-DE")}</span><button type="button" class="quiet rim" data-a="zurueckholen" data-v="${esc(k.ordner)}">Zurückholen</button></div>`).join("")}</div></details>` : ""}</main>`;
 }
 
 function werk(oben) {
   const F = folge(), i = F.findIndex(([k]) => k === s.schritt), wer = s.werk ? [s.werk.spielInfo.name, s.werk.block.name] : s.neu ? [s.neu.a.spiel, s.neu.name] : null;
-  const T = { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Dieser Schritt folgt später. Bis dahin prüfst Du allein."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
+  const T = s.folge && ["check", "bauen"].includes(s.schritt) ? ["Reihenfolge der Fragen", "Mischen, ziehen oder beides. Die Nummern der Fragen und ihre Freigabe bleiben."] : { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Dieser Schritt folgt später. Bis dahin prüfst Du allein."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
   const schritte = `<nav class="steps" aria-label="Schritte">${F.map(([, n], k) => `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
-  const inhalt = { idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, material: material, arthur: () => `<section class="card"><span class="help">Arthurs Vorprüfung ist noch nicht gebaut. Du kannst direkt weitergehen.</span></section>`, check: check, release: release }[s.schritt]();
+  const inhalt = s.folge && ["check", "bauen"].includes(s.schritt) ? liste(false) + `<div class="row"><button type="button" class="prim big" data-a="folgefertig">Fertig</button></div>` : { idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, material: material, arthur: () => `<section class="card"><span class="help">Arthurs Vorprüfung ist noch nicht gebaut. Du kannst direkt weitergehen.</span></section>`, check: check, release: release }[s.schritt]();
   return `${schritte}<main class="mid"><div><h1>${T[0]}</h1>${wer ? `<dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(wer[0])}</dd><dt>Deck</dt><dd>${esc(wer[1])}</dd></dl>` : ""}<span class="help">${T[1]}</span></div>${oben}${inhalt}</main>${fuss()}`;
 }
 function fuss() {
@@ -113,9 +119,9 @@ function fuss() {
   let hint = "", label = "Weiter", off = !!s.busy;
   if (s.schritt === "pick") { off ||= !s.wahl; hint = s.wahl ? "" : "Bitte ein Deck wählen"; label = "Weiter: Vollständigkeit"; }
   if (s.schritt === "material") { off ||= !!s.neu && s.neu.doppelt.some((d) => d.wahl === undefined); hint = off && s.neu ? "Bitte die doppelten Fragen entscheiden" : ""; label = s.neu ? "Deck übernehmen" : "Weiter: Arthur"; }
-  if (s.schritt === "idee") { label = w ? "Weiter: Sammeln" : s.idee?.typ === "neu" ? "SQUIZZZzZ anlegen" : "Deck anlegen"; off ||= !s.idee?.typ; hint = s.idee?.typ ? "" : "Bitte oben wählen"; }
+  if (s.schritt === "idee") { label = w ? (direkt() ? "Weiter: Ausarbeiten" : "Weiter: Sammeln") : s.idee?.typ === "neu" ? "SQUIZZZzZ anlegen" : "Deck anlegen"; off ||= !s.idee?.typ; hint = s.idee?.typ ? "" : "Bitte oben wählen"; }
   if (s.schritt === "sammeln") { const z = w.block.fragen.length, ziel = w.block.entwurf.ziel; off ||= !z; hint = `${z} von ${ziel} Fragen`; label = "Weiter: Ausarbeiten"; }
-  if (s.schritt === "bauen") { const z = w.block.fragen.filter((nr) => !maengel(w.fragen.get(nr).f).length).length; hint = `${z} von ${w.block.fragen.length} ausgearbeitet`; label = "Weiter: Vollständigkeit"; }
+  if (s.schritt === "bauen") { const z = w.block.fragen.filter((nr) => !maengel(w.fragen.get(nr).f).length).length; off ||= !w.block.fragen.length; hint = `${z} von ${w.block.fragen.length} ausgearbeitet`; label = "Weiter: Vollständigkeit"; }
   if (s.schritt === "arthur") label = "Weiter: Fragen prüfen";
   if (s.schritt === "check") { hint = `${nFrei} von ${w.block.fragen.length} freigegeben`; label = "Weiter: Freigeben"; }
   if (s.schritt === "release") { const o = W.offenBlock(w); off ||= !!o.length || !!w.block.freigabe; hint = w.block.freigabe ? "Freigegeben am " + tag(w.block.freigabe.am) : o.join(", "); label = "Deck freigeben"; }
@@ -190,13 +196,14 @@ function punkte(fertig) { const w = s.werk; return w.block.fragen.map((nr, k) =>
 // ---------- Neu entwickeln ----------
 function ideeTeil() {
   const e = s.idee; if (!e) return "";
+  const anfang = `<div class="lab">Wie fängst Du an?<div class="two"><button type="button" class="pickb" data-a="idirekt" data-v="" aria-pressed="${!e.direkt}"><b>Fragen sammeln</b><span>Erst Ideen notieren, dann ausarbeiten</span></button><button type="button" class="pickb" data-a="idirekt" data-v="1" aria-pressed="${!!e.direkt}"><b>Direkt zu den Fragen</b><span>Filme oder Fragen sind fertig, nur noch zusammenstellen</span></button></div></div>`;
   const fest = !!s.werk, artChips = `<div class="lab">Welche Fragearten?<div class="chips">${Object.entries(ART_NAME).map(([k, l]) => `<button type="button" class="chip" data-a="iart" data-v="${k}" aria-pressed="${e.arten.includes(k)}">${l}</button>`).join("")}</div></div>`;
   const wahl = fest ? "" : `<div class="two"><button type="button" class="pickb" data-a="ityp" data-v="neu" aria-pressed="${e.typ === "neu"}"><b>Neues SQUIZZZzZ</b><span>Ein neues Konzept mit seinem ersten Deck</span></button><button type="button" class="pickb" data-a="ityp" data-v="alt" aria-pressed="${e.typ === "alt"}"><b>Neues Deck</b><span>Für ein SQUIZZZzZ, das es schon gibt</span></button></div>`;
   if (!e.typ) return wahl;
   const namen = fest ? "" : e.typ === "neu"
     ? `<div class="two"><label class="lab">Name des SQUIZZZzZes<input class="inp" data-i="sqName" value="${esc(e.sqName)}" placeholder="z. B. Kuhle Sache"></label><label class="lab">Name des ersten Decks<input class="inp" data-i="name" value="${esc(e.name)}"></label></div>`
     : `<div class="two"><label class="lab">SQUIZZZzZ<select class="inp" data-i="sq"><option value="">Bitte wählen</option>${e.liste.map((x) => `<option value="${esc(x.name)}" ${x.name === e.sq ? "selected" : ""}>${esc(x.name)} (${x.decks.length} ${x.decks.length === 1 ? "Deck" : "Decks"})</option>`).join("")}</select></label><label class="lab">Name des Decks<input class="inp" data-i="name" value="${esc(e.name)}"></label></div>${e.sq ? `<span class="small muted">Vorhandene Decks: ${esc(e.liste.find((x) => x.name === e.sq)?.decks.join(", ") || "keine")}</span>` : ""}`;
-  return `${wahl}${namen}<label class="lab">${e.typ === "neu" ? "Worum geht es, wie wird gespielt?" : "Worum geht es in diesem Deck?"}<textarea class="inp" rows="4" data-i="idee">${esc(e.idee)}</textarea></label>${artChips}
+  return `${wahl}${namen}${anfang}<label class="lab">${e.typ === "neu" ? "Worum geht es, wie wird gespielt?" : "Worum geht es in diesem Deck? (freiwillig)"}<textarea class="inp" rows="4" data-i="idee">${esc(e.idee)}</textarea></label>${artChips}
     <div class="lab">Was wird gebraucht?<div class="chips">${fest ? "" : `<button type="button" class="chip" data-a="iclip" aria-pressed="${e.clipJeDeck}">Clip je Deck</button>`}${Object.entries(BRAUCHT).map(([k, l]) => `<button type="button" class="chip" data-a="ibraucht" data-v="${k}" aria-pressed="${e.braucht.includes(k)}">${l}</button>`).join("")}</div></div>
     <div class="row" style="font-size:17px;font-weight:800">Ziel<button type="button" class="quiet f" data-a="iziel" data-v="-1" aria-label="Weniger Fragen">−</button><span style="min-width:110px;text-align:center">${e.ziel} ${e.ziel === 1 ? "Frage" : "Fragen"}</span><button type="button" class="quiet f" data-a="iziel" data-v="1" aria-label="Mehr Fragen">+</button></div>
     ${!fest && e.typ === "neu" ? `<span class="help">Titelbild, Erklärfilm und Tasche ordnest Du später zu. Den Steckbrief im Vault legt Oskar an.</span>` : ""}`;
@@ -204,13 +211,21 @@ function ideeTeil() {
 function sammeln() {
   const w = s.werk, arten = w.block.entwurf.arten.length ? w.block.entwurf.arten : Object.keys(ART_NAME), art = arten.includes(s.sArt) ? s.sArt : arten[0];
   return `<form data-form="sammeln" style="display:flex;flex-direction:column;gap:10px"><textarea class="inp" rows="2" id="sneu" style="font-size:18px" placeholder="Frage oder Idee, so wie sie Dir einfällt" aria-label="Neue Frage">${esc(s.sText || "")}</textarea><div class="row">${arten.map((k) => `<button type="button" class="chip" data-a="sart" data-v="${k}" aria-pressed="${k === art}">${ART_NAME[k]}</button>`).join("")}<span style="flex:1"></span><button class="prim">Hinzufügen</button></div></form>
-    <section><h2>${w.block.fragen.length} gesammelt</h2>${w.block.fragen.map((nr, i) => { const f = w.fragen.get(nr).f; return `<div class="line" style="grid-template-columns:30px minmax(0,1fr) auto"><b>${i + 1}</b><span style="min-width:0"><b class="cut" style="display:block">${esc(f.text) || "(ohne Text)"}</b><span class="small muted">${nr}, ${ART_NAME[f.art]}</span></span><span class="row" style="flex-wrap:nowrap;gap:2px"><button type="button" class="quiet" data-a="rauf" data-v="${nr}" aria-label="Nach oben" ${i ? "" : "disabled"}>↑</button><button type="button" class="quiet" data-a="runter" data-v="${nr}" aria-label="Nach unten" ${i < w.block.fragen.length - 1 ? "" : "disabled"}>↓</button><button type="button" class="quiet" data-a="raussammeln" data-v="${nr}" aria-label="Herausnehmen">✕</button></span></div>`; }).join("")}</section>`;
+    ${liste(true)}`;
+}
+/** Alle Fragen des Decks untereinander: mischen, ziehen oder mit den Pfeilen verschieben. */
+function liste(sammeln) {
+  const w = s.werk, nrs = w.block.fragen, n = nrs.length, filme = new Set(nrs.map((nr) => w.fragen.get(nr).f.film).filter(Boolean));
+  return `<section class="folge"><div class="row"><h2>${n} ${n === 1 ? "Frage" : "Fragen"}</h2><span style="flex:1"></span>${s.zuvor?.pfad === w.pfad ? `<button type="button" class="quiet" data-a="folgezurueck">Rückgängig</button>` : ""}<button type="button" class="quiet c" data-a="mischen" ${n < 2 ? "disabled" : ""}>Zufällig mischen</button></div>
+    ${n > 1 ? `<span class="small muted">Zum Verschieben ziehen.${filme.size > 1 ? " Gemischt wird nur innerhalb eines Clips, damit die Fragen bei ihrem Clip bleiben." : ""}</span>` : ""}
+    <div id="folge">${nrs.map((nr, i) => { const f = w.fragen.get(nr).f; return `<div class="line zieh" draggable="true" data-nr="${nr}"><b>${i + 1}</b><span style="min-width:0"><b class="cut" style="display:block">${esc(titel(f))}</b><span class="small muted cut" style="display:block">${[f.text && f.loesung ? "Lösung: " + esc(f.loesung) : "", nr, ART_NAME[f.art] || f.art, filme.size > 1 && f.film ? "Clip " + f.film : ""].filter(Boolean).join(", ")}</span></span><span class="row" style="flex-wrap:nowrap;gap:2px"><button type="button" class="quiet" data-a="rauf" data-v="${nr}" aria-label="Nach oben" ${i ? "" : "disabled"}>↑</button><button type="button" class="quiet" data-a="runter" data-v="${nr}" aria-label="Nach unten" ${i < n - 1 ? "" : "disabled"}>↓</button>${sammeln ? `<button type="button" class="quiet" data-a="raussammeln" data-v="${nr}" aria-label="Herausnehmen">✕</button>` : ""}</span></div>`; }).join("")}</div></section>`;
 }
 function bauen() {
-  const w = s.werk, f = s.nr && frage(); if (!f || !s.edit) return "";
-  const m = maengel({ ...f, ...ausEdit() });
-  return `<div class="dots">${punkte((x) => !maengel(x).length)}</div><section class="card"><div class="qh"><b>Frage ${w.block.fragen.indexOf(s.nr) + 1} von ${w.block.fragen.length}</b><span class="sp"></span><span class="muted">${f.nummer}</span></div>${formular(f)}${medienTeil(f)}${m.length ? `<span class="warn">Noch offen: ${esc(m.join(", "))}</span>` : ""}</section>
-    <div class="row"><button type="button" class="prim big" data-a="bauweiter">Speichern und weiter</button><button type="button" class="quiet c" data-a="bausichern">Speichern</button></div>`;
+  const w = s.werk, f = s.nr && frage(), neu = `<button type="button" class="quiet c" data-a="neufrage">+ Neue Frage</button>`;
+  if (!f || !s.edit) return `<section class="card"><span class="help">Noch keine Fragen im Deck.</span><span><button type="button" class="prim big" data-a="neufrage">Neue Frage</button></span></section>`;
+  const m = maengel({ ...f, ...ausEdit() }), medien = medienTeil(f);
+  return `<div class="dots">${punkte((x) => !maengel(x).length)}<button type="button" class="dot" data-a="neufrage" title="Neue Frage" aria-label="Neue Frage">+</button><span style="flex:1"></span><button type="button" class="quiet c" data-a="folge">Reihenfolge</button></div><section class="card"><div class="qh"><b>Frage ${w.block.fragen.indexOf(s.nr) + 1} von ${w.block.fragen.length}</b><span class="sp"></span><span class="muted">${f.nummer}</span></div>${direkt() ? medien : ""}${formular(f)}${direkt() ? "" : medien}${m.length ? `<span class="warn">Noch offen: ${esc(m.join(", "))}</span>` : ""}</section>
+    <div class="row"><button type="button" class="prim big" data-a="bauweiter">Speichern und weiter</button>${neu}<button type="button" class="quiet c" data-a="bauraus">Herausnehmen</button></div>`;
 }
 /** Was an den Fragen eines neuen Decks noch fehlt. */
 function fragenZeilen() {
@@ -227,15 +242,15 @@ function check() {
   const opts = f.antworten.length ? `<div class="two">${f.antworten.map((a, k) => `<span class="opt ${f.art === "multiplechoice" && f.richtig === k ? "r" : ""}"><strong>${f.art === "reihenfolge" ? k + 1 : String.fromCharCode(65 + k)}</strong>${esc(a)}</span>`).join("")}</div>` : "";
   const sol = f.art === "multiplechoice" || f.art === "reihenfolge" ? (f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : "") : `<span class="sol">Lösung: <strong>${esc([f.loesung, f.einheit].filter(Boolean).join(" ") || "fehlt")}</strong>${f.art === "buchstabe" && f.richtig ? ` (${esc(f.richtig)})` : ""}</span>${f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : ""}`;
   const media = medienTeil(f);
-  return `<div class="dots">${dots}</div><section class="card">${kopf}<span class="qt">${esc(f.text) || "(ohne Text)"}</span>${opts}${sol}${media}${frei ? `<span class="muted">Freigegeben am ${tag(f.pruefung.freigabe.am)}</span>` : o.length ? `<span class="warn">${esc(o.join(", "))}</span>` : ""}</section>
-    <div class="row"><button type="button" class="prim big" data-a="ok" ${frei || o.length ? "disabled" : ""}>${frei ? "Freigegeben" : "Passt"}</button><button type="button" class="quiet c" data-a="edit">Ändern</button><button type="button" class="quiet c" data-a="spaeter">${frei ? "Nächste" : "Später"}</button><button type="button" class="quiet c" data-a="raus" ${nrs.length < 2 ? "disabled" : ""}>Herausnehmen</button></div>`;
+  return `<div class="dots">${dots}<span style="flex:1"></span><button type="button" class="quiet c" data-a="folge">Reihenfolge</button></div><section class="card">${kopf}<span class="qt">${esc(f.text) || `<span class="muted">${f.film || f.braucht.some((x) => x === "clip" || x === "ton") ? "Der Clip stellt die Frage" : f.braucht.includes("bild") ? "Das Bild stellt die Frage" : "(ohne Text)"}</span>`}</span>${opts}${sol}${media}${frei ? `<span class="muted">Freigegeben am ${tag(f.pruefung.freigabe.am)}</span>` : o.length ? `<span class="warn">${esc(o.join(", "))}</span>` : ""}</section>
+    <div class="row"><button type="button" class="prim big" data-a="ok" ${frei || o.length ? "disabled" : ""}>${frei ? "Freigegeben" : "Passt"}</button><button type="button" class="quiet c" data-a="edit">Ändern</button><button type="button" class="quiet c" data-a="spaeter">${frei ? "Nächste" : "Später"}</button><button type="button" class="quiet c" data-a="neufrage">+ Neue Frage</button><button type="button" class="quiet c" data-a="raus" ${nrs.length < 2 ? "disabled" : ""}>Herausnehmen</button></div>`;
 }
 function formular(f) {
   const e = s.edit, mc = e.art === "multiplechoice", mitOpt = mc || e.art === "reihenfolge";
   const inp = (k, l, rows) => `<label class="lab">${l}${rows ? `<textarea class="inp" rows="${rows}" data-e="${k}">${esc(e[k])}</textarea>` : `<input class="inp" data-e="${k}" value="${esc(e[k])}">`}</label>`;
   return `${e.geteilt > 1 ? `<div class="note"><b>Diese Frage steckt in ${e.geteilt} Decks.</b><div class="chips" style="margin-top:10px"><button type="button" class="chip" data-a="wo" data-v="ueberall" aria-pressed="${e.wo === "ueberall"}">Überall ändern</button><button type="button" class="chip" data-a="wo" data-v="hier" aria-pressed="${e.wo === "hier"}">Nur hier</button></div><span class="small muted">${e.wo === "hier" ? "Die Frage bekommt hier eine eigene Nummer und bleibt mit dem Original verknüpft." : "Alle betroffenen Decks müssen danach neu freigegeben werden."}</span></div>` : ""}
     <div class="chips">${Object.entries(ART_NAME).map(([k, l]) => `<button type="button" class="chip" data-a="art" data-v="${k}" aria-pressed="${e.art === k}">${l}</button>`).join("")}</div>
-    ${inp("text", "Frage", 3)}
+    ${inp("text", e.film || e.braucht.some((x) => ["clip", "ton", "bild"].includes(x)) ? "Frage (freiwillig, wenn Clip, Ton oder Bild sie stellen)" : "Frage", 3)}
     ${mitOpt ? `<div class="lab">${mc ? "Antworten, richtige antippen" : "Antworten in der richtigen Reihenfolge"}${e.antworten.map((a, k) => `<span class="row" style="flex-wrap:nowrap"><button type="button" class="chip" data-a="richtig" data-v="${k}" aria-pressed="${mc && e.richtig === k}" ${mc ? "" : "disabled"}>${mc ? String.fromCharCode(65 + k) : k + 1}</button><input class="inp" data-ant="${k}" value="${esc(a)}" aria-label="Antwort ${k + 1}"><button type="button" class="quiet" data-a="antweg" data-v="${k}" aria-label="Antwort ${k + 1} entfernen">✕</button></span>`).join("")}<span><button type="button" class="quiet o" data-a="antneu" ${e.antworten.length >= 6 ? "disabled" : ""}>+ Antwort</button></span></div>` : inp("loesung", "Lösung")}
     ${e.art === "buchstabe" ? inp("buchstabe", "Anfangsbuchstabe") : ""}${e.art === "zahl" || e.art === "nearest" ? inp("einheit", "Einheit") : ""}${inp("zusatz", "Zusatz zur Lösung")}
     <details><summary>Medien</summary><div class="chips" style="flex-direction:row">${Object.entries(W.ROLLEN).map(([r, l]) => `<button type="button" class="chip" data-a="braucht" data-v="${r}" aria-pressed="${e.braucht.includes(r)}">${l}</button>`).join("")}</div>${s.werk.filme.size ? `<div class="chips" style="flex-direction:row">${[["", "kein Clip des Decks"], ...[...s.werk.filme.keys()].map((m) => [m, "Clip " + m])].map(([m, l]) => `<button type="button" class="chip" data-a="filmfuer" data-v="${m}" aria-pressed="${(e.film || "") === m}">${l}</button>`).join("")}</div>` : ""}</details>
@@ -249,7 +264,7 @@ function release() {
 
 // ---------- Bedienung ----------
 const A = {
-  home: () => { if (inArbeit()) liesFelder(); return tue("Lade …", async () => { if (inArbeit()) await sichern(); Object.assign(s, { ansicht: "home", idee: null, werk: null, neu: null, edit: null, rolle: null, wahl: null }); await ladeStart(); }); },
+  home: () => { if (inArbeit()) liesFelder(); return tue("Lade …", async () => { if (inArbeit()) await sichern(); Object.assign(s, { folge: false, ansicht: "home", idee: null, werk: null, neu: null, edit: null, rolle: null, wahl: null }); await ladeStart(); }); },
   pruefen: () => tue("Suche Rundendateien …", async () => { Object.assign(s, { ansicht: "werk", flow: "pruefen", schritt: "pick", wahl: null, neu: null, werk: null, suche: "" }); await ladeAuswahl(); }),
   oeffne: (v) => tue("Öffne und vergleiche die Dateien …", () => oeffneWerk(v)),
   wahl: (v) => { s.wahl = v; zeichne(); },
@@ -257,23 +272,29 @@ const A = {
     const games = parseGames((await mac("sqNotes").catch(() => ({ notes: [] }))).notes).games, m = new Map(games.map((g) => [norm(g.name), { name: g.name, g, decks: g.decks.map((d) => deckLabel(g, d) || "Deck " + d.nr) }]));
     for (const o of await W.spiele()) { const st = await W.stand(o), n = st?.name || o; if (!m.has(norm(n))) m.set(norm(n), { name: n, g: null, decks: [] }); }
     for (const { spiel, block } of (await W.alleBloecke()).liste) { const x = [...m.values()].find((y) => norm(W.sichererName(y.name)) === norm(spiel)); if (x && !x.decks.some((y) => norm(y) === norm(block.name))) x.decks.push(block.name); }
-    Object.assign(s, { ansicht: "werk", flow: "neu", schritt: "idee", werk: null, neu: null, edit: null, rolle: null, nr: null, idee: { typ: null, sq: "", sqName: "", name: "", idee: "", arten: [], ziel: 10, braucht: [], clipJeDeck: false, liste: [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de")) } });
+    Object.assign(s, { ansicht: "werk", flow: "neu", schritt: "idee", werk: null, neu: null, edit: null, rolle: null, nr: null, idee: { typ: null, sq: "", sqName: "", name: "", idee: "", arten: [], ziel: 10, braucht: [], clipJeDeck: false, direkt: false, liste: [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "de")) } });
   }),
   ityp: (v) => idee((e) => { e.typ = v; e.name = v === "neu" ? "Deck 1" : naechstesDeck(e); }),
   iart: (v) => idee((e) => { e.arten = e.arten.includes(v) ? e.arten.filter((x) => x !== v) : [...e.arten, v]; }),
   ibraucht: (v) => idee((e) => { e.braucht = e.braucht.includes(v) ? e.braucht.filter((x) => x !== v) : [...e.braucht, v]; }),
+  idirekt: (v) => idee((e) => { e.direkt = !!v; }),
   iclip: () => idee((e) => { e.clipJeDeck = !e.clipJeDeck; }), iziel: (v) => idee((e) => { e.ziel = Math.max(1, Math.min(60, e.ziel + +v)); }),
   sart: (v) => { s.sText = document.getElementById("sneu").value; s.sArt = v; zeichne(); document.getElementById("sneu").focus(); },
-  rauf: (nr) => tue("Speichere …", () => W.ruecke(s.werk, nr, -1)), runter: (nr) => tue("Speichere …", () => W.ruecke(s.werk, nr, 1)),
+  rauf: (nr) => ruecke(nr, -1), runter: (nr) => ruecke(nr, 1),
+  mischen: () => sortiere(W.gemischt(s.werk)), folgezurueck: () => { const z = s.zuvor; s.zuvor = null; sortiere(z.liste, false); },
+  folge: () => (s.schritt === "bauen" ? bau(async () => { s.folge = true; }) : (s.folge = true, s.rolle = null, zeichne())), folgefertig: () => { s.folge = false; zeichne(); },
   raussammeln: (nr) => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { await W.herausnehmen(s.werk, nr); if (s.nr === nr) s.nr = s.werk.block.fragen[0] || null; }); },
-  bausichern: () => bau(async () => {}), bauweiter: () => bau(async () => { const nrs = s.werk.block.fragen, i = nrs.indexOf(s.nr), rund = [...nrs.slice(i + 1), ...nrs.slice(0, i)]; s.nr = rund.find((nr) => maengel(s.werk.fragen.get(nr).f).length) || nrs[i + 1] || s.nr; }),
+  neufrage: () => (s.schritt === "bauen" ? bau(neueFrage) : tue("Lege an …", async () => { await neueFrage(); await oeffneEdit(); })),
+  bauraus: () => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { const i = s.werk.block.fragen.indexOf(s.nr); await W.herausnehmen(s.werk, s.nr); s.nr = s.werk.block.fragen[Math.min(i, s.werk.block.fragen.length - 1)] || null; s.rolle = null; await oeffneEdit(); }); },
+  loeschen: (pfad) => loeschen(pfad), zurueckholen: (o) => tue("Hole zurück …", async () => { await W.holeZurueck(o); await ladeStart(); s.hinweis = "Das Deck ist wieder da."; }),
+  bauweiter: () => bau(async () => { const nrs = s.werk.block.fragen, i = nrs.indexOf(s.nr), rund = [...nrs.slice(i + 1), ...nrs.slice(0, i)], offen = rund.find((nr) => maengel(s.werk.fragen.get(nr).f).length); if (!offen && i === nrs.length - 1 && direkt() && !maengel(frage()).length) return neueFrage(); s.nr = offen || nrs[i + 1] || s.nr; }),
   zurfrage: (nr) => tue("Öffne …", async () => { s.nr = nr; await gehe("bauen"); }),
   zurueck: () => {
     const F = folge(), z = F[F.findIndex(([k]) => k === s.schritt) - 1]?.[0];
     if (!z) return A.home();
     if (z === "pick") return A.pruefen();
     if (s.flow === "neu") return s.schritt === "bauen" ? bau(() => gehe(z)) : tue("Speichere …", () => gehe(z));
-    Object.assign(s, { schritt: z, rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne();
+    Object.assign(s, { folge: false, schritt: z, rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne();
   },
   weiter: () => {
     if (s.schritt === "pick") { const a = s.auswahl.find((x) => x.path === s.wahl); return tue("Lese ein …", async () => { if (a.schon) return oeffneWerk(a.schon.pfad); await ladeNeu(a); s.schritt = "material"; }); }
@@ -282,7 +303,7 @@ const A = {
     if (s.schritt === "release") return tue("Prüfe alle Dateien und gebe frei …", async () => { await W.gibBlockFrei(s.werk); });
     const F = folge(), n = F[F.findIndex(([k]) => k === s.schritt) + 1][0];
     if (s.flow === "neu") return s.schritt === "bauen" ? bau(() => gehe(n)) : tue("Speichere …", () => gehe(n));
-    Object.assign(s, { schritt: n, rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne();
+    Object.assign(s, { folge: false, schritt: n, rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne();
   },
   bedarf: (r) => { merkeName(); const n = s.neu, an = n.bedarf.every((b) => b.includes(r)); n.bedarf = n.bedarf.map((b) => (an ? b.filter((x) => x !== r) : [...new Set([...b, r])])); zeichne(); },
   gemeinsam: (k) => { merkeName(); s.neu.doppelt[k].wahl = true; zeichne(); }, eigene: (k) => { merkeName(); s.neu.doppelt[k].wahl = false; zeichne(); },
@@ -312,25 +333,66 @@ async function oeffneEdit() { if (!s.nr) { s.edit = null; return; } const f = fr
 async function gehe(schritt) {
   const w = s.werk, e = w.block.entwurf; if (schritt !== "idee" && e.schritt !== schritt) await W.aendereBlock(w, { entwurf: { ...e, schritt } });
   if (!w.block.fragen.includes(s.nr)) s.nr = w.block.fragen[0] || null;
-  Object.assign(s, { schritt, rolle: null, edit: null }); if (schritt === "idee") s.idee = { typ: "fest", ...e, liste: [] };
+  Object.assign(s, { schritt, rolle: null, edit: null, folge: false }); if (schritt === "idee") s.idee = { typ: "fest", ...e, liste: [] };
   if (schritt === "bauen") await oeffneEdit();
   scrollTo(0, 0);
 }
 /** Im Ausarbeiten: erst speichern, dann weiter. */
-const bau = (danach) => { liesFelder(); return tue("Speichere …", async () => { if (s.edit) await sichern(); s.rolle = null; await danach(); if (s.schritt === "bauen") await oeffneEdit(); }); };
+const bau = (danach) => { if (s.edit) liesFelder(); return tue("Speichere …", async () => { if (s.edit) await sichern(); s.rolle = null; await danach(); if (s.schritt === "bauen") await oeffneEdit(); }); };
 function liesIdee() { app.querySelectorAll("[data-i]").forEach((t) => { s.idee[t.dataset.i] = t.value; }); }
 function idee(f) { liesIdee(); s.fehler = ""; f(s.idee); zeichne(); }
 const naechstesDeck = (e) => { const d = e.liste.find((x) => x.name === e.sq)?.decks || []; let n = d.length + 1; while (d.some((x) => norm(x) === norm("Deck " + n))) n++; return e.sq ? "Deck " + n : ""; };
+/** Fragearten und Medien wie im Steckbrief vorschlagen. */
+function vorbelegen(e) {
+  const g = e.liste.find((x) => x.name === e.sq)?.g; if (!g) return;
+  if (!e.arten.length) e.arten = g.mechanik.includes("Buzzin") && g.mechanik.length === 1 ? ["buzzin"] : g.mechanik.includes("Nearest Wins") && g.mechanik.length === 1 ? ["nearest"] : [];
+  if (!e.braucht.length) e.braucht = { Film: ["clip"], Ton: ["ton"], Bild: ["bild"] }[g.medien] || [];
+}
 async function ideeFertig() {
-  const e = s.idee, felder = { idee: e.idee.trim(), arten: e.arten, ziel: e.ziel, braucht: e.braucht };
-  if (s.werk) { await W.aendereBlock(s.werk, { entwurf: { ...s.werk.block.entwurf, ...felder } }); return gehe("sammeln"); }
+  const e = s.idee, felder = { idee: e.idee.trim(), arten: e.arten, ziel: e.ziel, braucht: e.braucht, direkt: !!e.direkt };
+  if (s.werk) { await W.aendereBlock(s.werk, { entwurf: { ...s.werk.block.entwurf, ...felder } }); return gehe(e.direkt ? "bauen" : "sammeln"); }
   const sq = (e.typ === "neu" ? e.sqName : e.sq).trim(); if (!sq) throw new Error(e.typ === "neu" ? "Bitte das SQUIZZZzZ benennen." : "Bitte ein SQUIZZZzZ wählen."); if (!e.name.trim()) throw new Error("Bitte das Deck benennen.");
   const x = e.liste.find((y) => norm(y.name) === norm(sq));
   if (e.typ === "neu" && x) throw new Error("Dieses SQUIZZZzZ gibt es schon. Wähle dafür „Neues Deck“.");
   if (x?.decks.some((d) => norm(d) === norm(e.name))) throw new Error("Ein Deck mit diesem Namen gibt es schon.");
   const g = x?.g, pfad = await W.neuesDeck({ squizzzzz: sq, neu: e.typ === "neu", name: e.name, ...felder, clipJeDeck: e.clipJeDeck, spielInfo: { steckbrief: g?.id, titelbild: g?.titelbild, erklaerfilm: g?.erklaerfilm, tasche: g?.tasche } });
-  await oeffneWerk(pfad, "sammeln");
+  await oeffneWerk(pfad, e.direkt ? "bauen" : "sammeln");
 }
+/** Leere Frage anlegen und öffnen; Frageart wie bei der letzten Frage. Gibt es schon eine ganz leere, wird sie geöffnet. */
+async function neueFrage() {
+  const w = s.werk, leer = w.block.fragen.find((nr) => { const f = w.fragen.get(nr).f; return !f.text && !f.loesung && !f.antworten.some((a) => a) && !Object.keys(f.medien).length && !Object.keys(w.block.vorschlag?.[nr] || {}).length; });
+  const letzte = s.nr ? frage().art : null;
+  s.nr = leer || await W.ergaenzeFrage(w, { art: letzte || w.block.entwurf?.arten[0] || "buzzin" }); s.rolle = null; scrollTo(0, 0);
+}
+/** Deck löschen: nachfragen, was mitgeht, dann in den Papierkorb. */
+async function loeschen(pfad) {
+  if (!s.kannLoeschen) { s.fehler = "Dafür bitte die App einmal beenden (⌘Q) und neu öffnen. Die neue Version ist schon installiert."; return zeichne(); }
+  let p, abende = [];
+  await tue("Sehe nach …", async () => { p = await W.loeschPlan(pfad); const st = await W.stand(p.deck.spiel); abende = (await ladeAbende()).liste.filter((x) => x.abend.blocks.some((b) => b.deckKey === "b:" + pfad || (b.title === (st?.name || p.deck.spiel) && b.deck === p.deck.block.name))).map((x) => x.abend.name); });
+  if (!p) return;
+  const dlg = document.createElement("dialog"), n = p.fragen; document.body.append(dlg);
+  dlg.innerHTML = `<h2>Deck löschen?</h2><dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(p.deck.spiel)}</dd><dt>Deck</dt><dd>${esc(p.deck.block.name)}</dd></dl><p class="help">${n} ${n === 1 ? "Frage" : "Fragen"} und die kopierten Dateien gehen mit in den Papierkorb. Du kannst das Deck von der Übersicht aus zurückholen.${p.bleiben.length ? p.bleiben.length === 1 ? " Eine Frage bleibt, weil sie auch in einem anderen Deck steckt." : ` ${p.bleiben.length} Fragen bleiben, weil sie auch in anderen Decks stecken.` : ""}${p.deck.block.quelle ? " Das alte Deck in der Fragensammlung bleibt liegen, erscheint aber nicht mehr in der Auswahl." : ""}</p>${p.deck.block.freigabe ? `<p class="warn">Das Deck ist freigegeben.</p>` : ""}${abende.length ? `<p class="warn">Eingeplant in: ${esc(abende.join(", "))}</p>` : ""}<div class="row"><button type="button" class="prim" data-ja>Deck löschen</button><button type="button" class="quiet f" data-nein autofocus>Abbrechen</button></div>`;
+  dlg.addEventListener("click", (ev) => { if (ev.target.closest("[data-nein]")) dlg.close(); if (ev.target.closest("[data-ja]")) { dlg.close(); tue("Verschiebe in den Papierkorb …", async () => { await W.loescheDeck(pfad); Object.assign(s, { ansicht: "home", werk: null, edit: null, rolle: null }); await ladeStart(); s.hinweis = `„${p.deck.block.name}“ liegt im Papierkorb. Unter „Gelöschte Decks“ kannst Du es zurückholen.`; }); } });
+  dlg.addEventListener("close", () => dlg.remove()); dlg.showModal();
+}
+/** Reihenfolge speichern, ohne die Liste mit einer Meldung zu verschieben. merken = für „Rückgängig“. */
+async function sortiere(liste, merken = true) {
+  if (ende) return; ende = true; const vorher = [...s.werk.block.fragen], feld = document.getElementById("sneu"); if (feld) s.sText = feld.value; s.fehler = "";
+  try { await W.ordne(s.werk, liste); if (merken && liste.some((nr, i) => nr !== vorher[i])) s.zuvor = { pfad: s.werk.pfad, liste: vorher }; }
+  catch (e) { s.fehler = e.message || String(e); if (e.code === "konflikt") try { s.werk = await W.oeffne(s.werk.pfad); } catch {} }
+  ende = false; zeichne();
+}
+function ruecke(nr, d) { const l = [...s.werk.block.fragen], i = l.indexOf(nr), j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; return sortiere(l); }
+// Ziehen: Linie zeigt, wo die Frage landet (obere Hälfte = davor, untere = danach)
+let zieh = null;
+const ziel = (ev) => { const el = ev.target.closest?.(".zieh"); if (!el) return null; const r = el.getBoundingClientRect(); return { el, nach: ev.clientY > r.top + r.height / 2 }; };
+const linieWeg = () => app.querySelectorAll(".davor,.danach").forEach((x) => x.classList.remove("davor", "danach"));
+const ZIEHEN = {
+  dragstart: (ev) => { const el = ev.target.closest?.(".zieh"); if (!el || ende) return; zieh = el.dataset.nr; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", zieh); el.classList.add("gezogen"); },
+  dragover: (ev) => { if (!zieh) return; const z = ziel(ev); if (!z) return; ev.preventDefault(); linieWeg(); z.el.classList.add(z.nach ? "danach" : "davor"); },
+  drop: (ev) => { const z = ziel(ev), nr = zieh; zieh = null; linieWeg(); if (!nr || !z) return; ev.preventDefault(); const z0 = z.el.dataset.nr; if (z0 === nr) return; const l = s.werk.block.fragen.filter((x) => x !== nr); l.splice(l.indexOf(z0) + (z.nach ? 1 : 0), 0, nr); sortiere(l); },
+  dragend: () => { zieh = null; linieWeg(); app.querySelectorAll(".gezogen").forEach((x) => x.classList.remove("gezogen")); },
+};
 const inArbeit = () => s.schritt === "bauen" && !!s.edit && !!s.werk;
 const merkeName = () => { const n = document.getElementById("blockname"); if (n && s.neu) s.neu.name = n.value; };
 function liesFelder() { const e = s.edit; app.querySelectorAll("[data-e]").forEach((t) => { e[t.dataset.e] = t.value; }); app.querySelectorAll("[data-ant]").forEach((t) => { e.antworten[+t.dataset.ant] = t.value; }); }
@@ -368,10 +430,11 @@ export function start(el) {
   const absenden = (ev) => { ev.preventDefault(); if (ende) return; const f = document.getElementById("sneu"), text = f.value.trim(); if (!text) return f.focus(); const arten = s.werk.block.entwurf.arten.length ? s.werk.block.entwurf.arten : Object.keys(ART_NAME), art = arten.includes(s.sArt) ? s.sArt : arten[0]; s.sText = text; tue("Speichere …", async () => { await W.ergaenzeFrage(s.werk, { text, art }); s.sText = ""; }).then(() => document.getElementById("sneu")?.focus()); };
   // ⌘↩ im Textfeld fügt hinzu
   const taste = (ev) => { if (ev.target.id === "sneu" && ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) absenden(ev); };
-  const wechsel = (ev) => { if (ev.target.dataset.i === "sq") idee((e) => { if (!e.name.trim() || /^Deck \d+$/.test(e.name)) e.name = naechstesDeck(e); }); };
+  const wechsel = (ev) => { if (ev.target.dataset.i === "sq") idee((e) => { if (!e.name.trim() || /^Deck \d+$/.test(e.name)) e.name = naechstesDeck(e); vorbelegen(e); }); };
   app.addEventListener("submit", absenden); app.addEventListener("keydown", taste); app.addEventListener("change", wechsel);
+  for (const [n, f] of Object.entries(ZIEHEN)) el.addEventListener(n, f);
   app.addEventListener("click", klick); app.addEventListener("input", tippen);
   zeichne();
   if (isMac() && !s.bloecke) tue("Lade …", ladeStart);
-  return () => { if (inArbeit() && !ende && app.querySelector("[data-e]")) { liesFelder(); tue("Speichere …", async () => { await sichern(); await oeffneEdit(); }); } el.removeEventListener("submit", absenden); el.removeEventListener("keydown", taste); el.removeEventListener("change", wechsel); app.removeEventListener("click", klick); app.removeEventListener("input", tippen); s.rolle = null; app = document.createElement("div"); };
+  return () => { if (inArbeit() && !ende && app.querySelector("[data-e]")) { liesFelder(); tue("Speichere …", async () => { await sichern(); await oeffneEdit(); }); } for (const [n, f] of Object.entries(ZIEHEN)) el.removeEventListener(n, f); el.removeEventListener("submit", absenden); el.removeEventListener("keydown", taste); el.removeEventListener("change", wechsel); app.removeEventListener("click", klick); app.removeEventListener("input", tippen); s.rolle = null; app = document.createElement("div"); };
 }

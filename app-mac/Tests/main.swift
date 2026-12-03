@@ -204,5 +204,21 @@ do {
         try s.makeFolders("Dalli"); fails("kein Ordner in _App") { try s.makeFolders("_App") }; fails("fehlender Ordner") { try s.makeFolders("Neu") }
     }
 }
+// 9 Papierkorb
+do {
+    let r = fresh(), s = Store(root: r), fm = FileManager.default
+    func put(_ p: String, _ x: String) { let u = r.appendingPathComponent(p); try! fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); try! Data(x.utf8).write(to: u) }
+    func get(_ p: String) -> String? { try? String(contentsOf: r.appendingPathComponent(p), encoding: .utf8) }
+    let ps = ["D/_App/Decks/Promis.json", "D/_App/Fragen/F0049.json", "D/Medien/F0049 Clip.mp4", "D/_App/Filme/M0001.json"]
+    ps.forEach { put($0, $0) }; put("D/_App/Fragen/F0001.json", "bleibt")
+    let f = try s.trash("D, Promis", ps + ["D/Medien/fehlt.mp4"])
+    check("verschoben", ps.allSatisfy { get($0) == nil && get("_App/Papierkorb/\(f)/\($0)") == $0 } && get("D/_App/Fragen/F0001.json") == "bleibt")
+    put(ps[1], "neu"); fails("belegt") { _ = try s.untrash(f) }; check("nichts halb zurück", get(ps[0]) == nil && get(ps[1]) == "neu"); try fm.removeItem(at: r.appendingPathComponent(ps[1]))
+    check("zurück", try s.untrash(f).count == 4 && ps.allSatisfy { get($0) == $0 })
+    for p in ["D/_App/squizzzzz.json", "D/Titelbild.jpg", "D/Vorlagen/x.psd", "_App/System/Nummern.json", "_App/Abende/T.json", "../x.json", "D/_App/Fragen", "D/_App/Fragen/../../x.json", "D/Medien/x.json"] { fails("nicht in Papierkorb \(p)") { _ = try s.trash("x", [p]) } }
+    for x in ["", "..", "a/b", "_App/../.."] { fails("Ordner \(x)") { _ = try s.untrash(x) }; fails("Name \(x)") { _ = try s.trash(x, ps) } }
+    check("nach Ablehnung alles da", ps.allSatisfy { get($0) == $0 })
+    let out = r.deletingLastPathComponent().appendingPathComponent("raus"); try fm.createDirectory(at: out, withIntermediateDirectories: true); try fm.createSymbolicLink(at: r.appendingPathComponent("_App/Papierkorb/link"), withDestinationURL: out); fails("Verknüpfung") { _ = try s.untrash("link") }
+}
 print("\(n) Prüfungen, \(bad) Fehler")
 exit(bad == 0 ? 0 : 1)

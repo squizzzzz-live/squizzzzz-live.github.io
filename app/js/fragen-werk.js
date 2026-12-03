@@ -1,10 +1,10 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202611302249";
-import { FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202611302249";
-import { vergebeNummern } from "./fragen-ablage.js?v=202611302249";
-import { NEU } from "./ordner.js?v=202611302249";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202611302249";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612031519";
+import { FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612031519";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612031519";
+import { NEU } from "./ordner.js?v=202612031519";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612031519";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 export const ROLLE_ART = { clip: /\.(mp4|mov|m4v)$/i, aufloesung: /\.(mp4|mov|m4v|jpe?g|png|gif|webp|heic)$/i, bild: /\.(jpe?g|png|gif|webp|heic)$/i, ton: /\.(mp3|wav|aiff?|m4a|aac)$/i };
@@ -133,7 +133,7 @@ export async function deckNamen(squizzzzz) { const o = sichererName(squizzzzz); 
  * Leeres Deck anlegen, auf Wunsch mit neuem SQUIZZZzZ.
  * neu: true = das SQUIZZZzZ darf es noch nicht geben. Reihenfolge: erst das SQUIZZZzZ, dann das Deck.
  */
-export async function neuesDeck({ squizzzzz, neu, name, idee = "", arten = [], ziel = 10, braucht = [], clipJeDeck = false, spielInfo = {} }) {
+export async function neuesDeck({ squizzzzz, neu, name, idee = "", arten = [], ziel = 10, braucht = [], clipJeDeck = false, direkt = false, spielInfo = {} }) {
   const titel = squizzzzz.trim(), ordner = sichererName(titel), deck = name.trim(), pfad = blockPfad(ordner, deck);
   const da = (await spiele()).find((x) => norm(x) === norm(ordner));
   if (neu && da) throw new Error("Dieses SQUIZZZzZ gibt es schon.");
@@ -142,25 +142,42 @@ export async function neuesDeck({ squizzzzz, neu, name, idee = "", arten = [], z
   if (!(await gameRead(`${ordner}/_App/squizzzzz.json`))) await gameWrite(`${ordner}/_App/squizzzzz.json`, { format: FORMAT, name: titel, steckbrief: spielInfo.steckbrief || null, idee: neu ? idee : "", titelbild: null, erklaerfilm: null, tasche: spielInfo.tasche || null, vorschlag: { titelbild: spielInfo.titelbild || null, erklaerfilm: spielInfo.erklaerfilm || null } }, "");
   const filme = clipJeDeck ? await vergebeNummern("M", 1) : [];
   await gameWrite(pfad, { format: FORMAT, name: deck, squizzzzz: ordner, fragen: [], filme, quelle: null, vorschlag: {}, bedarf: {}, filmVorschlag: Object.fromEntries(filme.map((m) => [m, null])), filmFuer: filme[0] || null,
-    entwurf: { idee, arten, ziel, braucht, schritt: "sammeln" }, moderation: { anmoderation: "", regeln: "", abmoderation: "" }, arthur: null, freigabe: null, angelegt: jetzt() }, "");
+    entwurf: { idee, arten, ziel, braucht, direkt, schritt: direkt ? "bauen" : "sammeln" }, moderation: { anmoderation: "", regeln: "", abmoderation: "" }, arthur: null, freigabe: null, angelegt: jetzt() }, "");
   for (const m of filme) await legeFilmAn(ordner, m, null);
   await gameLabel(ordner, "orange").catch(() => {});
   await mac("gameFolders", { folder: ordner }).catch(() => {});
   return pfad;
 }
 /** Neue Frage ans Ende des Decks. Erst die Frage, dann der Eintrag im Deck. Liefert die Nummer. */
-export async function ergaenzeFrage(w, { text, art }) {
+export async function ergaenzeFrage(w, { text = "", art, nach = null }) {
+  // Was gebraucht wird: aus dem Entwurf, sonst wie bei der letzten Frage des Decks
+  const letzte = w.block.fragen.at(-1), braucht = w.block.entwurf?.braucht || (letzte ? w.fragen.get(letzte).f.braucht.filter((r) => r !== "bild" || !w.fragen.get(letzte).f.herkunft?.bild) : []);
   const [nr] = await vergebeNummern("F", 1);
   const f = { format: FORMAT, nummer: null, art, text: text.trim(), antworten: art === "multiplechoice" || art === "reihenfolge" ? ["", "", "", ""] : [], loesung: "", richtig: null, zusatz: "", einheit: "", medien: {}, film: null,
     moderation: { vorlesen: "", stichworte: "", aussprache: "", wissen: "" }, pruefung: { arthur: null, freigabe: null, wiederPruefen: null }, herkunft: { datei: null, frage: null, id: null, bild: null, neu: jetzt() }, verknuepft: null, schlagwoerter: [] };
-  await legeFrageAn(w.spiel, nr, f, w.block.entwurf?.braucht || [], w.block.filme?.[0] || null);
+  await legeFrageAn(w.spiel, nr, f, braucht, w.block.filme?.[0] || null);
   w.fragen.set(nr, await findeFrage(nr, w.spiel));
-  await schreibeBlock(w, (b) => { b.fragen.push(nr); b.freigabe = null; });
+  await schreibeBlock(w, (b) => { const i = nach ? b.fragen.indexOf(nach) : -1; b.fragen.splice(i < 0 ? b.fragen.length : i + 1, 0, nr); b.freigabe = null; });
   await etikett(w.spiel); return nr;
 }
-/** Frage einen Platz nach oben (-1) oder unten (+1). Die Freigabe bleibt, die Reihenfolge gehört nicht zum Inhalt. */
-export async function ruecke(w, nr, richtung) {
-  await schreibeBlock(w, (b) => { const i = b.fragen.indexOf(nr), j = i + richtung; if (i < 0 || j < 0 || j >= b.fragen.length) return; [b.fragen[i], b.fragen[j]] = [b.fragen[j], b.fragen[i]]; });
+/** Reihenfolge des Decks setzen: genau dieselben Fragen, nur anders sortiert. Die Freigabe bleibt, die Reihenfolge gehört nicht zum Inhalt. */
+export async function ordne(w, liste) {
+  if (liste.length !== w.block.fragen.length || new Set(liste).size !== liste.length || liste.some((nr) => !w.block.fragen.includes(nr))) throw new Error("Die Reihenfolge passt nicht zum Deck.");
+  await schreibeBlock(w, (b) => { b.fragen = [...liste]; });
+}
+/**
+ * Zufällige Reihenfolge, immer anders als die jetzige (soweit möglich). Gehören die Fragen zu mehreren Clips des Decks,
+ * wird nur innerhalb eines Clips gemischt, damit die Fragen bei ihrem Clip bleiben.
+ */
+export function gemischt(w, zufall = (n) => { const max = Math.floor(2 ** 32 / n) * n, x = new Uint32Array(1); do crypto.getRandomValues(x); while (x[0] >= max); return x[0] % n; }) {
+  const alt = w.block.fragen, film = (nr) => w.fragen.get(nr).f.film || "", gruppen = new Map();
+  alt.forEach((nr, i) => (gruppen.get(film(nr)) || gruppen.set(film(nr), []).get(film(nr))).push(i));
+  if (![...gruppen.values()].some((g) => g.length > 1)) return [...alt];
+  for (;;) {
+    const neu = [...alt];
+    for (const plaetze of gruppen.values()) { const nrs = plaetze.map((i) => alt[i]); for (let i = nrs.length - 1; i > 0; i--) { const k = zufall(i + 1); [nrs[i], nrs[k]] = [nrs[k], nrs[i]]; } plaetze.forEach((p, i) => { neu[p] = nrs[i]; }); }
+    if (neu.some((nr, i) => nr !== alt[i])) return neu;
+  }
 }
 
 async function legeFrageAn(spiel, nummer, f, braucht, film = null) { await gameWrite(fragePfad(spiel, nummer), { ...kopie(f), nummer, braucht: [...braucht], film }, ""); }
@@ -206,6 +223,49 @@ export async function altesBild(w, nr) {
   const h = w.fragen.get(nr).f.herkunft; if (!h?.bild || !h.datei) return null;
   const r = w.block.quelle?.datei === h.datei ? await alteRunde(w) : await leseRunde(await readText(h.datei), h.datei);
   return r.fragen[h.frage - 1]?.bild || null;
+}
+
+// ---------- Deck löschen (Papierkorb) ----------
+const WEG = "_App/System/Ausgeblendet.json";
+/** Alte Rundendateien, deren Deck gelöscht wurde; sie erscheinen nicht mehr in der Auswahl. */
+export async function ausgeblendet() { const r = await gameRead(WEG); return r ? r.data.quellen : []; }
+async function blende(quelle, aus) {
+  for (let i = 0; i < 5; i++) {
+    const r = await gameRead(WEG), alt = r?.data.quellen || [], neu = aus ? [...new Set([...alt, quelle])] : alt.filter((x) => x !== quelle);
+    if (gleich(alt, neu)) return;
+    try { await gameWrite(WEG, { format: FORMAT, quellen: neu }, r?.sha || ""); return; } catch (e) { if (e.code !== "konflikt") throw e; }
+  }
+}
+/** Was beim Löschen mitgeht: nur Fragen, Clips und Medien, die in keinem anderen Deck stecken. */
+export async function loeschPlan(pfad) {
+  const { liste, fehler } = await alleBloecke(); if (fehler.length) throw new Error("Nicht alle Decks sind lesbar, deshalb wird nichts gelöscht.");
+  const d = liste.find((x) => x.pfad === pfad); if (!d) throw new Error("Deck nicht gefunden.");
+  const andere = liste.filter((x) => x.pfad !== pfad), woanders = new Set(andere.flatMap((x) => x.block.fragen)), paths = [pfad], nrs = [], bleiben = [];
+  for (const nr of d.block.fragen) { if (woanders.has(nr)) { bleiben.push(nr); continue; } const e = await findeFrage(nr, d.spiel); if (!e) continue; nrs.push(nr); paths.push(fragePfad(e.spiel, nr)); for (const m of Object.values(e.f.medien)) paths.push(`${e.spiel}/Medien/${m.datei}`); }
+  const filmeWoanders = new Set(andere.flatMap((x) => x.block.filme || []));
+  for (const { f } of await alleFragen()) if (f.film && !nrs.includes(f.nummer)) filmeWoanders.add(f.film);
+  for (const m of d.block.filme || []) { if (filmeWoanders.has(m)) continue; const e = await findeFilm(m, d.spiel); if (!e) continue; paths.push(filmPfad(e.spiel, m)); if (e.f.datei) paths.push(`${e.spiel}/Medien/${e.f.datei}`); }
+  return { deck: d, paths, fragen: nrs.length, bleiben };
+}
+export async function loescheDeck(pfad) {
+  const p = await loeschPlan(pfad), q = p.deck.block.quelle?.datei;
+  const ordner = await mac("gameTrash", { name: sichererName(`${p.deck.spiel}, ${p.deck.block.name}`), paths: p.paths });
+  if (q) await blende(q, true);
+  await etikett(p.deck.spiel); await schreibeVerzeichnis().catch(() => {});
+  return ordner;
+}
+/** Gelöschte Decks, neueste zuerst: [{ ordner, name, am }] */
+export async function papierkorb() {
+  const dir = `${NEU}/_App/Papierkorb`; if (!(await gibtEs(dir))) return [];
+  const out = [];
+  for (const f of await listDir(dir)) { const m = f.name.normalize("NFC").match(/^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3}) (.+)$/); if (f.dir && m && (await hatDateien(`${dir}/${f.name}`))) out.push({ ordner: f.name, name: m[6], am: new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) }); }
+  return out.sort((a, b) => b.am - a.am);
+}
+async function hatDateien(dir) { for (const f of await listDir(dir)) if (f.dir ? await hatDateien(`${dir}/${f.name}`) : f.name !== ".DS_Store") return true; return false; }
+export async function holeZurueck(ordner) {
+  const dateien = await mac("gameUntrash", { folder: ordner });
+  for (const p of dateien) if (/\/_App\/Decks\//.test(p)) { const r = await gameRead(p); if (r?.data.quelle) await blende(r.data.quelle.datei, false); await etikett(r.data.squizzzzz); }
+  await schreibeVerzeichnis().catch(() => {});
 }
 
 // ---------- Speichern ----------

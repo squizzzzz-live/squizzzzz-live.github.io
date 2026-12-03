@@ -17,7 +17,7 @@ for f in [*(w / "js").glob("*.js"), w / "index.html", w / "host" / "index.html"]
 PY
 # Testserver (läuft im Hintergrund weiter)
 if ! (lsof -i :8770 >/dev/null 2>&1 || fuser 8770/tcp >/dev/null 2>&1); then
-  (cd "$W" && nohup python3 -m http.server 8770 >/dev/null 2>&1 &)
+  (cd "$W" && nohup python3 ../server.py >/dev/null 2>&1 </dev/null &)
   sleep 1
 fi
 echo "Testseite bereit: http://localhost:8770  (Rundendateien nach tests/e2e/rounds/ legen – siehe tests/README.md)"

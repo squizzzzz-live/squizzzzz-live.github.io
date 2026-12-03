@@ -12,7 +12,7 @@
    Auf Martins Mac liegen sie im festen Klon unter `05 App/30 App-Repo/tests/e2e/rounds/` (Kraut und Rüben, Zehnerkarte Deck 4). Die Skripte finden sie dort auch, wenn Claude Code in einem Worktree arbeitet.
 
 ## Ablauf
-1. `bash tests/e2e/prepare.sh` legt die Testkopie unter `tests/e2e/.work` an und startet `http://localhost:8770`.
+1. `bash tests/e2e/prepare.sh` legt die Testkopie unter `tests/e2e/.work` an und startet `http://localhost:8770` (`server.py`, mit größerer Warteschlange als `python3 -m http.server`; damit verschwanden zufällige Verbindungsabbrüche).
 2. Mit Arbeitsordner `tests/e2e`:
    - `node run-buzz.cjs` (oder `npm run buzz`): Buzzin mit 4 Spielern, Sperren, Buzzername-Ton, Blitz beim Schnellsten, Springen
    - `node run-plan.cjs` (oder `npm run plan`): Regieplan mit 8 Blöcken, Mac-Brücke und QLab nachgebaut, „QLab befüllen“, komplett mit der Leertaste durchgespielt

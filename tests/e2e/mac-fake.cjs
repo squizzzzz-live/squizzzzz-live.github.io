@@ -10,7 +10,7 @@ const labels = {}; let verweigern = 0, schreiben = 0, zaehl = 0;
 const keep = (p, ext) => { const d = path.join(NEU, '_App/Versionen', path.relative(NEU, p)); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(p, path.join(d, String(++zaehl).padStart(6, '0') + ext)); };
 const put = (p, base, make, s) => { const z = path.join(NEU, p), have = fs.existsSync(z) ? fsha(z) : ''; if (have === s) return { status: 'unverändert', sha: s }; if (have !== base) return { status: 'konflikt', sha: have }; fs.mkdirSync(path.dirname(z), { recursive: true }); if (have) keep(z, path.extname(z)); make(z); schreiben++; return { status: 'geschrieben', sha: s }; };
 const mac = async ({ cmd, args: a }) => {
-  if (cmd === 'info') return { version: 'test', games: true, media: true, gamesDir: '00 SQUIZZZzZe', layout: 2, rootFound: true, root: ROOT };
+  if (cmd === 'info') return { version: 'test', games: true, media: true, gamesDir: '00 SQUIZZZzZe', layout: 2, trash: true, rootFound: true, root: ROOT };
   if (cmd === 'sqNotes') return { notes: fs.readdirSync(VAULT).filter((f) => /^SQ-0\d\d-.*\.md$/.test(f)).map((name) => ({ name, text: fs.readFileSync(path.join(VAULT, name), 'utf8') })), pending: [] };
   if (cmd === 'read') return fs.readFileSync(echt(a.path), 'utf8');
   if (cmd === 'list') { let l = fs.readdirSync(echt(a.path), { withFileTypes: true }); if (a.path === '') l = [...l.filter((e) => e.name !== '00 SQUIZZZzZe'), ...fs.readdirSync(TMP, { withFileTypes: true })]; return l.filter((e) => !e.name.startsWith('.')).map((e) => ({ name: e.name, dir: e.isDirectory(), size: 0 })); }
@@ -19,6 +19,8 @@ const mac = async ({ cmd, args: a }) => {
   if (cmd === 'mediaHash') return { sha: fsha(echt(a.path)), size: 1 };
   if (cmd === 'gameAdopt') { if (path.extname(a.from).toLowerCase() !== path.extname(a.path).toLowerCase()) throw new Error('Dateiart'); return put(a.path, a.base, (z) => fs.copyFileSync(echt(a.from), z, fs.constants.COPYFILE_FICLONE), fsha(echt(a.from))); }
   if (cmd === 'gameImage') { const d = Buffer.from(a.base64, 'base64'); return put(a.path, a.base, (z) => fs.writeFileSync(z, d), sha(d)); }
+  if (cmd === 'gameTrash') { const f = new Date().toISOString().replace(/[:.]/g, '-').replace('Z', '') + ' ' + a.name; for (const p of a.paths) { const t = p.split('/'); if (!(t.length === 4 && t[1] === '_App' && ['Fragen', 'Decks', 'Filme'].includes(t[2]) || t.length === 3 && t[1] === 'Medien')) throw new Error('nicht erlaubt ' + p); const z = path.join(NEU, p), k = path.join(NEU, '_App/Papierkorb', f, p); if (!fs.existsSync(z)) continue; fs.mkdirSync(path.dirname(k), { recursive: true }); fs.renameSync(z, k); } return f; }
+  if (cmd === 'gameUntrash') { const b = path.join(NEU, '_App/Papierkorb', a.folder), out = []; const geh = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) e.isDirectory() ? geh(path.join(d, e.name)) : out.push(path.relative(b, path.join(d, e.name))); }; geh(b); if (out.some((x) => fs.existsSync(path.join(NEU, x)))) throw new Error('gibt es schon wieder'); for (const x of out) { fs.mkdirSync(path.dirname(path.join(NEU, x)), { recursive: true }); fs.renameSync(path.join(b, x), path.join(NEU, x)); } return out; }
   if (cmd === 'gameFolders') { fs.mkdirSync(path.join(NEU, a.folder, 'Vorlagen/Clip'), { recursive: true }); return true; }
   if (cmd === 'gameLabel') { labels[a.folder] = a.color; return true; }
   throw new Error('nicht erlaubt: ' + cmd);
