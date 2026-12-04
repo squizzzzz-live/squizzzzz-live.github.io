@@ -228,5 +228,33 @@ do {
     check("nach Ablehnung alles da", ps.allSatisfy { get($0) == $0 })
     let out = r.deletingLastPathComponent().appendingPathComponent("raus"); try fm.createDirectory(at: out, withIntermediateDirectories: true); try fm.createSymbolicLink(at: r.appendingPathComponent("_App/Papierkorb/link"), withDestinationURL: out); fails("Verknüpfung") { _ = try s.untrash("link") }
 }
+
+// Arthur: Systemprompt aus CH-008, Antwort von Claude Code, Ablage des Ergebnisses
+do {
+    let prompt = String(repeating: "Du bist Arthur. ", count: 20)
+    let note = "# Teil 1\n```\nfalsch\n```\n# **Anhang: Systemprompt (aktuelle Version)**\n\nText davor\n\n```\n\(prompt)\n```\n\n## Verknüpfungen\n"
+    check("Systemprompt gefunden", try Arthur.systemprompt(ausNote: note).hasPrefix(prompt.trimmingCharacters(in: .whitespaces)) && Arthur.systemprompt(ausNote: note).contains("<AppAuftrag>"))
+    fails("ohne Anhang") { _ = try Arthur.systemprompt(ausNote: "# Teil 1\n```\n\(prompt)\n```") }
+    fails("leerer Systemprompt") { _ = try Arthur.systemprompt(ausNote: "# **Anhang: Systemprompt**\n```\nkurz\n```") }
+    func aus(_ o: [String: Any]) -> Data { try! JSONSerialization.data(withJSONObject: o) }
+    let gut = aus(["type": "result", "subtype": "success", "is_error": false, "result": "x", "structured_output": ["fragen": [["nummer": "F0001", "ergebnis": "ok"]]]])
+    let e = try JSONSerialization.jsonObject(with: Arthur.ergebnis(ausAusgabe: gut, auftrag: "A1")) as! [String: Any]
+    check("Ergebnis gebaut", e["auftrag"] as? String == "A1" && e["von"] as? String == "Arthur" && (e["fragen"] as? [Any])?.count == 1 && (e["neu"] as? [Any])?.count == 0 && e["format"] as? Int == 1)
+    let alsText = aus(["subtype": "success", "is_error": false, "result": #"{"fragen":[],"neu":[{"text":"t"}]}"#])
+    check("Ergebnis aus Text", ((try JSONSerialization.jsonObject(with: Arthur.ergebnis(ausAusgabe: alsText, auftrag: "A")) as! [String: Any])["neu"] as? [Any])?.count == 1)
+    fails("Fehler von Claude") { _ = try Arthur.ergebnis(ausAusgabe: aus(["subtype": "success", "is_error": true, "result": "Not logged in"]), auftrag: "A") }
+    fails("Abbruch") { _ = try Arthur.ergebnis(ausAusgabe: aus(["subtype": "error_max_turns", "is_error": false]), auftrag: "A") }
+    fails("ohne Fragen") { _ = try Arthur.ergebnis(ausAusgabe: aus(["subtype": "success", "is_error": false, "result": "Alles gut!"]), auftrag: "A") }
+    fails("kein JSON") { _ = try Arthur.ergebnis(ausAusgabe: Data("hallo".utf8), auftrag: "A") }
+    let args = Arthur.argumente(prompt: "P")
+    check("nur Websuche, kein Dateizugriff", args.contains("WebSearch,WebFetch") && !args.joined(separator: " ").contains("Bash") && !args.contains("--dangerously-skip-permissions") && args.contains("--strict-mcp-config"))
+    let root = fresh(), s = Store(root: root)
+    check("Ergebnis ablegen", isWritten(try s.writeArthurResult("D, X (05.12.2026 10.00).json", data: Data(json(1).utf8))))
+    check("Ergebnis lesen", try s.read("_Arthur/Ergebnisse/D, X (05.12.2026 10.00).json")?.text == json(1))
+    let ersetzt = try s.writeArthurResult("D, X (05.12.2026 10.00).json", data: Data(json(2).utf8)), fassungen = try s.versions("_Arthur/Ergebnisse/D, X (05.12.2026 10.00).json").count
+    check("Ergebnis ersetzen", isWritten(ersetzt) && fassungen == 1)
+    for x in ["../x.json", "a/b.json", ".x.json", "x.txt", ""] { fails("Ergebnisname \(x)") { _ = try s.writeArthurResult(x, data: Data(json(1).utf8)) } }
+    fails("Ergebnis kein JSON") { _ = try s.writeArthurResult("y.json", data: Data("[1]".utf8)) }
+}
 print("\(n) Prüfungen, \(bad) Fehler")
 exit(bad == 0 ? 0 : 1)

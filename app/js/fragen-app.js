@@ -1,13 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612042350";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612042350";
-import { kopf } from "./kopf.js?v=202612042350";
-import { findeRunden } from "./fragen-ablage.js?v=202612042350";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612042350";
-import { setzeOrdner } from "./ordner.js?v=202612042350";
-import { waehleDatei } from "./dateiwahl.js?v=202612042350";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612042350";
-import * as W from "./fragen-werk.js?v=202612042350";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612050010";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612050010";
+import { kopf } from "./kopf.js?v=202612050010";
+import { findeRunden } from "./fragen-ablage.js?v=202612050010";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612050010";
+import { setzeOrdner } from "./ordner.js?v=202612050010";
+import { waehleDatei } from "./dateiwahl.js?v=202612050010";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612050010";
+import * as W from "./fragen-werk.js?v=202612050010";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -42,7 +42,7 @@ async function ladeStart() {
   if (!info.rootFound) throw new Error("Der Ordner SQUIZZZzZ auf dem Schreibtisch wurde nicht gefunden.");
   s.taschen = taschen(parseGames((await mac("sqNotes").catch(() => ({ notes: [] }))).notes).games);
   const { liste, fehler } = await W.alleBloecke();
-  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
+  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
 }
 async function ladeAuswahl() {
   const [{ dateien, fehler }, notes] = [await findeRunden((n) => { const el = document.getElementById("busy"); if (el) el.textContent = `Suche Rundendateien … ${n}`; }), await mac("sqNotes").catch(() => ({ notes: [] }))];
@@ -66,7 +66,7 @@ async function ladeNeu(a) {
   s.neu = { a, runde, fest, ...v, name: a.deck, gemeinsam: new Map(), doppelt: runde.fragen.map((e, i) => ({ i, hit: da.get(W.vergleich(e)) })).filter((x) => x.hit) };
 }
 async function oeffneWerk(pfad, schritt) {
-  s.werk = await W.oeffne(pfad);
+  s.werk = await W.oeffne(pfad); s.arthurLauf = null;
   const weg = await W.pruefeDateien(s.werk);
   if (weg.length) s.hinweis = "Diese Dateien musst Du neu bestätigen:\n" + weg.join("\n");
   const erste = s.werk.block.fragen.find((nr) => !W.frei(s.werk.fragen.get(nr).f, s.werk)) || s.werk.block.fragen[0];
@@ -258,13 +258,33 @@ function formular(f) {
     <details><summary>Moderation</summary><div>${inp("vorlesen", "Vorlesetext", 2)}${inp("stichworte", "Stichworte für misterQ", 2)}${inp("aussprache", "Aussprache", 2)}${inp("wissen", "Wissenswertes", 2)}</div></details>
     <details><summary>Weiteres</summary><div>${inp("schlagwoerter", "Schlagwörter, mit Komma getrennt")}</div></details>`;
 }
+/** Arthur im Hintergrund starten; ein Fehler bleibt beim Auftrag stehen, statt die Seite zu blockieren. */
+async function arthurLos() { try { s.arthurLauf = await W.starteArthur(s.werk); } catch (e) { s.arthurLauf = { stand: "fehler", fehler: e.message || String(e) }; } }
+/** Läuft Arthur, alle paar Sekunden nachsehen; ist er fertig, das Ergebnis selbst einlesen. */
+async function arthurPruefen() {
+  const a = s.werk?.block.arthur;
+  if (!app.isConnected || s.schritt !== "arthur" || !a?.datei || a.gelesen || !a.auto || ende || document.querySelector("dialog[open]")) return;
+  let st; try { st = await W.arthurLaeuft(s.werk); } catch { return; }
+  if (s.werk?.block.arthur !== a) return;
+  const vorher = JSON.stringify(s.arthurLauf); s.arthurLauf = st;
+  if (st.stand === "fertig" || st.stand === "unbekannt") { const r = await W.liesArthur(s.werk).catch((e) => ({ fehler: e.message })); if (r?.fehler) { s.arthurLauf = { stand: "fehler", fehler: r.fehler }; return zeichne(); } if (r) { s.hinweis = `Arthur ist fertig: ${r.ok} in Ordnung, ${r.hinweise} mit Hinweis${r.neu ? `, ${r.neu} neue ${r.neu === 1 ? "Frage" : "Fragen"} vorgeschlagen` : ""}.`; s.arthurLauf = null; return zeichne(); } }
+  if (JSON.stringify(st) !== vorher || st.stand === "laeuft") zeichne();
+}
+const dauer = (ms) => { const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? "weniger als einer Minute" : m === 1 ? "einer Minute" : m + " Minuten"; };
 /** Arthurs Vorprüfung: Auftrag ablegen, Ergebnis einlesen, Hinweise übernehmen. */
 const satzArthur = (a) => `Arthur, bitte prüf den Auftrag „${a.datei.replace(/\.json$/, "")}“ im Ordner SQUIZZZzZ/00 SQUIZZZzZe/_Arthur/Aufträge.`;
 function arthurTeil() {
   const w = s.werk, a = w.block.arthur, nrs = w.block.fragen, ar = (nr) => w.fragen.get(nr).f.pruefung.arthur;
   if (!nrs.length) return `<section class="card"><span class="help">Noch keine Fragen im Deck.</span></section>`;
-  if (!a?.datei) return `<section class="card"><span class="help">Die App legt einen Auftrag mit allen ${nrs.length} Fragen in den Ordner „00 SQUIZZZzZe/_Arthur/Aufträge“. Danach sagst Du Arthur Bescheid, und er legt sein Ergebnis daneben.</span><span><button type="button" class="prim big" data-a="anarthur">An Arthur geben</button></span></section>`;
-  const auftrag = `<section class="card"><span class="help">Auftrag vom ${tag(a.am)}: <b>${esc(a.datei.replace(/\.json$/, ""))}</b></span>${a.gelesen ? `<span class="muted">Ergebnis eingelesen am ${tag(a.gelesen)}.</span>` : `<span class="help">Sag Arthur:</span><span class="note" id="satz">${esc(satzArthur(a))}</span>`}<div class="row">${a.gelesen ? "" : `<button type="button" class="prim" data-a="liesarthur">Ergebnis einlesen</button><button type="button" class="quiet c" data-a="satzkopie">Satz kopieren</button>`}<button type="button" class="quiet c" data-a="anarthur">Neuen Auftrag geben</button>${a.gelesen ? `<button type="button" class="quiet c" data-a="liesarthur">Noch einmal einlesen</button>` : ""}</div></section>`;
+  if (!a?.datei) return `<section class="card"><span class="help">${s.arthurAuto ? `Arthur bekommt alle ${nrs.length} Fragen und prüft sie im Hintergrund, über Dein Claude-Abo. Sein Ergebnis erscheint hier von selbst.` : `Die App legt einen Auftrag mit allen ${nrs.length} Fragen in den Ordner „00 SQUIZZZzZe/_Arthur/Aufträge“. Danach sagst Du Arthur Bescheid, und er legt sein Ergebnis daneben.`}</span><span><button type="button" class="prim big" data-a="anarthur">An Arthur geben</button></span></section>`;
+  const lauf = s.arthurLauf, von = `<span class="help">Auftrag vom ${tag(a.am)}: <b>${esc(a.datei.replace(/\.json$/, ""))}</b></span>`;
+  const handweg = `<details><summary>Arthur von Hand beauftragen</summary><div><span class="help">Sag Arthur:</span><span class="note" id="satz">${esc(satzArthur(a))}</span><div class="row"><button type="button" class="quiet c" data-a="satzkopie">Satz kopieren</button><button type="button" class="quiet c" data-a="liesarthur">Ergebnis einlesen</button></div></div></details>`;
+  const offen = !a.auto ? `<span class="help">Sag Arthur:</span><span class="note" id="satz">${esc(satzArthur(a))}</span><div class="row"><button type="button" class="prim" data-a="liesarthur">Ergebnis einlesen</button><button type="button" class="quiet c" data-a="satzkopie">Satz kopieren</button><button type="button" class="quiet c" data-a="anarthur">Neuen Auftrag geben</button></div>`
+    : lauf?.stand === "fehler" ? `<div class="warn">${esc(lauf.fehler || "Arthur ist nicht fertig geworden.")}</div><div class="row"><button type="button" class="prim" data-a="arthurlos">Noch einmal versuchen</button><button type="button" class="quiet c" data-a="anarthur">Neuen Auftrag geben</button></div>${handweg}`
+    : lauf?.stand === "laeuft" ? `<div class="note" id="arthurlaeuft" role="status"><b>Arthur prüft gerade</b>, seit ${dauer(lauf.seit)}. Er sucht im Netz nach Belegen; bei vielen Fragen dauert das einige Minuten. Das Ergebnis wird hier automatisch eingelesen. Die App bitte so lange offen lassen.</div>`
+    : lauf ? `<span class="help">Arthur arbeitet gerade nicht an diesem Auftrag, vielleicht wurde die App zwischendurch beendet.</span><div class="row"><button type="button" class="prim" data-a="arthurlos">Arthur starten</button><button type="button" class="quiet c" data-a="anarthur">Neuen Auftrag geben</button></div>${handweg}`
+    : `<span class="help">Ich sehe nach, ob Arthur arbeitet …</span>`;
+  const auftrag = `<section class="card">${von}${a.gelesen ? `<span class="muted">Ergebnis eingelesen am ${tag(a.gelesen)}.</span><div class="row"><button type="button" class="quiet c" data-a="anarthur">Neuen Auftrag geben</button><button type="button" class="quiet c" data-a="liesarthur">Noch einmal einlesen</button></div>` : offen}</section>`;
   if (!a.gelesen) return auftrag;
   const ok = nrs.filter((nr) => ar(nr)?.ergebnis === "ok"), hin = nrs.filter((nr) => ar(nr)?.ergebnis === "hinweis"), ohne = nrs.filter((nr) => !ar(nr));
   const vor = (v) => Object.entries(v || {}).map(([k, x]) => `${{ loesung: "Lösung", text: "Frage", zusatz: "Zusatz" }[k]}: ${x}`).join(", ");
@@ -300,7 +320,8 @@ const A = {
   folge: () => (s.schritt === "bauen" ? bau(async () => { s.folge = true; }) : (s.folge = true, s.rolle = null, zeichne())), folgefertig: () => { s.folge = false; zeichne(); },
   raussammeln: (nr) => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { await W.herausnehmen(s.werk, nr); if (s.nr === nr) s.nr = s.werk.block.fragen[0] || null; }); },
   ausdateien: () => ausDateien(),
-  anarthur: () => { if (!s.kannArthur) { s.fehler = "Dafür bitte die App einmal beenden (⌘Q) und neu öffnen. Die neue Version ist schon installiert."; return zeichne(); } if (s.werk.block.arthur?.datei && !confirm("Neuen Auftrag an Arthur geben? Das bisherige Ergebnis bleibt an den Fragen stehen, bis Arthur neu geantwortet hat.")) return; tue("Lege den Auftrag ab …", async () => { await W.anArthur(s.werk); }); },
+  anarthur: () => { if (!s.kannArthur) { s.fehler = "Dafür bitte die App einmal beenden (⌘Q) und neu öffnen. Die neue Version ist schon installiert."; return zeichne(); } if (s.werk.block.arthur?.datei && !confirm("Neuen Auftrag an Arthur geben? Das bisherige Ergebnis bleibt an den Fragen stehen, bis Arthur neu geantwortet hat.")) return; tue(s.arthurAuto ? "Beauftrage Arthur …" : "Lege den Auftrag ab …", async () => { await W.anArthur(s.werk, { auto: s.arthurAuto }); if (s.arthurAuto) await arthurLos(); }); },
+  arthurlos: () => tue("Starte Arthur …", arthurLos),
   liesarthur: () => tue("Lese Arthurs Ergebnis …", async () => { const r = await W.liesArthur(s.werk); s.hinweis = r ? [`Eingelesen: ${r.ok} in Ordnung, ${r.hinweise} mit Hinweis.`, r.geaendert.length ? `${r.geaendert.length} ${r.geaendert.length === 1 ? "Frage wurde" : "Fragen wurden"} seit dem Auftrag geändert und nicht übernommen.` : "", r.neu ? `Arthur schlägt ${r.neu} neue ${r.neu === 1 ? "Frage" : "Fragen"} vor.` : ""].filter(Boolean).join(" ") : "Arthurs Ergebnis ist noch nicht da."; }),
   satzkopie: () => { navigator.clipboard?.writeText(satzArthur(s.werk.block.arthur)).then(() => { s.hinweis = "Satz kopiert. In Arthurs Chat mit ⌘V einfügen."; zeichne(); }, () => { s.fehler = "Kopieren ging nicht. Bitte den Satz markieren und mit ⌘C kopieren."; zeichne(); }); },
   arthurja: (nr) => tue("Übernehme Arthurs Vorschlag …", async () => { const neu = await W.uebernimmArthur(s.werk, nr); if (s.nr === nr) s.nr = neu; }),
@@ -474,5 +495,6 @@ export function start(el) {
   app.addEventListener("click", klick); app.addEventListener("input", tippen);
   zeichne();
   if (isMac() && !s.bloecke) tue("Lade …", ladeStart);
-  return () => { if (inArbeit() && !ende && app.querySelector("[data-e]")) { liesFelder(); tue("Speichere …", async () => { await sichern(); await oeffneEdit(); }); } for (const [n, f] of Object.entries(ZIEHEN)) el.removeEventListener(n, f); el.removeEventListener("submit", absenden); el.removeEventListener("keydown", taste); el.removeEventListener("change", wechsel); app.removeEventListener("click", klick); app.removeEventListener("input", tippen); s.rolle = null; app = document.createElement("div"); };
+  const uhr = setInterval(arthurPruefen, 3000);
+  return () => { clearInterval(uhr); if (inArbeit() && !ende && app.querySelector("[data-e]")) { liesFelder(); tue("Speichere …", async () => { await sichern(); await oeffneEdit(); }); } for (const [n, f] of Object.entries(ZIEHEN)) el.removeEventListener(n, f); el.removeEventListener("submit", absenden); el.removeEventListener("keydown", taste); el.removeEventListener("change", wechsel); app.removeEventListener("click", klick); app.removeEventListener("input", tippen); s.rolle = null; app = document.createElement("div"); };
 }

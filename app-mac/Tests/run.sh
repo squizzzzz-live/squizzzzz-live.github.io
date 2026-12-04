@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT=$(mktemp -d)
-swiftc -O -target "$(uname -m)-apple-macos13.0" -o "$OUT/store-test" ../Sources/Store.swift ../Sources/MediaFile.swift main.swift
+swiftc -O -target "$(uname -m)-apple-macos13.0" -o "$OUT/store-test" ../Sources/Store.swift ../Sources/MediaFile.swift ../Sources/Arthur.swift main.swift
 "$OUT/store-test"

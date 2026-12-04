@@ -29,6 +29,7 @@ let MAX_READ = 80_000_000
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     let store = Store(root: GAMES)
     let storeQueue = DispatchQueue(label: "pult.store", qos: .userInitiated)
+    lazy var arthur = Arthur(vault: VAULT, store: store, storeQueue: storeQueue)
 
     /// Führt einen Befehl im Spieleordner aus, immer einen nach dem anderen.
     func onStore(_ replyHandler: @escaping (Any?, String?) -> Void, _ work: @escaping (Store) throws -> Any?) {
@@ -79,7 +80,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -197,6 +198,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let folder = args["folder"] as? String, let color = args["color"] as? String else { replyHandler(nil, "Ordner oder Farbe fehlt."); return }
             onStore(replyHandler) { s in try s.label(folder, color); return true }
 
+        // Arthur prüft vor: Claude Code im Hintergrund, Ergebnis legt die App ab (Arthur.swift)
+        case "arthurStart":
+            guard let name = args["datei"] as? String else { replyHandler(nil, "Auftrag fehlt."); return }
+            arthur.start(name) { f in if let f { replyHandler(nil, f) } else { replyHandler(self.arthur.status(name), nil) } }
+
+        case "arthurStatus":
+            guard let name = args["datei"] as? String else { replyHandler(nil, "Auftrag fehlt."); return }
+            replyHandler(arthur.status(name), nil)
+
         default:
             replyHandler(nil, "Unbekannter Befehl: \(cmd)")
         }
@@ -248,6 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ notification: Notification) { bridge.arthur.alleBeenden() }
 
     // MARK: Menü
 

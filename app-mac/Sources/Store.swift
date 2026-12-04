@@ -111,7 +111,7 @@ final class Store {
         return parts
     }
 
-    private static func names(_ path: String) throws -> [String] {
+    static func names(_ path: String) throws -> [String] {
         let p = path.precomposedStringWithCanonicalMapping
         let parts = p.components(separatedBy: "/")
         guard (2...5).contains(parts.count) else { throw StoreError("Pfad braucht einen Ordner und einen Dateinamen.") }
@@ -194,6 +194,13 @@ final class Store {
         return try locked { try put(parts, data, base) }
     }
 
+    /// Arthurs Ergebnis ablegen. Nur die App selbst ruft das auf, nie die Seite; es ersetzt ein früheres Ergebnis zum selben Auftrag.
+    func writeArthurResult(_ name: String, data: Data) throws -> WriteResult {
+        let parts = try Store.names("\(Store.arthurDir)/Ergebnisse/\(name)")
+        guard parts.count == 3, name.lowercased().hasSuffix(".json"), (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else { throw StoreError("Arthurs Ergebnis ist ungültig.") }
+        return try locked { try put(parts, data, try load(try locate(parts, create: false)).map(Store.sha) ?? "") }
+    }
+
     private func put(_ parts: [String], _ data: Data, _ base: String) throws -> WriteResult {
         let target = try locate(parts, create: true)
         let current = try load(target)
@@ -266,7 +273,7 @@ final class Store {
 
     /// Frühere Fassungen, neueste zuerst.
     func versions(_ path: String) throws -> [(id: String, size: Int)] {
-        let parts = try Store.parts(path)
+        let parts = try Store.parts(path, lesen: true)
         let dir = try locate(versionParts(parts) + ["x.json"], create: false).deletingLastPathComponent()
         guard type(dir) == .typeDirectory else { return [] }
         return try fm.contentsOfDirectory(atPath: dir.path).filter(Store.isVersion).sorted(by: >).map { n in

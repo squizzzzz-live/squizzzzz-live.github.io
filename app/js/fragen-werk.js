@@ -1,10 +1,10 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612042350";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612042350";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612042350";
-import { NEU } from "./ordner.js?v=202612042350";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612042350";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612050010";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612050010";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612050010";
+import { NEU } from "./ordner.js?v=202612050010";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612050010";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 export const ROLLE_ART = { clip: /\.(mp4|mov|m4v)$/i, aufloesung: /\.(mp4|mov|m4v|jpe?g|png|gif|webp|heic)$/i, bild: /\.(jpe?g|png|gif|webp|heic)$/i, ton: /\.(mp3|wav|aiff?|m4a|aac)$/i };
@@ -542,16 +542,22 @@ const ANLEITUNG = [
   "„vorschlag“ ist freiwillig und darf „loesung“, „text“ oder „zusatz“ enthalten. Jede Frage aus dem Auftrag bekommt genau einen Eintrag.",
 ];
 /** Auftrag für das ganze Deck ablegen. Liefert den Dateinamen. */
-export async function anArthur(w) {
+export async function anArthur(w, { auto = false } = {}) {
   const d = new Date(), z = (n) => String(n).padStart(2, "0");
-  const name = `${sichererName(w.spiel)}, ${sichererName(w.block.name)} (${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()} ${z(d.getHours())}.${z(d.getMinutes())}).json`;
+  const zeit = `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()} ${z(d.getHours())}.${z(d.getMinutes())}`;
   const fragen = w.block.fragen.map((nr) => {
     const f = w.fragen.get(nr).f, c = datei(w, nr, "clip");
     return { nummer: nr, art: f.art, frage: f.text, clipStelltFrage: !f.text && !!(c || f.film), antworten: f.antworten, loesung: f.loesung, richtig: f.richtig, zusatz: f.zusatz, einheit: f.einheit, clip: c ? (f.medien.clip?.original || c.path || "").split("/").pop() : null, stand: arthurStand(f) };
   });
-  const id = name.replace(/\.json$/, "");
+  // Zwei Aufträge in derselben Minute: zweiter bekommt „(2)“ angehängt, nie überschreiben
+  let name, id;
+  for (let k = 1; ; k++) {
+    name = `${sichererName(w.spiel)}, ${sichererName(w.block.name)} (${zeit})${k > 1 ? ` (${k})` : ""}.json`; id = name.replace(/\.json$/, "");
+    if (!(await gameRead(auftragPfad(name)))) break;
+    if (k > 50) throw new Error("Zu viele Aufträge in einer Minute.");
+  }
   await gameWrite(auftragPfad(name), { format: FORMAT, auftrag: id, erstellt: jetzt(), squizzzzz: w.spiel, steckbrief: w.spielInfo?.steckbrief || null, deck: w.block.name, anleitung: ANLEITUNG, ergebnisDatei: ergebnisPfad(name), fragen }, "");
-  await schreibeBlock(w, (b) => { b.arthur = { datei: name, am: jetzt(), gelesen: null, neu: [] }; });
+  await schreibeBlock(w, (b) => { b.arthur = { datei: name, am: jetzt(), gelesen: null, neu: [], auto }; });
   return name;
 }
 /** Arthurs Ergebnis einlesen. Liefert null, solange es fehlt, sonst eine Übersicht. */
@@ -570,7 +576,7 @@ export async function liesArthur(w) {
     const x = zuEintrag.get(nr);
     if (!stand.has(nr) || !x) { sum.ohne.push(nr); continue; }
     if (stand.get(nr) !== arthurStand(w.fragen.get(nr).f)) { sum.geaendert.push(nr); continue; }
-    const ok = x.ergebnis === "ok" && !text(x.hinweis), v = x.vorschlag && typeof x.vorschlag === "object" ? Object.fromEntries(["loesung", "text", "zusatz"].filter((k) => text(x.vorschlag[k])).map((k) => [k, text(x.vorschlag[k])])) : {};
+    const ok = x.ergebnis === "ok", v = x.vorschlag && typeof x.vorschlag === "object" ? Object.fromEntries(["loesung", "text", "zusatz"].filter((k) => text(x.vorschlag[k])).map((k) => [k, text(x.vorschlag[k])])) : {};
     ok ? sum.ok++ : sum.hinweise++;
     await schreibeFrage(w, nr, (f) => { f.pruefung.arthur = { ergebnis: ok ? "ok" : "hinweis", hinweis: text(x.hinweis), quelle: text(x.quelle), vorschlag: Object.keys(v).length ? v : null, am, auftrag: auf.auftrag }; });
   }
@@ -594,3 +600,6 @@ export async function neuVonArthur(w, i) {
   await schreibeBlock(w, (b) => { b.arthur.neu[i] = { ...b.arthur.neu[i], angelegt: nr }; });
   return nr;
 }
+/** Arthur im Hintergrund starten (Mac-App mit Claude Code). Liefert den Stand: laeuft, fertig, fehler, unbekannt. */
+export async function starteArthur(w) { return mac("arthurStart", { datei: w.block.arthur.datei }); }
+export async function arthurLaeuft(w) { return mac("arthurStatus", { datei: w.block.arthur.datei }); }
