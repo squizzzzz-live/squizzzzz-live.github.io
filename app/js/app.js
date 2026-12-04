@@ -1,8 +1,8 @@
 // Neue Plattform: wählt den Bereich nach der Adresse (#fragen …) und meldet neue Versionen.
 // Nutzt nichts aus der alten App (/host/); beide laufen getrennt nebeneinander.
-import { kopf, name, BEREICHE } from "./kopf.js?v=202612031519";
-import { start as abend } from "./abend-app.js?v=202612031519";
-import { start as fragen } from "./fragen-app.js?v=202612031519";
+import { kopf, name, BEREICHE } from "./kopf.js?v=202612042322";
+import { start as abend } from "./abend-app.js?v=202612042322";
+import { start as fragen } from "./fragen-app.js?v=202612042322";
 
 const app = document.getElementById("app");
 const FERTIG = { abend, fragen };

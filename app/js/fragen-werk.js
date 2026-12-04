@@ -1,10 +1,10 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612031519";
-import { FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612031519";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612031519";
-import { NEU } from "./ordner.js?v=202612031519";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612031519";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612042322";
+import { FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612042322";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612042322";
+import { NEU } from "./ordner.js?v=202612042322";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612042322";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 export const ROLLE_ART = { clip: /\.(mp4|mov|m4v)$/i, aufloesung: /\.(mp4|mov|m4v|jpe?g|png|gif|webp|heic)$/i, bild: /\.(jpe?g|png|gif|webp|heic)$/i, ton: /\.(mp3|wav|aiff?|m4a|aac)$/i };
@@ -153,12 +153,35 @@ export async function ergaenzeFrage(w, { text = "", art, nach = null }) {
   // Was gebraucht wird: aus dem Entwurf, sonst wie bei der letzten Frage des Decks
   const letzte = w.block.fragen.at(-1), braucht = w.block.entwurf?.braucht || (letzte ? w.fragen.get(letzte).f.braucht.filter((r) => r !== "bild" || !w.fragen.get(letzte).f.herkunft?.bild) : []);
   const [nr] = await vergebeNummern("F", 1);
-  const f = { format: FORMAT, nummer: null, art, text: text.trim(), antworten: art === "multiplechoice" || art === "reihenfolge" ? ["", "", "", ""] : [], loesung: "", richtig: null, zusatz: "", einheit: "", medien: {}, film: null,
-    moderation: { vorlesen: "", stichworte: "", aussprache: "", wissen: "" }, pruefung: { arthur: null, freigabe: null, wiederPruefen: null }, herkunft: { datei: null, frage: null, id: null, bild: null, neu: jetzt() }, verknuepft: null, schlagwoerter: [] };
-  await legeFrageAn(w.spiel, nr, f, braucht, w.block.filme?.[0] || null);
+  await legeFrageAn(w.spiel, nr, leereFrage(art, text), braucht, w.block.filme?.[0] || null);
   w.fragen.set(nr, await findeFrage(nr, w.spiel));
   await schreibeBlock(w, (b) => { const i = nach ? b.fragen.indexOf(nach) : -1; b.fragen.splice(i < 0 ? b.fragen.length : i + 1, 0, nr); b.freigabe = null; });
   await etikett(w.spiel); return nr;
+}
+const leereFrage = (art, text = "") => ({ format: FORMAT, nummer: null, art, text: text.trim(), antworten: art === "multiplechoice" || art === "reihenfolge" ? ["", "", "", ""] : [], loesung: "", richtig: null, zusatz: "", einheit: "", medien: {}, film: null,
+  moderation: { vorlesen: "", stichworte: "", aussprache: "", wissen: "" }, pruefung: { arthur: null, freigabe: null, wiederPruefen: null }, herkunft: { datei: null, frage: null, id: null, bild: null, neu: jetzt() }, verknuepft: null, schlagwoerter: [] });
+/** Lösung aus einem Dateinamen: ohne Ordner, Endung, Nummer vorne und angehängte Ziffer („03 Friedrich Dürrenmatt1.mp4“ → „Friedrich Dürrenmatt“). */
+export function loesungAusName(p) {
+  return p.split("/").pop().replace(/\.[^.]+$/, "").replace(/_/g, " ").replace(/^\s*\d+(?:\.\d+)*[\s.\-]+(?=\S)/, "").replace(/(\p{Ll})\d$/u, "$1").replace(/\s+/g, " ").trim();
+}
+/** Für jede Datei eine Frage: Clip als Vorschlag (bestätigt wird beim Prüfen), Lösung aus dem Dateinamen.
+ *  Reihenfolge nach Dateinamen (Nummern als Zahl). Clips, die schon im Deck sind, werden übersprungen. Liefert { neu, doppelt }. */
+export async function ausDateien(w, pfade, art) {
+  const schon = new Set();
+  for (const nr of w.block.fragen) { const v = w.block.vorschlag?.[nr]?.clip, o = w.fragen.get(nr).f.medien.clip?.original; if (v) schon.add(v); if (o) schon.add(o); }
+  const name = (p) => p.split("/").pop(), liste = [], doppelt = [];
+  for (const p of [...new Set(pfade)].sort((a, b) => name(a).localeCompare(name(b), "de", { numeric: true }))) {
+    if (!ROLLE_ART.clip.test(p)) throw new Error(`„${name(p)}“ ist kein Clip.`);
+    (schon.has(p) ? doppelt : liste).push(p);
+  }
+  if (!liste.length) return { neu: [], doppelt };
+  const braucht = [...new Set([...(w.block.entwurf?.braucht || []), "clip"])], nrs = await vergebeNummern("F", liste.length);
+  for (const [i, p] of liste.entries()) {
+    await legeFrageAn(w.spiel, nrs[i], { ...leereFrage(art), loesung: loesungAusName(p) }, braucht, w.block.filme?.[0] || null);
+    w.fragen.set(nrs[i], await findeFrage(nrs[i], w.spiel));
+  }
+  await schreibeBlock(w, (b) => { b.vorschlag ||= {}; liste.forEach((p, i) => { b.vorschlag[nrs[i]] = { clip: p }; }); b.fragen.push(...nrs); b.freigabe = null; });
+  await etikett(w.spiel); return { neu: nrs, doppelt };
 }
 /** Reihenfolge des Decks setzen: genau dieselben Fragen, nur anders sortiert. Die Freigabe bleibt, die Reihenfolge gehört nicht zum Inhalt. */
 export async function ordne(w, liste) {

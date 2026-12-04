@@ -1,13 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612031519";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612031519";
-import { kopf } from "./kopf.js?v=202612031519";
-import { findeRunden } from "./fragen-ablage.js?v=202612031519";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612031519";
-import { setzeOrdner } from "./ordner.js?v=202612031519";
-import { waehleDatei } from "./dateiwahl.js?v=202612031519";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612031519";
-import * as W from "./fragen-werk.js?v=202612031519";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612042322";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612042322";
+import { kopf } from "./kopf.js?v=202612042322";
+import { findeRunden } from "./fragen-ablage.js?v=202612042322";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612042322";
+import { setzeOrdner } from "./ordner.js?v=202612042322";
+import { waehleDatei } from "./dateiwahl.js?v=202612042322";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612042322";
+import * as W from "./fragen-werk.js?v=202612042322";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -221,8 +221,8 @@ function liste(sammeln) {
     <div id="folge">${nrs.map((nr, i) => { const f = w.fragen.get(nr).f; return `<div class="line zieh" draggable="true" data-nr="${nr}"><b>${i + 1}</b><span style="min-width:0"><b class="cut" style="display:block">${esc(titel(f))}</b><span class="small muted cut" style="display:block">${[f.text && f.loesung ? "Lösung: " + esc(f.loesung) : "", nr, ART_NAME[f.art] || f.art, filme.size > 1 && f.film ? "Clip " + f.film : ""].filter(Boolean).join(", ")}</span></span><span class="row" style="flex-wrap:nowrap;gap:2px"><button type="button" class="quiet" data-a="rauf" data-v="${nr}" aria-label="Nach oben" ${i ? "" : "disabled"}>↑</button><button type="button" class="quiet" data-a="runter" data-v="${nr}" aria-label="Nach unten" ${i < n - 1 ? "" : "disabled"}>↓</button>${sammeln ? `<button type="button" class="quiet" data-a="raussammeln" data-v="${nr}" aria-label="Herausnehmen">✕</button>` : ""}</span></div>`; }).join("")}</div></section>`;
 }
 function bauen() {
-  const w = s.werk, f = s.nr && frage(), neu = `<button type="button" class="quiet c" data-a="neufrage">+ Neue Frage</button>`;
-  if (!f || !s.edit) return `<section class="card"><span class="help">Noch keine Fragen im Deck.</span><span><button type="button" class="prim big" data-a="neufrage">Neue Frage</button></span></section>`;
+  const w = s.werk, f = s.nr && frage(), neu = `<button type="button" class="quiet c" data-a="neufrage">+ Neue Frage</button><button type="button" class="quiet c" data-a="ausdateien" title="Clips markieren, je Clip eine Frage, Lösung aus dem Dateinamen">+ Aus Dateien</button>`;
+  if (!f || !s.edit) return `<section class="card"><span class="help">Noch keine Fragen im Deck. Liegen die Clips schon fertig in einem Ordner, nimm „Aus Dateien“: Du markierst die Clips, und für jeden entsteht eine Frage. Die Lösung ist der Dateiname, ohne Nummer und Endung.</span><span class="row"><button type="button" class="prim big" data-a="neufrage">Neue Frage</button><button type="button" class="big" data-a="ausdateien">Aus Dateien</button></span></section>`;
   const m = maengel({ ...f, ...ausEdit() }), medien = medienTeil(f);
   return `<div class="dots">${punkte((x) => !maengel(x).length)}<button type="button" class="dot" data-a="neufrage" title="Neue Frage" aria-label="Neue Frage">+</button><span style="flex:1"></span><button type="button" class="quiet c" data-a="folge">Reihenfolge</button></div><section class="card"><div class="qh"><b>Frage ${w.block.fragen.indexOf(s.nr) + 1} von ${w.block.fragen.length}</b><span class="sp"></span><span class="muted">${f.nummer}</span></div>${direkt() ? medien : ""}${formular(f)}${direkt() ? "" : medien}${m.length ? `<span class="warn">Noch offen: ${esc(m.join(", "))}</span>` : ""}</section>
     <div class="row"><button type="button" class="prim big" data-a="bauweiter">Speichern und weiter</button>${neu}<button type="button" class="quiet c" data-a="bauraus">Herausnehmen</button></div>`;
@@ -284,6 +284,7 @@ const A = {
   mischen: () => sortiere(W.gemischt(s.werk)), folgezurueck: () => { const z = s.zuvor; s.zuvor = null; sortiere(z.liste, false); },
   folge: () => (s.schritt === "bauen" ? bau(async () => { s.folge = true; }) : (s.folge = true, s.rolle = null, zeichne())), folgefertig: () => { s.folge = false; zeichne(); },
   raussammeln: (nr) => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { await W.herausnehmen(s.werk, nr); if (s.nr === nr) s.nr = s.werk.block.fragen[0] || null; }); },
+  ausdateien: () => ausDateien(),
   neufrage: () => (s.schritt === "bauen" ? bau(neueFrage) : tue("Lege an …", async () => { await neueFrage(); await oeffneEdit(); })),
   bauraus: () => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { const i = s.werk.block.fragen.indexOf(s.nr); await W.herausnehmen(s.werk, s.nr); s.nr = s.werk.block.fragen[Math.min(i, s.werk.block.fragen.length - 1)] || null; s.rolle = null; await oeffneEdit(); }); },
   loeschen: (pfad) => loeschen(pfad), zurueckholen: (o) => tue("Hole zurück …", async () => { await W.holeZurueck(o); await ladeStart(); s.hinweis = "Das Deck ist wieder da."; }),
@@ -358,11 +359,27 @@ async function ideeFertig() {
   const g = x?.g, pfad = await W.neuesDeck({ squizzzzz: sq, neu: e.typ === "neu", name: e.name, ...felder, clipJeDeck: e.clipJeDeck, spielInfo: { steckbrief: g?.id, titelbild: g?.titelbild, erklaerfilm: g?.erklaerfilm, tasche: g?.tasche } });
   await oeffneWerk(pfad, e.direkt ? "bauen" : "sammeln");
 }
+/** Frage ohne Text, Lösung, Antworten und Dateien. */
+function leer(nr) { const w = s.werk, f = w.fragen.get(nr).f; return !f.text && !f.loesung && !f.antworten.some((a) => a) && !Object.keys(f.medien).length && !Object.keys(w.block.vorschlag?.[nr] || {}).length; }
+/** Clips markieren, je Clip eine Frage mit der Lösung aus dem Dateinamen. Ganz leere Fragen nimmt der Import heraus. */
+async function ausDateien() {
+  if (s.edit) liesFelder();
+  const pfade = await waehleDatei({ titel: "Clips markieren: je Clip eine Frage", start: s.ausOrdner || s.werk.block.quelle?.datei.split("/").slice(0, -1).join("/") || "00 Fragensammlung", re: W.ROLLE_ART.clip, mehrere: true });
+  if (!pfade?.length) return;
+  s.ausOrdner = pfade[0].split("/").slice(0, -1).join("/");
+  return bau(async () => {
+    const w = s.werk, art = (s.nr && frage().art) || w.block.entwurf?.arten[0] || "buzzin";
+    for (const nr of w.block.fragen.filter(leer)) await W.herausnehmen(w, nr);
+    const r = await W.ausDateien(w, pfade, art);
+    s.nr = r.neu[0] || w.block.fragen.find((nr) => nr === s.nr) || w.block.fragen[0] || null;
+    s.hinweis = [r.neu.length ? `${r.neu.length} ${r.neu.length === 1 ? "Frage" : "Fragen"} angelegt. Die Lösung steht jeweils aus dem Dateinamen drin; Tippfehler bitte in der Frage korrigieren. Die Clips bestätigst Du beim Prüfen.` : "", r.doppelt.length ? `${r.doppelt.length === 1 ? "Ein Clip war" : r.doppelt.length + " Clips waren"} schon im Deck und ${r.doppelt.length === 1 ? "wurde" : "wurden"} übersprungen.` : ""].filter(Boolean).join(" ");
+  });
+}
 /** Leere Frage anlegen und öffnen; Frageart wie bei der letzten Frage. Gibt es schon eine ganz leere, wird sie geöffnet. */
 async function neueFrage() {
-  const w = s.werk, leer = w.block.fragen.find((nr) => { const f = w.fragen.get(nr).f; return !f.text && !f.loesung && !f.antworten.some((a) => a) && !Object.keys(f.medien).length && !Object.keys(w.block.vorschlag?.[nr] || {}).length; });
+  const w = s.werk, leere = w.block.fragen.find(leer);
   const letzte = s.nr ? frage().art : null;
-  s.nr = leer || await W.ergaenzeFrage(w, { art: letzte || w.block.entwurf?.arten[0] || "buzzin" }); s.rolle = null; scrollTo(0, 0);
+  s.nr = leere || await W.ergaenzeFrage(w, { art: letzte || w.block.entwurf?.arten[0] || "buzzin" }); s.rolle = null; scrollTo(0, 0);
 }
 /** Deck löschen: nachfragen, was mitgeht, dann in den Papierkorb. */
 async function loeschen(pfad) {
