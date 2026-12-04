@@ -1,10 +1,10 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612042322";
-import { FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612042322";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612042322";
-import { NEU } from "./ordner.js?v=202612042322";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612042322";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612042350";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612042350";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612042350";
+import { NEU } from "./ordner.js?v=202612042350";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612042350";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 export const ROLLE_ART = { clip: /\.(mp4|mov|m4v)$/i, aufloesung: /\.(mp4|mov|m4v|jpe?g|png|gif|webp|heic)$/i, bild: /\.(jpe?g|png|gif|webp|heic)$/i, ton: /\.(mp3|wav|aiff?|m4a|aac)$/i };
@@ -524,4 +524,73 @@ export async function schreibeVerzeichnis() {
     .sort((a, b) => a.nummer.localeCompare(b.nummer, "de", { numeric: true }));
   const alt = await gameRead(VERZEICHNIS);
   await gameWrite(VERZEICHNIS, { format: FORMAT, hinweis: "Wird von der App erzeugt. Bitte nicht von Hand ändern.", fragen }, alt?.sha || "");
+}
+
+// ---------- Arthur (APP-007, Abschnitt 10) ----------
+// Die App legt einen Auftrag in „_Arthur/Aufträge“, Arthur antwortet mit einer Datei gleichen Namens in „_Arthur/Ergebnisse“.
+// Arthur schreibt nie in Fragen oder Decks; eingelesen wird nur, was noch zum Stand beim Auftrag passt.
+export const ARTHUR = "_Arthur";
+const auftragPfad = (datei) => `${ARTHUR}/Aufträge/${datei}`, ergebnisPfad = (datei) => `${ARTHUR}/Ergebnisse/${datei}`;
+/** Inhalt einer Frage als Vergleichswert: ändert sich etwas davon, gilt Arthurs Ergebnis nicht mehr. */
+export const arthurStand = (f) => JSON.stringify(INHALT.filter((k) => k !== "braucht" && k !== "film").map((k) => f[k] ?? null));
+const ANLEITUNG = [
+  "Hallo Arthur, bitte prüfe die Fragen dieses Decks vor, bevor Martin sie freigibt.",
+  "Prüfe je Frage: Stimmt die Lösung? Schreibweise von Namen und Begriffen, Fakten, bei Zahl und Nearest Wins Wert und Einheit, bei Multiple Choice genau eine richtige Antwort, keine Mehrdeutigkeit.",
+  "Bei „clipStelltFrage“: true stellt ein Film die Frage. Den Film kannst Du nicht sehen; prüfe dann nur die Lösung (der Dateiname des Clips hilft als Hinweis).",
+  "Lege Dein Ergebnis als JSON-Datei unter dem Pfad aus „ergebnisDatei“ ab, relativ zum Ordner „00 SQUIZZZzZe“, mit genau diesem Dateinamen. Ändere nie die Auftragsdatei und schreibe nirgends sonst in „00 SQUIZZZzZe“.",
+  "Aufbau: { \"format\": 1, \"auftrag\": <Wert von „auftrag“>, \"von\": \"Arthur\", \"am\": <Datum>, \"fragen\": [ { \"nummer\": \"F0001\", \"ergebnis\": \"ok\" } oder { \"nummer\": \"F0002\", \"ergebnis\": \"hinweis\", \"hinweis\": <kurz, auf Deutsch>, \"quelle\": <Link oder Werk>, \"vorschlag\": { \"loesung\": <bessere Lösung> } } ], \"neu\": [ optional weitere Fragen: { \"art\", \"text\", \"loesung\", \"quelle\" } ] }.",
+  "„vorschlag“ ist freiwillig und darf „loesung“, „text“ oder „zusatz“ enthalten. Jede Frage aus dem Auftrag bekommt genau einen Eintrag.",
+];
+/** Auftrag für das ganze Deck ablegen. Liefert den Dateinamen. */
+export async function anArthur(w) {
+  const d = new Date(), z = (n) => String(n).padStart(2, "0");
+  const name = `${sichererName(w.spiel)}, ${sichererName(w.block.name)} (${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()} ${z(d.getHours())}.${z(d.getMinutes())}).json`;
+  const fragen = w.block.fragen.map((nr) => {
+    const f = w.fragen.get(nr).f, c = datei(w, nr, "clip");
+    return { nummer: nr, art: f.art, frage: f.text, clipStelltFrage: !f.text && !!(c || f.film), antworten: f.antworten, loesung: f.loesung, richtig: f.richtig, zusatz: f.zusatz, einheit: f.einheit, clip: c ? (f.medien.clip?.original || c.path || "").split("/").pop() : null, stand: arthurStand(f) };
+  });
+  const id = name.replace(/\.json$/, "");
+  await gameWrite(auftragPfad(name), { format: FORMAT, auftrag: id, erstellt: jetzt(), squizzzzz: w.spiel, steckbrief: w.spielInfo?.steckbrief || null, deck: w.block.name, anleitung: ANLEITUNG, ergebnisDatei: ergebnisPfad(name), fragen }, "");
+  await schreibeBlock(w, (b) => { b.arthur = { datei: name, am: jetzt(), gelesen: null, neu: [] }; });
+  return name;
+}
+/** Arthurs Ergebnis einlesen. Liefert null, solange es fehlt, sonst eine Übersicht. */
+export async function liesArthur(w) {
+  const a = w.block.arthur; if (!a?.datei) throw new Error("Es gibt noch keinen Auftrag an Arthur.");
+  let r; try { r = await gameRead(ergebnisPfad(a.datei)); } catch (e) { throw new Error("Arthurs Ergebnis ist nicht lesbar: " + (e.message || e)); }
+  if (!r) return null;
+  const auf = (await gameRead(auftragPfad(a.datei)))?.data, e = r.data;
+  if (!auf) throw new Error("Der Auftrag an Arthur fehlt.");
+  if (!e || !Array.isArray(e.fragen)) throw new Error("Arthurs Ergebnis hat keine Liste „fragen“.");
+  if (e.auftrag && e.auftrag !== auf.auftrag) throw new Error("Arthurs Ergebnis gehört zu einem anderen Auftrag.");
+  const stand = new Map(auf.fragen.map((x) => [x.nummer, x.stand])), am = jetzt(), sum = { ok: 0, hinweise: 0, geaendert: [], ohne: [], neu: 0 };
+  const text = (x) => (typeof x === "string" ? x.trim().slice(0, 2000) : "");
+  const zuEintrag = new Map(e.fragen.filter((x) => x && typeof x.nummer === "string").map((x) => [x.nummer, x]));
+  for (const nr of w.block.fragen) {
+    const x = zuEintrag.get(nr);
+    if (!stand.has(nr) || !x) { sum.ohne.push(nr); continue; }
+    if (stand.get(nr) !== arthurStand(w.fragen.get(nr).f)) { sum.geaendert.push(nr); continue; }
+    const ok = x.ergebnis === "ok" && !text(x.hinweis), v = x.vorschlag && typeof x.vorschlag === "object" ? Object.fromEntries(["loesung", "text", "zusatz"].filter((k) => text(x.vorschlag[k])).map((k) => [k, text(x.vorschlag[k])])) : {};
+    ok ? sum.ok++ : sum.hinweise++;
+    await schreibeFrage(w, nr, (f) => { f.pruefung.arthur = { ergebnis: ok ? "ok" : "hinweis", hinweis: text(x.hinweis), quelle: text(x.quelle), vorschlag: Object.keys(v).length ? v : null, am, auftrag: auf.auftrag }; });
+  }
+  const neu = (Array.isArray(e.neu) ? e.neu : []).filter((x) => x && (text(x.text) || text(x.loesung))).slice(0, 50).map((x) => ({ art: Object.hasOwn(ART_NAME, x.art) ? x.art : null, text: text(x.text), loesung: text(x.loesung), quelle: text(x.quelle), angelegt: null }));
+  sum.neu = neu.length;
+  await schreibeBlock(w, (b) => { b.arthur = { ...b.arthur, gelesen: am, neu }; });
+  return sum;
+}
+/** Arthurs Vorschlag in die Frage übernehmen; die Frage gilt danach als von Arthur geprüft. */
+export async function uebernimmArthur(w, nr) {
+  const a = w.fragen.get(nr).f.pruefung.arthur; if (!a?.vorschlag) return nr;
+  const neu = await aendereFrage(w, nr, a.vorschlag);
+  await schreibeFrage(w, neu, (f) => { f.pruefung.arthur = { ...a, ergebnis: "ok", uebernommen: jetzt() }; });
+  return neu;
+}
+/** Neue Frage aus Arthurs Vorschlägen ins Deck nehmen. */
+export async function neuVonArthur(w, i) {
+  const x = w.block.arthur?.neu?.[i]; if (!x || x.angelegt) return null;
+  const nr = await ergaenzeFrage(w, { art: x.art || w.block.entwurf?.arten[0] || w.fragen.get(w.block.fragen[0])?.f.art || "buzzin", text: x.text });
+  if (x.loesung) await aendereFrage(w, nr, { loesung: x.loesung });
+  await schreibeBlock(w, (b) => { b.arthur.neu[i] = { ...b.arthur.neu[i], angelegt: nr }; });
+  return nr;
 }

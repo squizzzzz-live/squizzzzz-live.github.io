@@ -10,7 +10,7 @@ const labels = {}; let verweigern = 0, schreiben = 0, zaehl = 0;
 const keep = (p, ext) => { const d = path.join(NEU, '_App/Versionen', path.relative(NEU, p)); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(p, path.join(d, String(++zaehl).padStart(6, '0') + ext)); };
 const put = (p, base, make, s) => { const z = path.join(NEU, p), have = fs.existsSync(z) ? fsha(z) : ''; if (have === s) return { status: 'unverändert', sha: s }; if (have !== base) return { status: 'konflikt', sha: have }; fs.mkdirSync(path.dirname(z), { recursive: true }); if (have) keep(z, path.extname(z)); make(z); schreiben++; return { status: 'geschrieben', sha: s }; };
 const mac = async ({ cmd, args: a }) => {
-  if (cmd === 'info') return { version: 'test', games: true, media: true, gamesDir: '00 SQUIZZZzZe', layout: 2, trash: true, rootFound: true, root: ROOT };
+  if (cmd === 'info') return { version: 'test', games: true, media: true, gamesDir: '00 SQUIZZZzZe', layout: 2, trash: true, arthur: true, rootFound: true, root: ROOT };
   if (cmd === 'sqNotes') return { notes: fs.readdirSync(VAULT).filter((f) => /^SQ-0\d\d-.*\.md$/.test(f)).map((name) => ({ name, text: fs.readFileSync(path.join(VAULT, name), 'utf8') })), pending: [] };
   if (cmd === 'read') return fs.readFileSync(echt(a.path), 'utf8');
   if (cmd === 'list') { let l = fs.readdirSync(echt(a.path), { withFileTypes: true }); if (a.path === '') l = [...l.filter((e) => e.name !== '00 SQUIZZZzZe'), ...fs.readdirSync(TMP, { withFileTypes: true })]; return l.filter((e) => !e.name.startsWith('.')).map((e) => ({ name: e.name, dir: e.isDirectory(), size: 0 })); }
@@ -26,6 +26,6 @@ const mac = async ({ cmd, args: a }) => {
   throw new Error('nicht erlaubt: ' + cmd);
 };
 
-const ortOk = (cmd, p) => { const t = p.split('/'); if (cmd === 'gameWrite') return /\.json$/.test(p) && (t[0] === '_App' ? t.length === 3 && ['Abende', 'System'].includes(t[1]) : t.length >= 3 && t[1] === '_App'); return !t[0].startsWith('_') && (t.length === 3 ? t[1] === 'Medien' : t.length === 2 && /^(Titelbild|Erklärfilm)\./.test(t[1])); };
+const ortOk = (cmd, p) => { const t = p.split('/'); if (cmd === 'gameWrite') return /\.json$/.test(p) && (t[0] === '_Arthur' ? t.length === 3 && t[1] === 'Aufträge' : t[0] === '_App' ? t.length === 3 && ['Abende', 'System'].includes(t[1]) : t.length >= 3 && t[1] === '_App'); return !t[0].startsWith('_') && (t.length === 3 ? t[1] === 'Medien' : t.length === 2 && /^(Titelbild|Erklärfilm)\./.test(t[1])); };
 const streng = async (m) => { if (['gameWrite', 'gameAdopt', 'gameImage'].includes(m.cmd) && !ortOk(m.cmd, m.args.path)) throw new Error('Schreibort verboten: ' + m.args.path); return mac(m); };
 module.exports = { mac: streng, ok, NEU, ROOT, VAULT, echt, fsha, labels, stand: () => ({ n, bad }), verweigere: (k) => { verweigern = k; } };

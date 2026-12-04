@@ -19,6 +19,8 @@ final class Store {
     static let maxBytes = 5_000_000
     /// Alles Technische liegt unter „_App“; daneben nur, was Martin braucht (Titelbild, Erklärfilm, Medien, Vorlagen).
     static let appDir = "_App", versionsDir = "_App/Versionen"
+    /// Austausch mit Arthur: die App legt Aufträge ab, Arthur antwortet mit einer Datei gleichen Namens in „Ergebnisse“.
+    static let arthurDir = "_Arthur"
     static let layout = 2
     let root: URL
     /// Nur für Tests: wird an jeder Stelle aufgerufen, an der ein Abbruch besonders weh täte.
@@ -89,11 +91,12 @@ final class Store {
     // MARK: Pfade
 
     /// Prüft einen Pfad relativ zu „00 SQUIZZZzZe“ und liefert seine Teile.
-    static func parts(_ path: String) throws -> [String] {
+    /// lesen: zusätzlich Arthurs Ergebnisse, die schreibt nur Arthur.
+    static func parts(_ path: String, lesen: Bool = false) throws -> [String] {
         let parts = try names(path)
         guard parts.last!.lowercased().hasSuffix(".json") else { throw StoreError("Geschrieben werden nur .json-Dateien.") }
-        // Erlaubt: _App/Abende/…, _App/System/… und <SQUIZZZzZ>/_App/…
-        let ok = parts[0] == appDir ? parts.count == 3 && ["Abende", "System"].contains(parts[1]) : !parts[0].hasPrefix("_") && parts.count >= 3 && parts[1] == appDir
+        // Erlaubt: _App/Abende/…, _App/System/…, <SQUIZZZzZ>/_App/… und _Arthur/Aufträge/… (Ergebnisse nur lesen)
+        let ok = parts[0] == arthurDir ? parts.count == 3 && (parts[1] == "Aufträge" || (lesen && parts[1] == "Ergebnisse")) : parts[0] == appDir ? parts.count == 3 && ["Abende", "System"].contains(parts[1]) : !parts[0].hasPrefix("_") && parts.count >= 3 && parts[1] == appDir
         guard ok else { throw StoreError("An dieser Stelle darf die App nicht schreiben. Bitte die Seite neu laden.") }
         return parts
     }
@@ -166,7 +169,7 @@ final class Store {
 
     /// nil = Datei gibt es nicht.
     func read(_ path: String) throws -> (text: String, sha: String)? {
-        let u = try locate(try Store.parts(path), create: false)
+        let u = try locate(try Store.parts(path, lesen: true), create: false)
         guard let d = try load(u) else { return nil }
         guard let text = String(data: d, encoding: .utf8) else { throw StoreError("Datei ist kein lesbarer Text.") }
         return (text, Store.sha(d))

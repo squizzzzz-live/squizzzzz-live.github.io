@@ -1,13 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612042322";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612042322";
-import { kopf } from "./kopf.js?v=202612042322";
-import { findeRunden } from "./fragen-ablage.js?v=202612042322";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612042322";
-import { setzeOrdner } from "./ordner.js?v=202612042322";
-import { waehleDatei } from "./dateiwahl.js?v=202612042322";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612042322";
-import * as W from "./fragen-werk.js?v=202612042322";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612042350";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612042350";
+import { kopf } from "./kopf.js?v=202612042350";
+import { findeRunden } from "./fragen-ablage.js?v=202612042350";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612042350";
+import { setzeOrdner } from "./ordner.js?v=202612042350";
+import { waehleDatei } from "./dateiwahl.js?v=202612042350";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612042350";
+import * as W from "./fragen-werk.js?v=202612042350";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -42,7 +42,7 @@ async function ladeStart() {
   if (!info.rootFound) throw new Error("Der Ordner SQUIZZZzZ auf dem Schreibtisch wurde nicht gefunden.");
   s.taschen = taschen(parseGames((await mac("sqNotes").catch(() => ({ notes: [] }))).notes).games);
   const { liste, fehler } = await W.alleBloecke();
-  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
+  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
 }
 async function ladeAuswahl() {
   const [{ dateien, fehler }, notes] = [await findeRunden((n) => { const el = document.getElementById("busy"); if (el) el.textContent = `Suche Rundendateien … ${n}`; }), await mac("sqNotes").catch(() => ({ notes: [] }))];
@@ -109,9 +109,9 @@ function home(oben) {
 
 function werk(oben) {
   const F = folge(), i = F.findIndex(([k]) => k === s.schritt), wer = s.werk ? [s.werk.spielInfo.name, s.werk.block.name] : s.neu ? [s.neu.a.spiel, s.neu.name] : null;
-  const T = s.folge && ["check", "bauen"].includes(s.schritt) ? ["Reihenfolge der Fragen", "Mischen, ziehen oder beides. Die Nummern der Fragen und ihre Freigabe bleiben."] : { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Dieser Schritt folgt später. Bis dahin prüfst Du allein."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
+  const T = s.folge && ["check", "bauen"].includes(s.schritt) ? ["Reihenfolge der Fragen", "Mischen, ziehen oder beides. Die Nummern der Fragen und ihre Freigabe bleiben."] : { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Arthur prüft Lösungen, Schreibweisen und Fakten. Ändern und freigeben bleibt bei Dir. Du kannst den Schritt auch überspringen."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
   const schritte = `<nav class="steps" aria-label="Schritte">${F.map(([, n], k) => `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
-  const inhalt = s.folge && ["check", "bauen"].includes(s.schritt) ? liste(false) + `<div class="row"><button type="button" class="prim big" data-a="folgefertig">Fertig</button></div>` : { idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, material: material, arthur: () => `<section class="card"><span class="help">Arthurs Vorprüfung ist noch nicht gebaut. Du kannst direkt weitergehen.</span></section>`, check: check, release: release }[s.schritt]();
+  const inhalt = s.folge && ["check", "bauen"].includes(s.schritt) ? liste(false) + `<div class="row"><button type="button" class="prim big" data-a="folgefertig">Fertig</button></div>` : { idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, material: material, arthur: arthurTeil, check: check, release: release }[s.schritt]();
   return `${schritte}<main class="mid"><div><h1>${T[0]}</h1>${wer ? `<dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(wer[0])}</dd><dt>Deck</dt><dd>${esc(wer[1])}</dd></dl>` : ""}<span class="help">${T[1]}</span></div>${oben}${inhalt}</main>${fuss()}`;
 }
 function fuss() {
@@ -241,8 +241,9 @@ function check() {
   if (s.edit) return `<div class="dots">${dots}</div><section class="card">${kopf}${formular(f)}</section><div class="row"><button type="button" class="prim big" data-a="sichern">Speichern</button><button type="button" class="quiet c" data-a="verwerfen">Verwerfen</button></div>`;
   const opts = f.antworten.length ? `<div class="two">${f.antworten.map((a, k) => `<span class="opt ${f.art === "multiplechoice" && f.richtig === k ? "r" : ""}"><strong>${f.art === "reihenfolge" ? k + 1 : String.fromCharCode(65 + k)}</strong>${esc(a)}</span>`).join("")}</div>` : "";
   const sol = f.art === "multiplechoice" || f.art === "reihenfolge" ? (f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : "") : `<span class="sol">Lösung: <strong>${esc([f.loesung, f.einheit].filter(Boolean).join(" ") || "fehlt")}</strong>${f.art === "buchstabe" && f.richtig ? ` (${esc(f.richtig)})` : ""}</span>${f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : ""}`;
-  const media = medienTeil(f);
-  return `<div class="dots">${dots}<span style="flex:1"></span><button type="button" class="quiet c" data-a="folge">Reihenfolge</button></div><section class="card">${kopf}<span class="qt">${esc(f.text) || `<span class="muted">${f.film || f.braucht.some((x) => x === "clip" || x === "ton") ? "Der Clip stellt die Frage" : f.braucht.includes("bild") ? "Das Bild stellt die Frage" : "(ohne Text)"}</span>`}</span>${opts}${sol}${media}${frei ? `<span class="muted">Freigegeben am ${tag(f.pruefung.freigabe.am)}</span>` : o.length ? `<span class="warn">${esc(o.join(", "))}</span>` : ""}</section>
+  const media = medienTeil(f), x = f.pruefung.arthur;
+  const arthur = x?.ergebnis === "hinweis" ? `<div class="warn">Arthur: ${esc([x.hinweis, x.vorschlag ? "Vorschlag: " + Object.values(x.vorschlag).join(", ") : "", x.quelle ? "Quelle: " + x.quelle : ""].filter(Boolean).join(" · "))}${x.vorschlag ? ` <button type="button" class="quiet rim" data-a="arthurja" data-v="${f.nummer}">Übernehmen</button>` : ""}</div>` : x?.ergebnis === "ok" ? `<span class="muted">Arthur: in Ordnung</span>` : "";
+  return `<div class="dots">${dots}<span style="flex:1"></span><button type="button" class="quiet c" data-a="folge">Reihenfolge</button></div><section class="card">${kopf}<span class="qt">${esc(f.text) || `<span class="muted">${f.film || f.braucht.some((x) => x === "clip" || x === "ton") ? "Der Clip stellt die Frage" : f.braucht.includes("bild") ? "Das Bild stellt die Frage" : "(ohne Text)"}</span>`}</span>${opts}${sol}${arthur}${media}${frei ? `<span class="muted">Freigegeben am ${tag(f.pruefung.freigabe.am)}</span>` : o.length ? `<span class="warn">${esc(o.join(", "))}</span>` : ""}</section>
     <div class="row"><button type="button" class="prim big" data-a="ok" ${frei || o.length ? "disabled" : ""}>${frei ? "Freigegeben" : "Passt"}</button><button type="button" class="quiet c" data-a="edit">Ändern</button><button type="button" class="quiet c" data-a="spaeter">${frei ? "Nächste" : "Später"}</button><button type="button" class="quiet c" data-a="neufrage">+ Neue Frage</button><button type="button" class="quiet c" data-a="raus" ${nrs.length < 2 ? "disabled" : ""}>Herausnehmen</button></div>`;
 }
 function formular(f) {
@@ -256,6 +257,20 @@ function formular(f) {
     <details><summary>Medien</summary><div class="chips" style="flex-direction:row">${Object.entries(W.ROLLEN).map(([r, l]) => `<button type="button" class="chip" data-a="braucht" data-v="${r}" aria-pressed="${e.braucht.includes(r)}">${l}</button>`).join("")}</div>${s.werk.filme.size ? `<div class="chips" style="flex-direction:row">${[["", "kein Clip des Decks"], ...[...s.werk.filme.keys()].map((m) => [m, "Clip " + m])].map(([m, l]) => `<button type="button" class="chip" data-a="filmfuer" data-v="${m}" aria-pressed="${(e.film || "") === m}">${l}</button>`).join("")}</div>` : ""}</details>
     <details><summary>Moderation</summary><div>${inp("vorlesen", "Vorlesetext", 2)}${inp("stichworte", "Stichworte für misterQ", 2)}${inp("aussprache", "Aussprache", 2)}${inp("wissen", "Wissenswertes", 2)}</div></details>
     <details><summary>Weiteres</summary><div>${inp("schlagwoerter", "Schlagwörter, mit Komma getrennt")}</div></details>`;
+}
+/** Arthurs Vorprüfung: Auftrag ablegen, Ergebnis einlesen, Hinweise übernehmen. */
+const satzArthur = (a) => `Arthur, bitte prüf den Auftrag „${a.datei.replace(/\.json$/, "")}“ im Ordner SQUIZZZzZ/00 SQUIZZZzZe/_Arthur/Aufträge.`;
+function arthurTeil() {
+  const w = s.werk, a = w.block.arthur, nrs = w.block.fragen, ar = (nr) => w.fragen.get(nr).f.pruefung.arthur;
+  if (!nrs.length) return `<section class="card"><span class="help">Noch keine Fragen im Deck.</span></section>`;
+  if (!a?.datei) return `<section class="card"><span class="help">Die App legt einen Auftrag mit allen ${nrs.length} Fragen in den Ordner „00 SQUIZZZzZe/_Arthur/Aufträge“. Danach sagst Du Arthur Bescheid, und er legt sein Ergebnis daneben.</span><span><button type="button" class="prim big" data-a="anarthur">An Arthur geben</button></span></section>`;
+  const auftrag = `<section class="card"><span class="help">Auftrag vom ${tag(a.am)}: <b>${esc(a.datei.replace(/\.json$/, ""))}</b></span>${a.gelesen ? `<span class="muted">Ergebnis eingelesen am ${tag(a.gelesen)}.</span>` : `<span class="help">Sag Arthur:</span><span class="note" id="satz">${esc(satzArthur(a))}</span>`}<div class="row">${a.gelesen ? "" : `<button type="button" class="prim" data-a="liesarthur">Ergebnis einlesen</button><button type="button" class="quiet c" data-a="satzkopie">Satz kopieren</button>`}<button type="button" class="quiet c" data-a="anarthur">Neuen Auftrag geben</button>${a.gelesen ? `<button type="button" class="quiet c" data-a="liesarthur">Noch einmal einlesen</button>` : ""}</div></section>`;
+  if (!a.gelesen) return auftrag;
+  const ok = nrs.filter((nr) => ar(nr)?.ergebnis === "ok"), hin = nrs.filter((nr) => ar(nr)?.ergebnis === "hinweis"), ohne = nrs.filter((nr) => !ar(nr));
+  const vor = (v) => Object.entries(v || {}).map(([k, x]) => `${{ loesung: "Lösung", text: "Frage", zusatz: "Zusatz" }[k]}: ${x}`).join(", ");
+  const zeilen = hin.map((nr) => { const x = ar(nr); return zeileM(false, `Frage ${nrs.indexOf(nr) + 1}`, [x.hinweis, x.vorschlag ? "Vorschlag: " + vor(x.vorschlag) : "", x.quelle ? "Quelle: " + x.quelle : ""].filter(Boolean).join(" · "), `${x.vorschlag ? `<button type="button" class="quiet rim" data-a="arthurja" data-v="${nr}">Übernehmen</button>` : ""}<button type="button" class="quiet rim" data-a="zurpruefung" data-v="${nr}">Ansehen</button>`, true); }).join("");
+  const neu = (a.neu || []).map((x, i) => zeileM(!!x.angelegt, x.angelegt ? "Im Deck" : "Neue Frage", [x.text, x.loesung ? "Lösung: " + x.loesung : "", x.quelle ? "Quelle: " + x.quelle : ""].filter(Boolean).join(" · "), x.angelegt ? "" : `<button type="button" class="quiet rim" data-a="arthurneu" data-v="${i}">Ins Deck</button>`, true)).join("");
+  return `${auftrag}<section class="card"><div>${zeileM(!hin.length && !ohne.length, "Ergebnis", `${ok.length} in Ordnung, ${hin.length} mit Hinweis${ohne.length ? `, ${ohne.length} nicht geprüft` : ""}`)}${zeilen}${ohne.length ? zeileM(false, "Nicht geprüft", `Frage ${ohne.map((nr) => nrs.indexOf(nr) + 1).join(", ")}: neu oder nach dem Auftrag geändert. Dafür einen neuen Auftrag geben.`, "", true) : ""}</div></section>${neu ? `<section class="card"><b>Arthurs Vorschläge für weitere Fragen</b><div>${neu}</div></section>` : ""}`;
 }
 function release() {
   const w = s.werk, n = w.block.fragen.length, z = w.block.fragen.filter((nr) => W.frei(w.fragen.get(nr).f, w)).length;
@@ -285,6 +300,12 @@ const A = {
   folge: () => (s.schritt === "bauen" ? bau(async () => { s.folge = true; }) : (s.folge = true, s.rolle = null, zeichne())), folgefertig: () => { s.folge = false; zeichne(); },
   raussammeln: (nr) => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { await W.herausnehmen(s.werk, nr); if (s.nr === nr) s.nr = s.werk.block.fragen[0] || null; }); },
   ausdateien: () => ausDateien(),
+  anarthur: () => { if (!s.kannArthur) { s.fehler = "Dafür bitte die App einmal beenden (⌘Q) und neu öffnen. Die neue Version ist schon installiert."; return zeichne(); } if (s.werk.block.arthur?.datei && !confirm("Neuen Auftrag an Arthur geben? Das bisherige Ergebnis bleibt an den Fragen stehen, bis Arthur neu geantwortet hat.")) return; tue("Lege den Auftrag ab …", async () => { await W.anArthur(s.werk); }); },
+  liesarthur: () => tue("Lese Arthurs Ergebnis …", async () => { const r = await W.liesArthur(s.werk); s.hinweis = r ? [`Eingelesen: ${r.ok} in Ordnung, ${r.hinweise} mit Hinweis.`, r.geaendert.length ? `${r.geaendert.length} ${r.geaendert.length === 1 ? "Frage wurde" : "Fragen wurden"} seit dem Auftrag geändert und nicht übernommen.` : "", r.neu ? `Arthur schlägt ${r.neu} neue ${r.neu === 1 ? "Frage" : "Fragen"} vor.` : ""].filter(Boolean).join(" ") : "Arthurs Ergebnis ist noch nicht da."; }),
+  satzkopie: () => { navigator.clipboard?.writeText(satzArthur(s.werk.block.arthur)).then(() => { s.hinweis = "Satz kopiert. In Arthurs Chat mit ⌘V einfügen."; zeichne(); }, () => { s.fehler = "Kopieren ging nicht. Bitte den Satz markieren und mit ⌘C kopieren."; zeichne(); }); },
+  arthurja: (nr) => tue("Übernehme Arthurs Vorschlag …", async () => { const neu = await W.uebernimmArthur(s.werk, nr); if (s.nr === nr) s.nr = neu; }),
+  arthurneu: (i) => tue("Lege die Frage an …", async () => { await W.neuVonArthur(s.werk, +i); s.hinweis = "Die Frage steht jetzt am Ende des Decks."; }),
+  zurpruefung: (nr) => (s.flow === "neu" ? tue("Öffne …", async () => { await gehe("check"); s.nr = nr; }) : (Object.assign(s, { folge: false, schritt: "check", nr, rolle: null, edit: null, fehler: "", hinweis: "" }), zeichne())),
   neufrage: () => (s.schritt === "bauen" ? bau(neueFrage) : tue("Lege an …", async () => { await neueFrage(); await oeffneEdit(); })),
   bauraus: () => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { const i = s.werk.block.fragen.indexOf(s.nr); await W.herausnehmen(s.werk, s.nr); s.nr = s.werk.block.fragen[Math.min(i, s.werk.block.fragen.length - 1)] || null; s.rolle = null; await oeffneEdit(); }); },
   loeschen: (pfad) => loeschen(pfad), zurueckholen: (o) => tue("Hole zurück …", async () => { await W.holeZurueck(o); await ladeStart(); s.hinweis = "Das Deck ist wieder da."; }),

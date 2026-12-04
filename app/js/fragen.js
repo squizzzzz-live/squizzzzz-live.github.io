@@ -1,6 +1,6 @@
 // Fragenmanager, Schritt F2: alte Rundendateien in das neue Frageformat übersetzen, prüfen, Doppelte finden.
 // Hier wird nichts geschrieben und nichts verändert. Format: APP-007 im Vault, Abschnitt 6.
-import { parseSpeedquizzing } from "./sqq.js?v=202612042322";
+import { parseSpeedquizzing } from "./sqq.js?v=202612042350";
 
 export const FORMAT = 1;
 export const ARTEN = { multi: "multiplechoice", letters: "buchstabe", numbers: "zahl", sequence: "reihenfolge", buzz: "buzzin", nearest: "nearest" };

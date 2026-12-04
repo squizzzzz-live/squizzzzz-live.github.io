@@ -67,16 +67,24 @@ do {
     check("Umlaute", isWritten(try s.write("Dalli-SQUIZZZzZ/_App/Decks/Größe & Co.json", text: json(1), base: "")))
     let zerlegt = "Dalli-SQUIZZZzZ/_App/Decks/Größe & Co.json".decomposedStringWithCanonicalMapping
     check("Umlaute anders geschrieben, gleiche Datei", try s.read(zerlegt)?.text == json(1))
+    // Arthur: Auftrag schreiben, Ergebnis nur lesen
+    check("Arthur-Auftrag", isWritten(try s.write("_Arthur/Aufträge/Dalli – Deck 2026-12-05.json", text: json(1), base: "")) && FileManager.default.fileExists(atPath: root.appendingPathComponent("_Arthur/Aufträge/Dalli – Deck 2026-12-05.json").path))
+    check("Arthur-Ergebnis fehlt", try s.read("_Arthur/Ergebnisse/Dalli – Deck 2026-12-05.json") == nil)
+    try FileManager.default.createDirectory(at: root.appendingPathComponent("_Arthur/Ergebnisse"), withIntermediateDirectories: true)
+    try Data(json(5).utf8).write(to: root.appendingPathComponent("_Arthur/Ergebnisse/Dalli – Deck 2026-12-05.json".decomposedStringWithCanonicalMapping))
+    check("Arthur-Ergebnis lesen", try s.read("_Arthur/Ergebnisse/Dalli – Deck 2026-12-05.json")?.text == json(5))
 }
 
 // 2 Was nicht gehen darf
 do {
     let root = fresh(), s = Store(root: root)
     for p in ["", "F.json", "/a/b.json", "../a/b.json", "a/../../b.json", "a/./b.json", "a//b.json", ".a/b.json", "a/.b.json", "a/b.txt", "a/b.mp4", "a/b",
-              "_App/Versionen/a/b.json", "_app/versionen/b.json", "_App/versionen/b.json", "_App/x.json", "Spiel/x.json", "Spiel/Fragen/F0001.json", "_Abende/x.json", "_System/x.json", "Spiel/Vorlagen/x.json", "Spiel/Vorlagen/_App/x.json", "a:b/c.json", "a/b\n.json", "a/b\0.json", "a\\b/c.json", " a/b.json", "a/b/c/d/e/f.json", "a/\(String(repeating: "x", count: 250)).json"] {
+              "_App/Versionen/a/b.json", "_app/versionen/b.json", "_App/versionen/b.json", "_App/x.json", "Spiel/x.json", "Spiel/Fragen/F0001.json", "_Abende/x.json", "_System/x.json", "_Arthur/x.json", "_Arthur/Ergebnisse/a/b.json", "_Arthur/Sonst/x.json", "_arthur/Aufträge/x.json", "Spiel/Vorlagen/x.json", "Spiel/Vorlagen/_App/x.json", "a:b/c.json", "a/b\n.json", "a/b\0.json", "a\\b/c.json", " a/b.json", "a/b/c/d/e/f.json", "a/\(String(repeating: "x", count: 250)).json"] {
         fails("Pfad „\(p.debugDescription)“") { _ = try s.write(p, text: json(1), base: "") }
         fails("Lesen „\(p.debugDescription)“") { _ = try s.read(p) }
     }
+    fails("Arthurs Ergebnis schreiben") { _ = try s.write("_Arthur/Ergebnisse/A.json", text: json(1), base: "") }
+    fails("Arthurs Ergebnis in Papierkorb") { _ = try s.trash("x", ["_Arthur/Ergebnisse/A.json"]) }
     for t in ["", "kein json", "[1]", "{\"a\":", "3"] { fails("Inhalt \(t)") { _ = try s.write(P, text: t, base: "") } }
     fails("zu groß") { _ = try s.write(P, text: json(1, Store.maxBytes), base: "") }
     for id in ["../../x.json", "x", "2026-11-29T10-00-00-000-abcdef01.json/../y.json"] { fails("Fassung \(id)") { _ = try s.readVersion(P, id) } }

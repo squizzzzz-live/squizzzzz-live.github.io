@@ -79,7 +79,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
