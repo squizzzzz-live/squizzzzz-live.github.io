@@ -1,4 +1,4 @@
-const isHost = location.pathname.includes("/host/");
+const isHost = location.pathname.includes("/host/") || (location.pathname.startsWith("/app/") && !location.pathname.includes("/handy"));
 let user = null; const cbs = [];
 function getUid() { let u = sessionStorage.getItem("fakeuid"); if (!u) { u = "anon_" + Math.random().toString(36).slice(2, 8); sessionStorage.setItem("fakeuid", u); } return u; }
 export const getAuth = () => ({});

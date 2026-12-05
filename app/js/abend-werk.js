@@ -1,8 +1,8 @@
 // Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_App/Abende“.
-import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612050010";
-import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612050010";
-import { alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612050010";
-import { NEU } from "./ordner.js?v=202612050010";
+import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612052310";
+import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612052310";
+import { alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612052310";
+import { NEU } from "./ordner.js?v=202612052310";
 
 export const FORMAT = 1;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;
@@ -54,6 +54,9 @@ export async function neuerAbend(name, vorbild = null) {
   const sha = await gameWrite(pfad, abend, "");
   return { pfad, sha, abend };
 }
+/** Der zuletzt gewählte Abend gilt in allen Bereichen (Abend vorbereiten, Spieler, Show). */
+export const merke = (pfad) => { try { localStorage.setItem("sqz-abend", pfad); } catch { /* privat */ } };
+export function waehle(liste) { let p = null; try { p = localStorage.getItem("sqz-abend"); } catch { /* privat */ } return liste.find((l) => l.pfad === p) || liste[0] || null; }
 export async function ladeAbend(pfad) { const r = await gameRead(pfad); if (!r) throw new Error("Abend nicht gefunden."); pruefe(r.data); return { pfad, sha: r.sha, abend: r.data }; }
 export async function speichere(x) { const d = { ...x.abend, geaendert: new Date().toISOString() }; x.sha = await gameWrite(x.pfad, d, x.sha); x.abend.geaendert = d.geaendert; }
 

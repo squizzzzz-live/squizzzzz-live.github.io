@@ -44,7 +44,7 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
   const DW = 'Dalli-SQUIZZZzZ, Around the World';
 
   await start(); await shot('1-start'); ok('leer', !(await text()).includes('Weitermachen') && !fs.existsSync(NEU));
-  await page.click('.dotmenu summary'); await shot('0-menue'); await page.click('.dotmenu a[href="#show"]'); await page.waitForTimeout(200); ok('anderer Bereich', (await text()).includes('wird noch gebaut')); await page.click('.dotmenu summary'); await page.click('.dotmenu a[href="#fragen"]'); await ruhe();
+  await page.click('.dotmenu summary'); await shot('0-menue'); await page.click('.dotmenu a[href="#show"]'); await page.waitForTimeout(200); ok('anderer Bereich', await page.evaluate(() => location.hash) === '#show' && (await text()).includes('Show')); await page.click('.dotmenu summary'); await page.click('.dotmenu a[href="#fragen"]'); await ruhe();
   await klick('[data-a=pruefen]'); ok('92 Blöcke', (await page.$$('[data-a=wahl]')).length === 92); ok('Titel eindeutig', new Set(await page.$$eval('[data-a=wahl]', (l) => l.map((x) => x.dataset.titel))).size === 92); await shot('2-waehlen'); await klick('[data-a=zurueck]');
   await waehleBlock(DW); let t = await text(); ok('Kopf', /SQUIZZZzZ\s+Dalli-SQUIZZZzZ\s+Deck\s+Around the World/.test(t), t.slice(0, 300)); ok('eingelesen', t.includes('10 eingelesen') && !t.includes('Block') && t.includes('10 gefunden')); ok('Tasche mit Angaben', t.includes(TASCHE.join(' · ')), t); ok('noch nichts geschrieben', !fs.existsSync(NEU)); await shot('3-vollstaendigkeit');
 

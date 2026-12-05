@@ -1,9 +1,9 @@
 // Bereich „Abend vorbereiten“ nach dem abgestimmten Entwurf. Rechnen und Speichern: abend-werk.js.
-import { isMac, mac, mediaUrl } from "./mac.js?v=202612050010";
-import { kopf } from "./kopf.js?v=202612050010";
-import { setzeOrdner } from "./ordner.js?v=202612050010";
-import { waehleDatei } from "./dateiwahl.js?v=202612050010";
-import * as A from "./abend-werk.js?v=202612050010";
+import { isMac, mac, mediaUrl } from "./mac.js?v=202612052310";
+import { kopf } from "./kopf.js?v=202612052310";
+import { setzeOrdner } from "./ordner.js?v=202612052310";
+import { waehleDatei } from "./dateiwahl.js?v=202612052310";
+import * as A from "./abend-werk.js?v=202612052310";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -44,7 +44,7 @@ async function lade() {
   const [r, kat] = [await A.abende(), await A.katalog().catch((e) => { s.fehler = "Steckbriefe nicht lesbar: " + (e.message || e); return null; })];
   s.liste = r.liste; s.kat = kat; if (r.fehler.length) s.fehler = "Nicht lesbar: " + r.fehler.join(", ");
   if (s.x) { const neu = r.liste.find((l) => l.pfad === s.x.pfad); if (neu && !schmutzig) s.x = neu; }
-  else if (!s.alle && r.liste.length) s.x = r.liste[0];
+  else if (!s.alle && r.liste.length) s.x = A.waehle(r.liste);
   await filme();
 }
 async function filme() { s.da = s.x ? await A.vorhandeneFilme(s.x.abend.blocks) : null; }
@@ -135,7 +135,7 @@ function katalog() {
 // ---------- Bedienung ----------
 const neueId = () => "n" + (s.x.abend.seq = (s.x.abend.seq || 0) + 1);
 const X = {
-  oeffne: (v) => tue("Öffne …", async () => { s.x = s.liste.find((l) => l.pfad === v); s.sel = null; s.mode = "detail"; s.alle = false; await filme(); }),
+  oeffne: (v) => tue("Öffne …", async () => { s.x = s.liste.find((l) => l.pfad === v); A.merke(v); s.sel = null; s.mode = "detail"; s.alle = false; await filme(); }),
   alle: () => tue("Lade …", async () => { await sichern(); s.x = null; s.alle = true; await lade(); }),
   sel: (v) => { s.sel = v; s.mode = "detail"; s.ansehen = null; zeichne(); },
   katalog: (v) => { Object.assign(s, { mode: "katalog", target: v, offen: null }); zeichne(); }, katzu: () => { s.mode = "detail"; zeichne(); },
@@ -170,7 +170,7 @@ function fertig(ev) {
   // Nach dem Tippen einmal neu zeichnen, aber erst, wenn der nächste Klick durch ist
   if (t.dataset.f || t.id === "abname") setTimeout(() => { if (!app.contains(document.activeElement) || !document.activeElement.matches("input,textarea")) zeichne(); }, 200);
 }
-function absenden(ev) { ev.preventDefault(); const n = app.querySelector("#neuname").value.trim(); if (!n) return; tue("Lege an …", async () => { s.x = await A.neuerAbend(n, s.liste[0]?.abend || null); s.alle = false; s.sel = null; await filme(); }); }
+function absenden(ev) { ev.preventDefault(); const n = app.querySelector("#neuname").value.trim(); if (!n) return; tue("Lege an …", async () => { s.x = await A.neuerAbend(n, s.liste[0]?.abend || null); A.merke(s.x.pfad); s.alle = false; s.sel = null; await filme(); }); }
 let zieh = null;
 function dragstart(ev) { const el = ev.target.closest?.(".blk"); if (!el) return; zieh = el.dataset.v; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", zieh); }
 function dragover(ev) { if (zieh && ev.target.closest(".blk,[data-ende]")) ev.preventDefault(); }

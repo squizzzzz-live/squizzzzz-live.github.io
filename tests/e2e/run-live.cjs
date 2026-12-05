@@ -1,0 +1,155 @@
+// Neue Plattform, Durchstich: Spieler anlegen, Show im Pult, vier Handys spielen einen Block mit allen sechs Fragearten.
+// Nur Platzhalter, keine Quizinhalte. „00 SQUIZZZzZe“ liegt im Wegwerf-Ordner von mac-fake.cjs, die Datenbank ist der Nachbau aus tests/fake.
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), M = require('./mac-fake.cjs'), { ok, NEU } = M, B = 'http://localhost:8770';
+const schreib = (p, d) => { const z = path.join(NEU, p); fs.mkdirSync(path.dirname(z), { recursive: true }); fs.writeFileSync(z, JSON.stringify(d, null, 2)); };
+const json = (p) => JSON.parse(fs.readFileSync(path.join(NEU, p), 'utf8'));
+const frage = (nummer, art, text, x) => ({ format: 1, nummer, art, text, antworten: [], loesung: '', richtig: null, zusatz: '', einheit: '', medien: {}, film: null, moderation: { vorlesen: '', stichworte: '', aussprache: '', wissen: '' }, pruefung: { arthur: null, freigabe: null, wiederPruefen: null }, herkunft: {}, verknuepft: null, schlagwoerter: [], braucht: [], ...x });
+
+// Ein Testspiel mit einem Deck aus allen sechs Arten und ein Abend mit Film, Runde und Siegerverkündung
+const SP = 'Testspiel', DECK = `${SP}/_App/Decks/Deck 1.json`;
+const FR = [
+  frage('F0001', 'multiplechoice', 'Platzhalter MC', { antworten: ['Ah', 'Be', 'Ce', 'De'], richtig: 1, loesung: 'Be' }),
+  frage('F0002', 'buchstabe', 'Platzhalter Buchstabe', { richtig: 'K', loesung: 'Kappa' }),
+  frage('F0003', 'zahl', 'Platzhalter Zahl', { richtig: 1234, loesung: '1.234', einheit: 'm' }),
+  frage('F0004', 'reihenfolge', 'Platzhalter Sequence', { antworten: ['Eins', 'Zwei', 'Drei', 'Vier'], loesung: 'Eins → Zwei → Drei → Vier' }),
+  frage('F0005', 'nearest', 'Platzhalter Nearest', { richtig: 100, loesung: '100' }),
+  frage('F0006', 'buzzin', 'Platzhalter Buzzin', { loesung: 'Buzzlösung' }),
+];
+for (const f of FR) schreib(`${SP}/_App/Fragen/${f.nummer}.json`, f);
+schreib(DECK, { format: 1, name: 'Deck 1', squizzzzz: SP, fragen: FR.map((f) => f.nummer), filme: [], quelle: null, vorschlag: {}, bedarf: {}, filmVorschlag: {}, filmFuer: null, moderation: { anmoderation: '', regeln: '', abmoderation: '' }, arthur: null, freigabe: null });
+schreib(`${SP}/_App/squizzzzz.json`, { format: 1, name: SP, steckbrief: null });
+schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TEST', doors: 1080, start: 1102, seq: 3, angelegt: '2026-12-01T10:00:00.000Z', geaendert: '2026-12-01T10:00:00.000Z', blocks: [
+  { id: 'f1', sec: 'start', type: 'film', title: 'Start the Show', sub: 'Anfangstrailer', dur: 3, rahmen: true },
+  { id: 'r1', sec: 'h1', type: 'runde', game: 'X:' + SP, deckKey: 'b:' + DECK, title: SP, deck: 'Deck 1', mech: 'Keypad', dur: 10 },
+  { id: 's1', sec: 'finale', type: 'sieger', title: 'Siegerverkündung', sub: '', dur: 5, rahmen: true },
+] });
+const ABEND = '_App/Abende/Testabend.json';
+
+(async () => {
+  const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 1440, height: 1000 } }), errs = [];
+  await ctx.exposeFunction('__mac', M.mac); await ctx.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });
+  const pult = await ctx.newPage(); pult.on('pageerror', (e) => errs.push('Pult: ' + e.message)); pult.on('dialog', (d) => d.accept());
+  const shot = (pg, x) => pg.screenshot({ path: `${__dirname}/shots/live-${x}.png` });
+  const ruhe = (pg = pult) => pg.waitForFunction(() => !document.getElementById('busy'), null, { timeout: 30000 });
+  const klick = async (q, pg = pult) => { await pg.click(q); await pg.waitForTimeout(80); await ruhe(pg); };
+  const text = (pg = pult) => pg.innerText('body');
+  const warte = (pg, t, ms = 8000) => pg.waitForFunction((x) => document.body.innerText.toLowerCase().includes(x.toLowerCase()), t, { timeout: ms }).then(() => true, () => false);
+  await pult.goto(B + '/'); await pult.evaluate(() => localStorage.clear());
+
+  // 1 Spieler: zwei Teams mit je zwei Spielern, einer mehr, der heute fehlt; einer wird ins andere Team gezogen
+  await pult.goto(B + '/app/#spieler'); await ruhe();
+  ok('Spieler-Bereich offen', (await text()).includes('Noch kein Team angelegt'), (await text()).slice(0, 300));
+  await klick('[data-a=teamneu]'); await pult.fill('[data-i=tname][data-v=t1]', 'Team Orange'); await klick('[data-a=teamneu]'); await pult.fill('[data-i=tname][data-v=t2]', 'Team Blau');
+  await klick('[data-a=farbe][data-v=t2][data-c="#0000FF"]');
+  const neu = async (t, n) => { await klick(`[data-a=pneu][data-v=${t}]`); const id = await pult.evaluate(() => document.activeElement.dataset.v); await pult.fill(`[data-i=pname][data-v=${id}]`, n); await pult.press(`[data-i=pname][data-v=${id}]`, 'Tab'); return id; };
+  const ANNA = await neu('t1', 'Anna'), BEN = await neu('t1', 'Ben'), CARLA = await neu('t2', 'Carla'), DORA = await neu('t1', 'Dora'), EMIL = await neu('t2', 'Emil');
+  await pult.locator(`.spz[data-p=${DORA}]`).dragTo(pult.locator('.tkarte[data-team=t2]')); await pult.waitForTimeout(100);
+  await klick(`[data-a=fehlt][data-v=${EMIL}]`);
+  await pult.waitForTimeout(1300);
+  let sp = json(ABEND).spieler;
+  ok('Teams gespeichert', sp.teams.map((t) => t.name).join() === 'Team Orange,Team Blau' && sp.teams[1].farbe === '#0000FF', JSON.stringify(sp.teams));
+  ok('Spieler gespeichert', sp.players.map((p) => `${p.name}:${p.team}${p.fehlt ? '-' : ''}`).join() === 'Anna:t1,Ben:t1,Carla:t2,Dora:t2,Emil:t2-', JSON.stringify(sp.players));
+  ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
+  await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext');
+  await shot(pult, '1-spieler');
+
+  // 2 Show öffnen: Einlass, Handys wählen sich ein
+  await pult.goto(B + '/app/#show'); await ruhe(); await warte(pult, 'Einlass', 15000);
+  ok('Show offen', (await text()).includes('Start the Show') && (await text()).includes('Einlass') && (await text()).includes('TEST'), (await text()).slice(0, 600));
+  const db = () => pult.evaluate(() => JSON.parse(localStorage.getItem('fakedb') || '{}').live?.TEST || {});
+  ok('Roster ohne Fehlende', Object.values((await db()).roster).map((r) => r.name).sort().join() === 'Anna,Ben,Carla,Dora');
+  const handys = {};
+  for (const n of ['Anna', 'Ben', 'Carla', 'Dora']) {
+    const h = await ctx.newPage(); await h.setViewportSize({ width: 390, height: 844 }); h.on('pageerror', (e) => errs.push(n + ': ' + e.message)); handys[n] = h;
+    await h.goto(B + '/app/handy/?g=TEST'); await warte(h, 'Wer bist Du?');
+    await h.click(`.name:has-text("${n}")`); ok(n + ' im Foyer', await warte(h, `Hallo ${n}!`), await text(h));
+  }
+  ok('Foyer zeigt Team und Lauftext', (await text(handys.Dora)).includes('Team Blau') && (await text(handys.Dora)).includes('Testlauftext'));
+  await shot(handys.Anna, '2-foyer');
+  ok('Einlass zeigt alle', await warte(pult, '4 von 4 da'), await text());
+  await shot(pult, '2-einlass');
+
+  const weiter = async () => { await pult.keyboard.press(' '); await pult.waitForTimeout(150); };
+  const tippe = async (n, sel) => { await handys[n].click(sel); await handys[n].waitForTimeout(80); };
+
+  // 3 Film, dann Runde: Titel auf den Handys
+  await weiter(); ok('Runde Intro', (await text()).includes('Runde: ' + SP) && await warte(handys.Anna, 'Gleich kommt'));
+  // F1 Multiple Choice: Anna und Ben richtig (B), Carla falsch, Dora antwortet nicht
+  await weiter(); ok('Frage zeigen', (await text()).includes('Frage 1 zeigen') && await warte(handys.Anna, 'noch gesperrt') && await handys.Anna.isDisabled('[data-wert=B]'));
+  ok('Lösung nur im Pult', (await text()).toLowerCase().includes('lösung, nur im pult') && !(await text(handys.Anna)).toLowerCase().includes('lösung'));
+  await weiter(); ok('Zeit läuft', await warte(handys.Anna, ' s') && !(await handys.Anna.isDisabled('[data-wert=B]')));
+  await shot(handys.Anna, '3-mc');
+  await tippe('Anna', '[data-wert=B]'); await tippe('Ben', '[data-wert=B]'); await tippe('Carla', '[data-wert=C]');
+  ok('Antwort angekommen', await warte(handys.Anna, 'Antwort ist angekommen'));
+  ok('Pult zählt', await warte(pult, '3 von 4 haben geantwortet'), await text());
+  await weiter(); ok('Lösung im Pult', (await text()).includes('2 von 3 richtig'), await text());
+  ok('Anna richtig', await warte(handys.Anna, 'Richtig!')); ok('Carla falsch', await warte(handys.Carla, 'Leider falsch')); ok('Dora keine', await warte(handys.Dora, 'Keine Antwort'));
+  ok('keine Punkte auf dem Handy', !/Punkte/.test(await text(handys.Anna)));
+  await shot(handys.Carla, '4-falsch');
+  await weiter(); ok('Schnellste', (await text()).includes('Die schnellste Kuh: Anna') && await warte(handys.Ben, 'Die schnellste Kuh'), await text());
+  let st = (await db()).private.stand; ok('Punkte MC', st.pp[ANNA] === 8 && st.pp[BEN] === 4 && !st.pp[CARLA], JSON.stringify(st.pp));
+  await shot(pult, '3-schnellste');
+
+  // F2 Buchstabe: Punkte für diese Frage auf 5 stellen
+  await weiter(); await klick('[data-a=plus][data-v=pts]'); ok('Punkte 5', (await db()).private.stand.pts === 5);
+  await weiter(); await tippe('Carla', '[data-wert=K]'); await tippe('Dora', '[data-wert=X]'); await warte(pult, '2 von 4'); await weiter(); await weiter();
+  st = (await db()).private.stand; ok('Punkte Buchstabe', st.pp[CARLA] === 9 && !st.pp[DORA] && st.pts === 5, JSON.stringify(st));
+
+  // F3 Zahl mit Tausenderpunkt und Komma: Ben „1234“, Dora „1234,0“, Anna „1235“
+  await weiter(); await weiter();
+  for (const [n, z] of [['Ben', '1234'], ['Dora', '1234,0'], ['Anna', '1235']]) { for (const k of z) await tippe(n, `[data-taste="${k}"]`); await tippe(n, '[data-senden=zahl]'); }
+  await warte(pult, '3 von 4'); await weiter(); ok('Zahl richtig', await warte(handys.Dora, 'Richtig!') && await warte(handys.Anna, 'Leider falsch')); await weiter();
+  st = (await db()).private.stand; ok('Punkte Zahl', st.pp[BEN] === 12 && st.pp[DORA] === 4, JSON.stringify(st.pp));
+
+  // F4 Sequence: Anna tippt die richtige Reihenfolge, Ben eine falsche (gemischt angezeigt)
+  await weiter(); await weiter(); await shot(handys.Anna, '5-sequence');
+  for (const t of ['Eins', 'Zwei', 'Drei', 'Vier']) await tippe('Anna', `[data-folge]:has-text("${t}")`);
+  await tippe('Anna', '[data-senden=folge]');
+  for (const t of ['Zwei', 'Eins', 'Drei', 'Vier']) await tippe('Ben', `[data-folge]:has-text("${t}")`);
+  await tippe('Ben', '[data-folge]:has-text("Vier")'); await tippe('Ben', '[data-folge]:has-text("Vier")'); await tippe('Ben', '[data-senden=folge]');
+  await warte(pult, '2 von 4'); await weiter(); ok('Sequence', await warte(handys.Anna, 'Richtig!') && await warte(handys.Ben, 'Leider falsch'), await text(handys.Ben));
+  ok('Antwort lesbar', (await text(handys.Anna)).includes('Eins → Zwei → Drei → Vier'));
+  await weiter();
+
+  // F5 Nearest: Lösung 100; Carla 98, Dora 102 (beide am nächsten), Ben 150
+  await weiter(); await weiter();
+  for (const [n, z] of [['Carla', '98'], ['Dora', '102'], ['Ben', '150']]) { for (const k of z) await tippe(n, `[data-taste="${k}"]`); await tippe(n, '[data-senden=zahl]'); }
+  await warte(pult, '3 von 4'); await weiter(); ok('Nearest Pult', (await text()).includes('Am nächsten dran: Carla, Dora'), await text());
+  ok('Nearest Handy', await warte(handys.Dora, 'Du warst am nächsten dran!') && await warte(handys.Ben, 'Leider nicht am nächsten'));
+  await weiter(); ok('Nearest schnellste', (await text()).includes('Am nächsten und am schnellsten: Carla'), await text());
+  st = (await db()).private.stand; ok('Punkte Nearest', st.pp[CARLA] === 17 && st.pp[DORA] === 8, JSON.stringify(st.pp));
+
+  // F6 Buzzin: Ben buzzt, falsch, gesperrt; dann Carla, richtig
+  await weiter(); ok('Buzzer frei', (await text()).includes('Buzzer frei') && await warte(handys.Ben, 'BUZZ'));
+  await shot(handys.Ben, '6-buzzer');
+  await tippe('Ben', '[data-buzz]'); ok('Buzz im Pult', await warte(pult, 'Buzz: Ben ist dran'), await text());
+  ok('Ben ist dran', await warte(handys.Ben, 'Du bist dran!') && await warte(handys.Anna, 'ist dran'));
+  await shot(handys.Ben, '7-dran');
+  await pult.keyboard.press('f'); await pult.waitForTimeout(200);
+  ok('Ben gesperrt', await warte(handys.Ben, 'Gesperrt') && (await text()).includes('Gesperrt bis einschließlich nächster Frage: Ben'), await text(handys.Ben));
+  // Pult neu laden: der Stand bleibt
+  await pult.reload(); await ruhe(); await warte(pult, 'Buzzer frei', 15000); ok('Stand nach Neuladen', (await text()).includes('Frage 6 läuft') && (await text()).includes('Ben'), await text());
+  await warte(handys.Carla, 'BUZZ'); await tippe('Carla', '[data-buzz]'); await warte(pult, 'Buzz: Carla');
+  await pult.keyboard.press('r'); await pult.waitForTimeout(200);
+  ok('Carla hat es gewusst', await warte(handys.Anna, 'Carla hat es gewusst') && await warte(handys.Carla, 'Richtig, stark!'));
+  st = (await db()).private.stand; ok('Punkte Buzzin', st.pp[CARLA] === 21 && st.pp[BEN] === 12 && st.pp[ANNA] === 16, JSON.stringify(st.pp));
+  // Zurück nimmt R wieder zurück, dann noch einmal R
+  await klick('[data-a=zurueck]'); st = (await db()).private.stand; ok('Zurück', st.phase === 'buzzed' && st.pp[CARLA] === 17, JSON.stringify(st));
+  await pult.keyboard.press('r'); await pult.waitForTimeout(150);
+
+  // 4 Runde beenden, Siegerverkündung: Orange (Anna 16, Ben 12) = 14; Blau (Carla 21, Dora 8; Emil fehlt) = 14,5
+  await weiter(); ok('Runde beendet', (await text()).includes('Runde beendet') && await warte(handys.Anna, 'Hallo Anna'));
+  await weiter(); ok('Sieger im Pult', (await text()).includes('Siegerteam: Team Blau') && (await text()).includes('14,5'), await text());
+  ok('Handys verraten nichts', !(await text(handys.Anna)).includes('Team Blau') || (await text(handys.Anna)).includes('Hallo Anna'));
+  await shot(pult, '4-sieger');
+  await weiter(); ok('Ende', await warte(handys.Ben, 'Danke fürs Mitspielen'));
+
+  // 5 Handy freigeben: Name lässt sich neu wählen
+  await klick('[data-a=vonvorn]'); ok('von vorn', (await db()).private.stand.bi === 0 && !(await db()).answers);
+  await klick(`[data-a=frei][data-v=${ANNA}]`); ok('freigegeben', await warte(handys.Anna, 'Wer bist Du?'));
+
+  ok('keine Fehler auf den Seiten', !errs.length, errs.join('\n'));
+  await br.close();
+  const { n, bad } = M.stand(); console.log(`${n} Prüfungen, ${bad} Fehler`); console.log('ERRORS', JSON.stringify(errs));
+  process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -1,0 +1,112 @@
+// Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
+import { isMac, mac } from "./mac.js?v=202612052310";
+import { kopf } from "./kopf.js?v=202612052310";
+import { setzeOrdner } from "./ordner.js?v=202612052310";
+import * as A from "./abend-werk.js?v=202612052310";
+import * as S from "./spieler-werk.js?v=202612052310";
+
+let app = document.createElement("div");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const s = { x: null, liste: null, fehler: "", busy: "", fokus: null };
+const sp = () => S.spielerVon(s.x.abend);
+
+// ---------- Speichern: gesammelt kurz nach der letzten Änderung ----------
+let timer = null, laeuft = Promise.resolve(), schmutzig = null;
+function aendere(fn, zeichnen = true) { const d = sp(); fn(d); s.x.abend.spieler = d; schmutzig = s.x; clearTimeout(timer); timer = setTimeout(sichern, 900); if (zeichnen) zeichne(); else stand("…"); }
+function sichern() {
+  clearTimeout(timer);
+  laeuft = laeuft.then(async () => {
+    const x = schmutzig; if (!x) return; schmutzig = null;
+    try { await A.speichere(x); stand("gespeichert"); } catch (e) {
+      if (e.code === "konflikt") { s.fehler = "Dieser Abend wurde inzwischen an anderer Stelle geändert. Ich habe den aktuellen Stand geladen, bitte die letzte Änderung wiederholen."; try { const n = await A.ladeAbend(x.pfad); if (s.x === x) s.x = n; } catch (f) { s.fehler += " " + (f.message || f); } }
+      else { schmutzig = schmutzig || x; s.fehler = "Nicht gespeichert: " + (e.message || e); }
+      zeichne();
+    }
+  });
+  return laeuft;
+}
+function stand(t) { const el = app.querySelector("#stand"); if (el) el.textContent = t; }
+
+async function tue(text, work) { s.busy = text; s.fehler = ""; zeichne(); try { await work(); } catch (e) { s.fehler = e.message || String(e); } s.busy = ""; zeichne(); }
+async function lade() {
+  const info = await mac("info"); if (!info.games) throw new Error("Diese Mac-App ist zu alt."); setzeOrdner(info);
+  const r = await A.abende(); s.liste = r.liste; if (r.fehler.length) s.fehler = "Nicht lesbar: " + r.fehler.join(", ");
+  s.x = s.x ? r.liste.find((l) => l.pfad === s.x.pfad) || A.waehle(r.liste) : A.waehle(r.liste);
+}
+
+// ---------- Zeichnen ----------
+function zeichne() {
+  const y = scrollY;
+  const oben = (s.fehler ? `<div class="err" role="alert">${esc(s.fehler)}</div>` : "") + (s.busy ? `<div class="note" role="status" id="busy">${esc(s.busy)}</div>` : "");
+  if (!isMac()) app.innerHTML = `<div class="page">${kopf("spieler")}<main class="mid"><h1>Nur in der Mac-App</h1><p class="help">Bitte in der Mac-App „SQUIZZZzZ“ öffnen.</p></main></div>`;
+  else if (!s.x) app.innerHTML = `<div class="page">${kopf("spieler")}<main class="mid"><h1>Spieler</h1>${oben}${s.liste ? `<p class="help">Es gibt noch keinen Abend. Lege ihn zuerst unter <a href="#abend" style="color:var(--w)">Abend vorbereiten</a> an.</p>` : ""}</main></div>`;
+  else app.innerHTML = seite(oben);
+  scrollTo(0, y);
+  if (s.fokus) { const el = app.querySelector(s.fokus); s.fokus = null; el?.focus(); el?.select?.(); }
+}
+function seite(oben) {
+  const d = sp();
+  const wahl = s.liste.length > 1 ? `<select class="inp" style="width:auto" data-i="abend" aria-label="Abend">${s.liste.map((l) => `<option value="${esc(l.pfad)}" ${l.pfad === s.x.pfad ? "selected" : ""}>${esc(l.abend.name)}</option>`).join("")}</select>` : "";
+  const rechts = `<span class="small muted" id="stand" role="status"></span>${wahl}<span class="code"><span>Spielcode</span><b>${esc(s.x.abend.code)}</b></span>`;
+  return `<div class="page ab">${kopf("spieler", rechts, `<span class="small muted">${esc(s.x.abend.name)}</span>`)}${oben}
+    ${ueberblick(d)}
+    <section class="tgrid" aria-label="Teams">${d.teams.map((t) => karte(d, t)).join("")}<button type="button" class="add" data-a="teamneu">+ Team hinzufügen</button></section>
+    <section class="box foyer" aria-label="Foyer"><div class="bhead"><h2>Foyer</h2><span class="small muted">Das zeigen die Handys vor der Show, zwischen den Runden und in der Pause.</span></div>
+      <label class="lab">Begrüßungstext<textarea class="inp" rows="2" data-i="gruss">${esc(d.foyer.gruss)}</textarea></label>
+      <label class="lab">Lauftext<input class="inp" data-i="lauftext" value="${esc(d.foyer.lauftext)}" placeholder="z. B. Getränke gibt es an der Bar."></label></section>
+    <p class="help">Spieler ziehst Du mit der Maus in ein anderes Team. „Fehlt heute“ nimmt einen Spieler aus der Wertung, ohne ihn zu löschen; die Gewichtung rechnet dann mit der kleineren Teamgröße. Am Abend wählen sich die Spieler mit ihrem Namen ein. Kommt jemand unerwartet dazu, legst Du ihn hier an.</p></div>`;
+}
+function ueberblick(d) {
+  const da = d.players.filter((p) => !p.fehlt), todo = S.offen(d);
+  const zahlen = [[String(da.length), d.players.length !== da.length ? `Spieler da, ${d.players.length - da.length} fehlt heute` : "Spieler"], [String(d.teams.length), "Teams"]];
+  return `<section class="ab4" id="ueberblick" aria-label="Überblick">${zahlen.map(([v, l]) => `<div class="box stat"><b>${v}</b><span>${esc(l)}</span></div>`).join("")}
+      <div class="box s2"><h2>Noch zu erledigen</h2>${todo.length ? `<ul class="todo">${todo.map((t) => `<li><span class="warn">! </span>${esc(t)}</li>`).join("")}</ul>` : `<p class="okt">Alles bereit.</p>`}</div></section>`;
+}
+const kuerzel = (t) => esc((t.name.replace(/^Team\s+/i, "") || "?").slice(0, 2).toUpperCase());
+function karte(d, t) {
+  const alle = d.players.filter((p) => p.team === t.id), da = alle.filter((p) => !p.fehlt), rand = t.farbe === "#000000" ? "#3A3D5C" : t.farbe;
+  const init = kuerzel(t), schrift = S.DUNKLE_SCHRIFT.has(t.farbe) ? "#060945" : "#F4F5FF";
+  const zahl = alle.length === da.length ? `${alle.length} Spieler, Wertung mit ${da.length}` : `${alle.length} Spieler, ${alle.length - da.length} fehlt heute, Wertung mit ${da.length}`;
+  return `<div class="tkarte" data-team="${t.id}" style="border-top-color:${rand}">
+    <div class="trow"><span class="tlogo" style="background:${t.farbe};color:${schrift}" aria-hidden="true">${init}</span><input class="inp tname" data-i="tname" data-v="${t.id}" value="${esc(t.name)}" aria-label="Teamname">${alle.length ? "" : `<button type="button" class="zu" data-a="teamweg" data-v="${t.id}" aria-label="Team entfernen">✕</button>`}</div>
+    <div class="swatches" role="group" aria-label="Teamfarbe">${S.FARBEN.map(([c, n]) => `<button type="button" class="sw" data-a="farbe" data-v="${t.id}" data-c="${c}" aria-label="Teamfarbe ${n}" aria-pressed="${t.farbe === c}" style="background:${c}"></button>`).join("")}</div>
+    <span class="small muted">${zahl}</span>
+    <ul class="spl">${alle.map((p) => `<li class="spz ${p.fehlt ? "fehlt" : ""}" draggable="true" data-p="${p.id}"><span class="griff" aria-hidden="true">⠿</span><input class="inp" data-i="pname" data-v="${p.id}" value="${esc(p.name)}" placeholder="Name" aria-label="Name"><button type="button" class="chip2" data-a="fehlt" data-v="${p.id}" aria-pressed="${!!p.fehlt}">fehlt heute</button><button type="button" class="zu" data-a="pweg" data-v="${p.id}" aria-label="${esc(p.name || "Spieler")} entfernen">✕</button></li>`).join("")}</ul>
+    <button type="button" class="quiet o" data-a="pneu" data-v="${t.id}">+ Spieler hinzufügen</button></div>`;
+}
+
+// ---------- Bedienen ----------
+const TUN = {
+  teamneu: () => aendere((d) => { const id = S.neuesTeam(d); s.fokus = `[data-i=tname][data-v=${id}]`; }),
+  teamweg: (v) => aendere((d) => { S.entferneTeam(d, v); }),
+  farbe: (v, b) => aendere((d) => S.setzeTeam(d, v, { farbe: b.dataset.c })),
+  pneu: (v) => aendere((d) => { const id = S.neuerSpieler(d, v); s.fokus = `[data-i=pname][data-v=${id}]`; }),
+  fehlt: (v) => aendere((d) => { const p = d.players.find((x) => x.id === v); S.setzeSpieler(d, v, { fehlt: !p.fehlt }); }),
+  pweg: (v) => { const p = sp().players.find((x) => x.id === v); if (!p.name || confirm(`${p.name} wirklich entfernen?`)) aendere((d) => S.entferneSpieler(d, v)); },
+};
+function klick(ev) { const b = ev.target.closest("button[data-a]"); if (!b || b.disabled || !app.contains(b)) return; TUN[b.dataset.a]?.(b.dataset.v, b); }
+function tippe(ev) {
+  const el = ev.target, i = el.dataset?.i; if (!i || !s.x) return;
+  if (i === "tname") aendere((d) => S.setzeTeam(d, el.dataset.v, { name: el.value }), false);
+  if (i === "pname") aendere((d) => S.setzeSpieler(d, el.dataset.v, { name: el.value }), false);
+  if (i === "gruss" || i === "lauftext") aendere((d) => { d.foyer[i] = el.value.trim(); }, false);
+}
+function fertig(ev) {
+  const i = ev.target.dataset?.i;
+  if (i === "abend") return tue("Öffne …", async () => { await sichern(); s.x = s.liste.find((l) => l.pfad === ev.target.value); A.merke(s.x.pfad); });
+  // Nicht alles neu zeichnen: sonst geht der Klick verloren, der das Feld gerade verlassen hat
+  if (i === "tname" || i === "pname") { const d = sp(), u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(d); for (const t of d.teams) { const l = app.querySelector(`[data-team="${t.id}"] .tlogo`); if (l) l.innerHTML = kuerzel(t); } }
+}
+let gezogen = null;
+const HOERT = [["click", klick], ["input", tippe], ["change", fertig],
+  ["dragstart", (e) => { const li = e.target.closest?.(".spz"); if (!li) return; gezogen = li.dataset.p; li.classList.add("gezogen"); try { e.dataTransfer.setData("text/plain", gezogen); e.dataTransfer.effectAllowed = "move"; } catch { /* alt */ } }],
+  ["dragend", () => { gezogen = null; app.querySelectorAll(".gezogen,.ziel").forEach((x) => x.classList.remove("gezogen", "ziel")); }],
+  ["dragover", (e) => { const k = e.target.closest?.(".tkarte"); if (!k || !gezogen) return; e.preventDefault(); app.querySelectorAll(".ziel").forEach((x) => x !== k && x.classList.remove("ziel")); k.classList.add("ziel"); }],
+  ["drop", (e) => { const k = e.target.closest?.(".tkarte"); if (!k || !gezogen) return; e.preventDefault(); const id = gezogen; gezogen = null; aendere((d) => S.setzeSpieler(d, id, { team: k.dataset.team })); }]];
+
+export function start(el) {
+  app = el; for (const [n, f] of HOERT) app.addEventListener(n, f);
+  const weg = (ev) => { if (schmutzig) { sichern(); ev.preventDefault(); } }; addEventListener("beforeunload", weg);
+  zeichne(); if (isMac()) tue("Lade …", lade);
+  return () => { sichern(); removeEventListener("beforeunload", weg); for (const [n, f] of HOERT) el.removeEventListener(n, f); app = document.createElement("div"); };
+}

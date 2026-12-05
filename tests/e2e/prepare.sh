@@ -10,7 +10,7 @@ mkdir -p "$W"/fake && cp -R tests/fake/. "$W"/fake/
 python3 - "$W" <<'PY'
 import sys, pathlib
 w = pathlib.Path(sys.argv[1])
-for f in [*(w / "js").glob("*.js"), w / "index.html", w / "host" / "index.html"]:
+for f in [*(w / "js").glob("*.js"), *(w / "app" / "js").glob("*.js"), w / "index.html", w / "host" / "index.html", w / "app" / "index.html", w / "app" / "handy" / "index.html"]:
     s = f.read_text()
     n = s.replace("https://www.gstatic.com/firebasejs/10.12.2/", "/fake/").replace("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", "/fake/qrcode.js")
     if n != s: f.write_text(n)

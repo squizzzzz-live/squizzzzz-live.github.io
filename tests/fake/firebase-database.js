@@ -19,7 +19,7 @@ export const serverTimestamp = () => TS;
 export function onValue(r, cb) { const l = { path: r.path, cb, last: undefined }; listeners.push(l); setTimeout(notify, 20); return () => { const i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); }; }
 export async function get(r) { return snap(getAt(load(), r.path)); }
 export async function set(r, v) {
-  const host = location.pathname.includes("/host/");
+  const host = location.pathname.includes("/host/") || (location.pathname.startsWith("/app/") && !location.pathname.includes("/handy"));
   if (!host && /\/(nameIndex|claims)\//.test(r.path) && v !== null && getAt(load(), r.path) !== null) throw Object.assign(new Error("PERMISSION_DENIED"), { code: "PERMISSION_DENIED" });
   write((db) => setAt(db, r.path, resolveTs(JSON.parse(JSON.stringify(v ?? null)))));
 }

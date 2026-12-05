@@ -1,11 +1,14 @@
 // Neue Plattform: wählt den Bereich nach der Adresse (#fragen …) und meldet neue Versionen.
 // Nutzt nichts aus der alten App (/host/); beide laufen getrennt nebeneinander.
-import { kopf, name, BEREICHE } from "./kopf.js?v=202612050010";
-import { start as abend } from "./abend-app.js?v=202612050010";
-import { start as fragen } from "./fragen-app.js?v=202612050010";
+import { kopf, name, BEREICHE } from "./kopf.js?v=202612052310";
+import { start as abend } from "./abend-app.js?v=202612052310";
+import { start as fragen } from "./fragen-app.js?v=202612052310";
+import { start as spieler } from "./spieler-app.js?v=202612052310";
 
 const app = document.getElementById("app");
-const FERTIG = { abend, fragen };
+const FERTIG = { abend, fragen, spieler };
+// Die Show braucht die Datenbank; sie wird erst geladen, wenn man sie öffnet.
+const SPAETER = { show: () => import("./show-app.js?v=202612052310") };
 let aufraeumen = null, jetzt = null;
 
 function zeige() {
@@ -14,6 +17,11 @@ function zeige() {
   aufraeumen?.(); aufraeumen = null; jetzt = id;
   document.title = "SQUIZZZzZ, " + name(id);
   if (FERTIG[id]) aufraeumen = FERTIG[id](app);
+  else if (SPAETER[id]) {
+    let weg = null, vorbei = false; aufraeumen = () => { vorbei = true; weg?.(); };
+    app.innerHTML = `<div class="page">${kopf(id)}<main class="mid"><p class="help">Lade …</p></main></div>`;
+    SPAETER[id]().then((m) => { if (!vorbei) weg = m.start(app); }).catch((e) => { if (!vorbei) app.innerHTML = `<div class="page">${kopf(id)}<main class="mid"><div class="err" role="alert">Die Show ließ sich nicht laden. Ist das Internet da? (${String(e.message || e).replace(/</g, "&lt;")})</div></main></div>`; });
+  }
   else app.innerHTML = `<div class="page">${kopf(id)}<main class="mid"><h1>${name(id)}</h1><p class="help">Dieser Bereich wird noch gebaut. Das Vorbild ist der Entwurf.</p></main></div>`;
 }
 addEventListener("hashchange", zeige);

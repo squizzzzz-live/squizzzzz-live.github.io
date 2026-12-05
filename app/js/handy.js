@@ -1,0 +1,171 @@
+// Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
+// Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
+import { auth, db } from "./fb.js?v=202612052310";
+import * as L from "./live.js?v=202612052310";
+import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>IZ</u><b>ZZzZ</b></span>`;
+const params = new URLSearchParams(location.search);
+let code = L.spielcode(params.get("g")); if (!code) { try { code = L.spielcode(localStorage.getItem("sqz-live")); } catch { /* privat */ } }
+const z = { uid: null, geladen: false, gibtEs: false, pub: {}, roster: {}, teams: {}, claims: {}, fehler: "", meld: "", warte: 0 };
+let hoerer = [];
+// je Frage: eigene Antwort, wann sie erschien, Eingabe in Arbeit, Bild
+const meine = {}, seit = {}, bild = {}; let eingabe = { qid: null, zahl: "", folge: [] }, gebuzzt = {}, geblitzt = null, zeitRaf = 0, praesenz = false;
+
+onAuthStateChanged(auth, (u) => {
+  if (!u) { signInAnonymously(auth).catch((e) => { z.fehler = "Anmeldung fehlgeschlagen (" + (e.code || e.message) + "). Bitte neu laden."; male(); }); return; }
+  z.uid = u.uid; code ? verbinde(code) : male();
+});
+
+function verbinde(c) {
+  code = c; try { localStorage.setItem("sqz-live", c); } catch { /* privat */ }
+  if (params.get("g") !== c) history.replaceState(null, "", "?g=" + c);
+  hoerer.forEach((u) => u()); hoerer = []; z.geladen = false; z.fehler = ""; z.meld = "Verbinde …"; male();
+  clearTimeout(z.warte); z.warte = setTimeout(() => { if (!z.geladen) { z.meld = "Die Verbindung hakt gerade. Bitte kurz warten oder neu laden."; male(); } }, 7000);
+  const p = (x) => ref(db, `live/${c}/${x}`);
+  hoerer.push(onValue(p("public"), (s) => { z.geladen = true; z.gibtEs = s.exists(); z.pub = s.val() || {}; z.meld = ""; male(); }, (e) => { z.fehler = "Keine Verbindung zum Spiel (" + (e.code || e.message) + ")."; code = ""; male(); }));
+  hoerer.push(onValue(p("roster"), (s) => { z.roster = s.val() || {}; male(); }, () => {}));
+  hoerer.push(onValue(p("teams"), (s) => { z.teams = s.val() || {}; male(); }, () => {}));
+  hoerer.push(onValue(p("claims"), (s) => { z.claims = s.val() || {}; male(); }, () => {}));
+}
+const ich = () => Object.keys(z.claims).find((pid) => z.claims[pid] === z.uid);
+
+// ---------- Zeichnen ----------
+function seite(inhalt, klasse = "") { return `<div class="sc ${klasse}">${inhalt}</div>`; }
+function male() {
+  cancelAnimationFrame(zeitRaf);
+  const el = $("#screen"), alt = el.dataset.key;
+  const { key, html, nach } = ansicht();
+  // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und der Lauftext springt
+  if (key !== alt) { el.innerHTML = html; el.dataset.key = key; }
+  nach?.();
+}
+function ansicht() {
+  const fehler = z.fehler ? `<p class="err" role="alert">${esc(z.fehler)}</p>` : "";
+  if (!code || (z.geladen && !z.gibtEs)) return { key: "code" + z.fehler + (z.geladen && !z.gibtEs ? "x" : ""), html: seite(`${WORT}<h1>Mitspielen</h1>${fehler}${z.geladen && !z.gibtEs ? `<p class="err">Zum Code ${esc(code)} gibt es gerade kein Spiel.</p>` : ""}<form id="codeform"><label for="code">Spielcode</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="8" value="${esc(code)}" placeholder="z. B. SMAK"><button class="prim">Los</button></form>`, "mitte") };
+  if (!z.geladen || !z.uid) return { key: "lade" + z.meld + z.fehler, html: seite(`${WORT}${fehler}<p class="muted">${esc(z.meld || "Verbinde …")}</p>`, "mitte") };
+  const pid = ich();
+  if (!pid || !z.roster[pid]) { praesenz = false; return namen(fehler); }
+  if (!praesenz) { praesenz = true; const r = ref(db, `live/${code}/presence/${z.uid}`); onDisconnect(r).remove(); set(r, true).catch(() => { praesenz = false; }); }
+  const p = z.pub, me = z.roster[pid], tm = z.teams[me.team];
+  const kopfz = `<header class="hk">${WORT}<span class="ichbin"><i style="background:${esc(tm?.farbe || "#888")}"></i>${esc(me.name)}</span></header>`;
+  if (p.phase === "frage" && p.q) return frage(kopfz, pid);
+  if (p.phase === "titel") return { key: "titel" + p.runde?.titel, html: seite(`${kopfz}<div class="mitte"><span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p></div>`) };
+  if (p.phase === "ende") return { key: "ende", html: seite(`${kopfz}<div class="mitte"><h1 class="gross">Danke fürs Mitspielen!</h1><p class="muted">Bis zum nächsten SQUIZZZzZ.</p></div>`) };
+  return foyer(kopfz, me, tm);
+}
+function namen(fehler) {
+  const teams = Object.entries(z.teams).sort((a, b) => a[1].name.localeCompare(b[1].name, "de")), ohne = Object.entries(z.roster).filter(([, r]) => !z.teams[r.team]);
+  const knopf = ([id, r]) => { const weg = !!z.claims[id]; return `<button type="button" class="name" data-pid="${id}" ${weg ? "disabled" : ""}><span>${esc(r.name)}</span>${weg ? `<small>schon da</small>` : ""}</button>`; };
+  const gruppe = (titel, farbe, l) => l.length ? `<section><h2><i style="background:${esc(farbe)}"></i>${esc(titel)}</h2><div class="namen">${l.sort((a, b) => a[1].name.localeCompare(b[1].name, "de")).map(knopf).join("")}</div></section>` : "";
+  const html = teams.map(([tid, t]) => gruppe(t.name, t.farbe, Object.entries(z.roster).filter(([, r]) => r.team === tid))).join("") + gruppe("Ohne Team", "#888", ohne);
+  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler]), html: seite(`${WORT}<h1>Wer bist Du?</h1>${fehler}<p class="muted">Tippe auf Deinen Namen.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es dem Host.</p>`) };
+}
+function foyer(kopfz, me, tm) {
+  const f = z.pub.foyer || {}, mit = Object.values(z.roster).filter((r) => r.team === me.team).map((r) => r.name).sort((a, b) => a.localeCompare(b, "de"));
+  return { key: "foyer" + JSON.stringify([f, me, tm, mit]), html: seite(`${kopfz}<div class="mitte foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p><p class="muted small">${esc(mit.join(" · "))}</p>` : ""}${f.gruss ? `<p class="gruss">${esc(f.gruss)}</p>` : ""}</div>${f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : ""}`) };
+}
+
+// ---------- Frage ----------
+function frage(kopfz, pid) {
+  const p = z.pub, q = p.q, st = p.state, id = q.id, a = meine[id];
+  if (a === undefined) { meine[id] = null; get(ref(db, `live/${code}/answers/${id}/${z.uid}`)).then((s) => { if (s.exists()) meine[id] = s.val(); male(); }).catch(() => {}); }
+  if (q.bild && bild[id] === undefined) { bild[id] = null; get(ref(db, `live/${code}/bilder/${id}`)).then((s) => { bild[id] = s.val(); male(); }).catch(() => {}); }
+  if (eingabe.qid !== id) eingabe = { qid: id, zahl: "", folge: [] };
+  const pos = `<p class="pos">${esc(p.runde?.titel)} · Frage ${q.idx + 1} von ${q.count}</p>`;
+  const txt = (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") + (bild[id] ? `<img class="qb" src="${bild[id]}" alt="Bild zur Frage">` : "");
+  if (q.art === "buzzin") return buzzer(kopfz, pos, txt, pid);
+  const ant = a && a.value !== undefined ? a : null;
+  if (st === "reveal" || st === "fast") {
+    const r = p.reveal || {}, nah = q.art === "nearest", ok = nah ? (r.treffer || []).includes(pid) : ant && L.richtig(q.art, r.key, ant.value);
+    const icon = !ant ? ["–", "nix"] : ok ? ["✓", "gut"] : ["✗", "schlecht"], titel = !ant ? "Keine Antwort" : nah ? (ok ? "Du warst am nächsten dran!" : "Leider nicht am nächsten") : ok ? "Richtig!" : "Leider falsch";
+    const schnell = st === "fast" ? (p.schnellster ? `<div class="schnell ${p.schnellster.name === z.roster[pid]?.name ? "ich" : ""}"><span class="kick">${nah ? "Am nächsten und am schnellsten" : "Die schnellste Kuh"}</span><b>${esc(p.schnellster.name)}</b><span class="muted">${esc(p.schnellster.team)} · ${L.sek(p.schnellster.ms)}</span></div>` : `<div class="schnell"><span class="kick">Diesmal</span><b>lag niemand richtig</b></div>`) : "";
+    return { key: `frage-${st}-${id}-${JSON.stringify([ant, r, p.schnellster])}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi ${icon[1]}">${icon[0]}</span><h1>${titel}</h1>${ant ? `<p class="muted">Deine Antwort: <b>${esc(L.zeigeAntwort(q, ant.value))}</b></p>` : ""}<p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p>${schnell}</div>`) };
+  }
+  if (ant) return { key: `frage-sent-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi gut">✓</span><h1>Antwort ist angekommen</h1><p class="muted">${esc(L.zeigeAntwort(q, ant.value))}</p></div>`) };
+  if (st === "closed") return { key: `frage-zu-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi nix">⏱</span><h1>Zeit ist um</h1></div>`) };
+  const offen = st === "open";
+  if (offen && !seit[id]) seit[id] = performance.now();
+  return { key: `frage-${offen ? "open" : "show"}-${id}-${!!bild[id]}`, html: seite(`${kopfz}${pos}${offen ? `<div class="zeit"><i id="balken"></i><span id="sek"></span></div>` : `<p class="warte">Gleich geht's los, noch gesperrt</p>`}${txt}<div class="eingabe ${offen ? "" : "zu"}">${felder(q, offen)}</div>`),
+    nach: offen ? () => { zeichneEingabe(q); laufeZeit(id); } : null };
+}
+function felder(q, offen) {
+  const d = offen ? "" : "disabled";
+  if (q.art === "multiplechoice") return `<div class="wahl">${q.antworten.map((x, i) => `<button type="button" class="opt" data-wert="${String.fromCharCode(65 + i)}" ${d}><b>${String.fromCharCode(65 + i)}</b><span>${esc(x)}</span></button>`).join("")}</div>`;
+  if (q.art === "buchstabe") return `<div class="abc">${L.BUCHSTABEN.map((b) => `<button type="button" data-wert="${b}" ${d}>${b}</button>`).join("")}</div>`;
+  if (q.art === "zahl" || q.art === "nearest") return `<div class="anzeige" id="zahl" aria-live="polite"></div><div class="tasten">${["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "⌫"].map((k) => `<button type="button" data-taste="${k}" ${d} ${k === "⌫" ? 'aria-label="Löschen"' : ""}>${k}</button>`).join("")}</div><button type="button" class="prim breit" data-senden="zahl" ${d}>Antwort senden</button>`;
+  if (q.art === "reihenfolge") return `<p class="muted small">Tippe in der richtigen Reihenfolge. Nochmal tippen nimmt es zurück.</p><div class="wahl">${q.antworten.map((x, i) => `<button type="button" class="opt" data-folge="${i}" ${d}><b></b><span>${esc(x)}</span></button>`).join("")}</div><button type="button" class="prim breit" data-senden="folge" disabled>Reihenfolge senden</button>`;
+  return "";
+}
+function zeichneEingabe(q) {
+  const zf = $("#zahl"); if (zf) zf.textContent = (eingabe.zahl || " ") + (eingabe.zahl && q.einheit ? " " + q.einheit : "");
+  const zs = $("[data-senden=zahl]"); if (zs) zs.disabled = !L.zahl(eingabe.zahl) && L.zahl(eingabe.zahl) !== 0;
+  document.querySelectorAll("[data-folge]").forEach((b) => { const k = eingabe.folge.indexOf(+b.dataset.folge); b.querySelector("b").textContent = k >= 0 ? k + 1 : ""; b.classList.toggle("an", k >= 0); });
+  const fs = $("[data-senden=folge]"); if (fs) fs.disabled = eingabe.folge.length !== q.antworten.length;
+}
+function laufeZeit(id) {
+  const gesamt = (z.pub.dauer || L.STANDARD.dauer) * 1000;
+  const schritt = () => {
+    const rest = Math.max(0, gesamt - (performance.now() - seit[id])), b = $("#balken"), t = $("#sek");
+    if (b) b.style.transform = `scaleX(${rest / gesamt})`; if (t) t.textContent = Math.ceil(rest / 1000) + " s";
+    if (rest > 0 && z.pub.state === "open" && z.pub.q?.id === id) zeitRaf = requestAnimationFrame(schritt);
+  };
+  schritt();
+}
+async function sende(wert) {
+  const q = z.pub.q, id = q?.id; if (!id || meine[id] || z.pub.state !== "open") return;
+  const ms = Math.round(Math.min(performance.now() - (seit[id] || performance.now()), (z.pub.dauer || 20) * 1000));
+  document.querySelectorAll(".eingabe button").forEach((b) => { b.disabled = true; });
+  try { await set(ref(db, `live/${code}/answers/${id}/${z.uid}`), { value: wert, ms }); meine[id] = { value: wert, ms }; }
+  catch { z.fehler = "Die Antwort kam nicht mehr an, die Zeit war wohl schon um."; meine[id] = null; setTimeout(() => { z.fehler = ""; }, 4000); }
+  male();
+}
+
+// ---------- Buzzer ----------
+function buzzer(kopfz, pos, txt, pid) {
+  const p = z.pub, st = p.state, sperre = p.locks?.[z.uid], bid = p.buzzId;
+  if (st === "solved") { const r = p.reveal || {}, w = p.buzz; return { key: `bz-solved-${bid}-${JSON.stringify([r, w])}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi ${w ? "gut" : "nix"}">${w ? (w.uid === z.uid ? "✓" : "★") : "–"}</span><h1>${w ? (w.uid === z.uid ? "Richtig, stark!" : `${esc(w.name)} hat es gewusst`) : "Keiner wusste es"}</h1><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p></div>`) };
+  }
+  if (st === "buzzed" && p.buzz) {
+    if (p.buzz.uid === z.uid) { if (geblitzt !== bid) { geblitzt = bid; const b = $("#blitz"); b.classList.remove("an"); void b.offsetWidth; b.classList.add("an"); navigator.vibrate?.([150, 80, 150]); } return { key: `bz-ich-${bid}`, html: seite(`${kopfz}${pos}<div class="mitte"><h1 class="gross orange">Du bist dran!</h1><p class="muted">Sag laut Deine Antwort.</p></div>`) }; }
+    return { key: `bz-er-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1 class="gross">${esc(p.buzz.name)}</h1><p class="muted">ist dran</p></div>`) };
+  }
+  if (sperre) return { key: `bz-sperre-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><span class="bigi schlecht">✗</span><h1>Gesperrt</h1><p class="muted">Falsche Antwort. Gesperrt bis einschließlich Frage ${sperre.bis + 1}.</p></div>`) };
+  if (gebuzzt[bid]) return { key: `bz-warte-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1>Gebuzzert!</h1><p class="muted">Mal sehen, wer schneller war …</p></div>`) };
+  return { key: `bz-frei-${bid}-${!!bild[p.q.id]}`, html: seite(`${kopfz}${pos}${txt}<button type="button" class="buzz" data-buzz>BUZZ</button>`) };
+}
+async function buzz() {
+  const bid = z.pub.buzzId; if (!bid || gebuzzt[bid] || !["buzz", "buzzed"].includes(z.pub.state)) return;
+  gebuzzt[bid] = true; male();
+  try { await set(ref(db, `live/${code}/buzzes/${bid}/${z.uid}`), serverTimestamp()); } catch { gebuzzt[bid] = false; male(); }
+}
+
+// ---------- Bedienen ----------
+document.addEventListener("submit", (e) => { if (e.target.id !== "codeform") return; e.preventDefault(); const c = L.spielcode($("#code").value); if (c.length < 4) { z.fehler = "Bitte den vollständigen Code eingeben."; return male(); } z.fehler = ""; verbinde(c); });
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || b.disabled) return;
+  if (b.dataset.pid) {
+    b.disabled = true; z.fehler = "";
+    try { await set(ref(db, `live/${code}/claims/${b.dataset.pid}`), z.uid); } catch { z.fehler = "Dieser Name ist leider schon vergeben. Sag es dem Host."; male(); }
+    return;
+  }
+  if (b.dataset.wert) return sende(b.dataset.wert);
+  if (b.dataset.buzz !== undefined) return buzz();
+  const q = z.pub.q; if (!q) return;
+  if (b.dataset.taste) { const k = b.dataset.taste; if (k === "⌫") eingabe.zahl = eingabe.zahl.slice(0, -1); else if (eingabe.zahl.length < 12 && !(k === "," && eingabe.zahl.includes(","))) eingabe.zahl += k; return zeichneEingabe(q); }
+  if (b.dataset.folge !== undefined) { const i = +b.dataset.folge; eingabe.folge = eingabe.folge.includes(i) ? eingabe.folge.filter((x) => x !== i) : [...eingabe.folge, i]; return zeichneEingabe(q); }
+  if (b.dataset.senden === "zahl" && eingabe.zahl) return sende(eingabe.zahl);
+  if (b.dataset.senden === "folge") return sende(eingabe.folge.join(","));
+});
+// Neue Version: nur melden, wenn gerade keine Frage läuft
+const meins = document.querySelector('meta[name="sqz-build"]').content;
+async function pruefe() {
+  if (document.querySelector(".neu") || z.pub.phase === "frage") return;
+  try { const { build } = await (await fetch(new URL("../../version.json", import.meta.url), { cache: "no-store" })).json(); if (!(build > meins)) return;
+    const b = document.createElement("button"); b.type = "button"; b.className = "neu"; b.textContent = "Neue Version, hier tippen"; b.onclick = () => location.reload(); document.body.append(b); } catch { /* offline */ }
+}
+setInterval(pruefe, 120000);
+male();
