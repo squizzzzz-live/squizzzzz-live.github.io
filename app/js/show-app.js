@@ -1,14 +1,14 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Noch ohne QLab, Filme, Töne, Leinwand, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612062039";
-import { kopf } from "./kopf.js?v=202612062039";
-import { setzeOrdner } from "./ordner.js?v=202612062039";
-import * as A from "./abend-werk.js?v=202612062039";
-import * as S from "./spieler-werk.js?v=202612062039";
-import { oeffne, datei, altesBild } from "./fragen-werk.js?v=202612062039";
-import * as L from "./live.js?v=202612062039";
-import * as W from "./show-werk.js?v=202612062039";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612062039";
+import { isMac, mac, readBlob } from "./mac.js?v=202612062044";
+import { kopf } from "./kopf.js?v=202612062044";
+import { setzeOrdner } from "./ordner.js?v=202612062044";
+import * as A from "./abend-werk.js?v=202612062044";
+import * as S from "./spieler-werk.js?v=202612062044";
+import { oeffne, datei, altesBild } from "./fragen-werk.js?v=202612062044";
+import * as L from "./live.js?v=202612062044";
+import * as W from "./show-werk.js?v=202612062044";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612062044";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -151,7 +151,7 @@ function weiter() {
   const nx = W.naechster(s.plan, s.st); if (!nx) return;
   const extra = {};
   if (nx.phase === "time") extra.seit = Date.now();
-  let n = W.gehe(s.plan, s.st, { ...nx, ...extra }, { antworten: s.answers, pidByUid: pidByUid(), key: nx.phase === "sol" ? handyFrage().key : null });
+  let n = W.gehe(s.plan, s.st, { ...nx, ...extra }, { antworten: s.answers, pidByUid: pidByUid(), key: nx.phase === "sol" || (nx.phase === "fast" && s.st.phase === "time") ? handyFrage().key : null });
   if (n.phase !== "time") delete n.seit;
   s.hist.push(s.st); s.hist = s.hist.slice(-200); s.st = n;
   vorbereiten(n); zeichne(); veroeffentliche();
@@ -159,15 +159,15 @@ function weiter() {
 /** Bild einer Frage schon hochladen, wenn sie gleich kommt. */
 function vorbereiten(st) { if (["show", "open"].includes(st.phase)) bildHoch(st).then((neu) => { if (neu && s.st === st) veroeffentliche(); }); }
 function rf(gut) { const n = gut ? W.richtigGebuzzert(s.st) : W.falschGebuzzert(s.st); if (!n) return; s.hist.push(s.st); s.st = n; zeichne(); veroeffentliche(); }
-function springe(patch) { s.hist.push(s.st); s.st = W.gehe(s.plan, s.st, { ...patch, zu: false }); vorbereiten(s.st); zeichne(); veroeffentliche(); }
+function springe(patch) { s.hist.push(s.st); s.st = W.gehe(s.plan, s.st, { ...patch, zu: false, ...(patch.phase === "time" ? { seit: Date.now() } : {}) }); if (s.st.phase !== "time") delete s.st.seit; vorbereiten(s.st); zeichne(); veroeffentliche(); }
 const TUN = {
   login: () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => { s.fehler = "Anmeldung fehlgeschlagen: " + (e.code || e.message); zeichne(); }),
   weiter, richtig: () => rf(true), falsch: () => rf(false),
   zurueck: () => { if (!s.hist.length) return; s.st = s.hist.pop(); zeichne(); veroeffentliche(); },
   skip: () => { const n = s.st.bi + 1 < s.plan.length ? { bi: s.st.bi + 1, phase: W.erster(s.plan[s.st.bi + 1].block), qi: 0, locks: {} } : { phase: "aus" }; springe(n); },
   sprung: (v) => { const i = +v; if (i === s.st.bi) return; if (confirm(`Zu „${s.plan[i].block.title}“ wechseln? Der laufende Block wird verlassen.`)) springe({ bi: i, phase: W.erster(s.plan[i].block), qi: 0, locks: {} }); },
-  vor: () => { const e = eintrag(); if (s.st.qi + 1 < (e.fragen?.length || 0)) springe({ qi: s.st.qi + 1, phase: W.frageStart(e.fragen[s.st.qi + 1]) }); },
-  rueck: () => { const e = eintrag(); if (s.st.qi > 0) springe({ qi: s.st.qi - 1, phase: W.frageStart(e.fragen[s.st.qi - 1]) }); },
+  vor: () => { const e = eintrag(); if (s.st.qi + 1 < (e.fragen?.length || 0)) springe({ qi: s.st.qi + 1, phase: W.frageStart(e.fragen[s.st.qi + 1], e.block) }); },
+  rueck: () => { const e = eintrag(); if (s.st.qi > 0) springe({ qi: s.st.qi - 1, phase: W.frageStart(e.fragen[s.st.qi - 1], e.block) }); },
   beenden: () => { if (confirm("Runde wirklich vorzeitig beenden? Die restlichen Fragen werden übersprungen.")) springe({ phase: "end" }); },
   plus: (v) => stelle(v, +1), minus: (v) => stelle(v, -1),
   ansicht: () => { s.ansicht = s.ansicht === "team" ? "spieler" : "team"; zeichne(); },
@@ -195,16 +195,20 @@ function info() {
   if (p === "show") return { nr: "3a", titel: `Frage ${nr} zeigen`, hilfe: "Frage steht auf den Handys, Antworten noch gesperrt. misterQ liest vor.", handy: [`Frage ${nr}`, "Frage sichtbar, Antwortfelder noch gesperrt."] };
   if (p === "time") return { nr: "3b", titel: st.zu ? "Zeit ist um" : "Zeit läuft", hilfe: st.zu ? "Die Antworten sind zu. WEITER zeigt die Lösung." : `Countdown ${st.dauer} s auf den Handys. WEITER schließt vorzeitig und zeigt die Lösung.`, handy: [st.zu ? "Zeit ist um" : "Antworten!", st.zu ? "" : `Countdown ${st.dauer} s läuft.`] };
   if (p === "sol") { const w = st.wertung, t = w?.treffer.length || 0; return { nr: "5a", titel: `Lösung Frage ${nr}`, hilfe: f.art === "nearest" ? (t ? `Am nächsten dran: ${w.treffer.map(wer).join(", ")}. ${st.pts} Punkte.` : "Keine gültige Zahl abgegeben.") : `${t} von ${w?.zahl || 0} richtig, je ${st.pts} Punkte verbucht.`, handy: ["Lösung", "Jeder sieht, ob er richtig lag."] }; }
-  if (p === "fast") { const sn = st.wertung?.schnellster; return { nr: "5b", titel: sn ? (f.art === "nearest" ? `Am nächsten und am schnellsten: ${wer(sn.pid)}` : `Die schnellste Kuh: ${wer(sn.pid)}`) : "Niemand lag richtig", hilfe: sn ? `${L.sek(sn.ms)}. ${st.speed} Punkte für die schnellste Antwort.` : "Keine Punkte für die schnellste Antwort.", handy: [sn ? wer(sn.pid) : "niemand", sn ? "war am schnellsten." : ""] }; }
+  if (p === "fast") {
+    const sn = st.wertung?.schnellster, t = st.wertung?.treffer.length || 0;
+    // Auflösung in einem Schritt: hier steht auch, wie viele richtig lagen
+    const vorab = W.schalter(b).zwei ? "" : f.art === "nearest" ? (t ? `Am nächsten dran: ${st.wertung.treffer.map(wer).join(", ")}, je ${st.pts} Punkte. ` : "Keine gültige Zahl abgegeben. ") : `${t} von ${st.wertung?.zahl || 0} richtig, je ${st.pts} Punkte. `;
+    return { nr: "5b", titel: sn ? (f.art === "nearest" ? `Am nächsten und am schnellsten: ${wer(sn.pid)}` : `Die schnellste Kuh: ${wer(sn.pid)}`) : "Niemand lag richtig", hilfe: vorab + (sn ? `${L.sek(sn.ms)}. ${st.speed} Punkte für die schnellste Antwort.` : "Keine Punkte für die schnellste Antwort."), handy: [sn ? wer(sn.pid) : "niemand", sn ? "war am schnellsten." : ""] }; }
   if (p === "open") return { nr: "3", titel: `Frage ${nr} läuft, Buzzer frei`, hilfe: "Warte auf den ersten Buzz. WEITER, wenn es keiner weiß: dann kommt die Auflösung ohne Punkte.", handy: ["BUZZ", "Alle sehen den großen Buzzer."] };
   if (p === "buzzed") return { nr: "4", titel: `Buzz: ${wer(st.buzz.pid)} ist dran`, hilfe: "Antwort anhören, dann R oder F.", handy: [`${wer(st.buzz.pid)} ist dran`, "Bei ihm blitzt der Bildschirm orange, die anderen sehen den Namen."] };
   if (p === "solved") return { nr: "5", titel: st.buzz ? `Richtig: ${wer(st.buzz.pid)}` : "Keiner wusste es", hilfe: st.buzz ? `${st.pts} Punkte für ${wer(st.buzz.pid)}.` : "Auflösung ohne Punkte.", handy: [st.buzz ? `${wer(st.buzz.pid)} hat es gewusst` : "Auflösung", "Auf allen Handys."] };
   return { nr: "", titel: "", hilfe: "", handy: ["", ""] };
 }
-function kurz(st) {
+function kurz(st, vorher = null) {
   if (!st) return "Ende der Show";
   const e = s.plan[st.bi], f = e?.fragen?.[st.qi], nr = st.qi + 1;
-  return { aus: "Show beenden", block: e?.block.title, check: "Zur Siegerverkündung", intro: "Runde " + (e?.block.title || ""), end: "Runde beenden", show: `Frage ${nr} zeigen`, time: "Zeit starten", sol: "Lösung zeigen", fast: f?.art === "nearest" ? "Nächsten zeigen" : "Schnellste Kuh zeigen", open: `Frage ${nr} starten`, solved: "Auflösung" }[st.phase] || "";
+  return { aus: "Show beenden", block: e?.block.title, check: "Zur Siegerverkündung", intro: "Runde " + (e?.block.title || ""), end: "Runde beenden", show: `Frage ${nr} zeigen`, time: vorher === "show" ? "Zeit starten" : `Frage ${nr} mit Zeit starten`, sol: "Lösung zeigen", fast: vorher === "time" ? (f?.art === "nearest" ? "Lösung und Nächsten zeigen" : "Lösung und Schnellste Kuh zeigen") : f?.art === "nearest" ? "Nächsten zeigen" : "Schnellste Kuh zeigen", open: `Frage ${nr} starten`, solved: "Auflösung" }[st.phase] || "";
 }
 
 // ---------- Zeichnen ----------
@@ -237,7 +241,7 @@ function seite(oben) {
     ${gesperrt.length && f?.art === "buzzin" ? `<p class="warn">Gesperrt bis einschließlich nächster Frage: ${esc(gesperrt.join(", "))}</p>` : ""}
     ${inFrage && f.art !== "buzzin" && ["time", "sol", "fast"].includes(st.phase) ? `<div class="antw"><span id="geantwortet">${geantwortet} von ${on.size} haben geantwortet</span>${rest !== null ? `<b id="rest">${rest} s</b>` : ""}</div>` : ""}
     ${st.phase === "check" ? rangliste(true) : ""}</section>`;
-  const knoepfe = `<div class="wbar"><button type="button" class="weiter" data-a="weiter" ${nx ? "" : "disabled"}><span>Weiter, Leertaste</span><b>${esc(nx ? kurz({ ...st, ...nx }) : st.phase === "buzzed" ? "Erst R oder F" : "Ende der Show")}</b></button>
+  const knoepfe = `<div class="wbar"><button type="button" class="weiter" data-a="weiter" ${nx ? "" : "disabled"}><span>Weiter, Leertaste</span><b>${esc(nx ? kurz({ ...st, ...nx }, st.phase) : st.phase === "buzzed" ? "Erst R oder F" : "Ende der Show")}</b></button>
     ${f?.art === "buzzin" && ["open", "buzzed"].includes(st.phase) ? `<button type="button" class="rf r" data-a="richtig" ${st.phase === "buzzed" ? "" : "disabled"}><b>R</b><span>Richtig</span></button><button type="button" class="rf f" data-a="falsch" ${st.phase === "buzzed" ? "" : "disabled"}><b>F</b><span>Falsch</span></button>` : ""}</div>
     <div class="row nav2">${runde && e.fragen?.length && !["intro", "end"].includes(st.phase) ? `<button type="button" class="quiet" data-a="rueck" ${st.qi ? "" : "disabled"}>◀ Vorherige Frage</button><button type="button" class="quiet" data-a="vor" ${st.qi + 1 < e.fragen.length ? "" : "disabled"}>Nächste Frage ▶</button><button type="button" class="quiet" data-a="beenden">Runde vorzeitig beenden</button>` : ""}<span style="flex:1"></span>
       <button type="button" class="quiet" data-a="zurueck" ${s.hist.length ? "" : "disabled"}>Zurück</button><button type="button" class="quiet" data-a="skip" ${st.phase === "aus" ? "disabled" : ""}>Block überspringen</button><button type="button" class="quiet o" data-a="vonvorn">Show von vorn</button></div>`;

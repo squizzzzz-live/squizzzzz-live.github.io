@@ -25,6 +25,7 @@
 
    - `node run-neu.cjs`: Fragenmanager, neues Deck entwickeln (neues und vorhandenes SQUIZZZzZ), nutzt `mac-fake.cjs`
 
+   - `node run-werk.mjs`: Show-Ablauf ohne Browser, Rundenschalter „Zeit getrennt starten“ und „Auflösung in zwei Schritten“ mit Punkten
    - `node run-live.cjs`: neue Plattform, Spieler anlegen und Show mit vier Handys (alle sechs Fragearten, Buzzin mit Sperre, Neuladen des Pults, Siegerwertung gewichtet), nutzt `mac-fake.cjs` und die nachgebaute Datenbank
 
    Erwartet wird am Ende `ERRORS []`. Bildschirmfotos landen in `tests/e2e/shots/`.

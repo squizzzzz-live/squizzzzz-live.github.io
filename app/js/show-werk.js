@@ -1,11 +1,17 @@
 // Show am Abend: der Ablauf als reine Zustandsmaschine, ohne Oberfläche und ohne Datenbank, damit er sich testen lässt.
 // Ein Schritt nach dem anderen, wie im Entwurf: Runde = Titel, je Frage die Schritte ihrer Art, am Ende „Runde beendet“.
-import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612062039";
+import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612062044";
 
 /** Erster Schritt eines Blocks. */
 export const erster = (b) => (b.type === "runde" ? "intro" : b.type === "sieger" ? "check" : "block");
-/** Erster Schritt einer Frage. */
-export const frageStart = (f) => (f.art === "buzzin" ? "open" : "show");
+/**
+ * Rundenschalter aus „Abend vorbereiten“ (Block.settings), Standard jeweils an.
+ * zeit: erst die Frage zeigen, dann mit WEITER die Zeit starten; aus = Frage und Zeit starten zusammen.
+ * zwei: erst die Lösung, dann die schnellste Kuh; aus = beides in einem Schritt.
+ */
+export const schalter = (b) => ({ zeit: b?.settings?.zeit ?? true, zwei: b?.settings?.zwei ?? true });
+/** Erster Schritt einer Frage. b: Block der Runde (für den Schalter „zeit“). */
+export const frageStart = (f, b) => (f.art === "buzzin" ? "open" : schalter(b).zeit ? "show" : "time");
 
 export function neuerStand() { return { v: 1, bi: 0, phase: null, qi: 0, pts: STANDARD.punkte, speed: STANDARD.schnellste, dauer: STANDARD.dauer, pp: {}, locks: {}, buzzN: 0, buzz: null, zu: false, wertung: null, ende: false }; }
 
@@ -19,21 +25,24 @@ export function naechster(plan, st) {
   const blockWeiter = () => (st.bi + 1 < plan.length ? { bi: st.bi + 1, phase: erster(plan[st.bi + 1].block), qi: 0, locks: {} } : { phase: "aus", ende: true });
   if (p === "aus") return null;
   if (p === "block" || p === "check" || p === "end") return blockWeiter();
-  if (p === "intro") return e.fragen?.length ? { phase: frageStart(e.fragen[0]), qi: 0 } : blockWeiter();
-  const naechsteFrage = () => (st.qi + 1 < e.fragen.length ? { phase: frageStart(e.fragen[st.qi + 1]), qi: st.qi + 1 } : { phase: "end" });
+  if (p === "intro") return e.fragen?.length ? { phase: frageStart(e.fragen[0], b), qi: 0 } : blockWeiter();
+  const naechsteFrage = () => (st.qi + 1 < e.fragen.length ? { phase: frageStart(e.fragen[st.qi + 1], b), qi: st.qi + 1 } : { phase: "end" });
   if (f?.art === "buzzin") {
     if (p === "open") return { phase: "solved", buzz: null };          // keiner wusste es
     if (p === "solved") return naechsteFrage();
     return null;                                                       // buzzed: erst R oder F
   }
   if (p === "show") return { phase: "time", zu: false };
-  if (p === "time") return { phase: "sol", zu: true };
+  if (p === "time") return schalter(b).zwei ? { phase: "sol", zu: true } : { phase: "fast", zu: true };
   if (p === "sol") return { phase: "fast" };
   if (p === "fast") return naechsteFrage();
   return null;
 }
 
-/** Neuen Stand bilden. Punkte werden beim Betreten von „sol“ und „fast“ verbucht. antworten: { uid: { value, ms } }. */
+/**
+ * Neuen Stand bilden. Punkte werden beim Betreten von „sol“ und „fast“ verbucht; geht es ohne „sol“ direkt
+ * von „time“ nach „fast“ (Auflösung in einem Schritt), wird dort beides verbucht. antworten: { uid: { value, ms } }.
+ */
 export function gehe(plan, st, patch, { antworten = {}, pidByUid = {}, key = null } = {}) {
   const n = { ...st, ...patch, pp: { ...st.pp }, locks: { ...(patch.locks ?? st.locks) } };
   const neueFrage = patch.bi !== undefined || (patch.qi !== undefined && patch.qi !== st.qi);
@@ -42,7 +51,8 @@ export function gehe(plan, st, patch, { antworten = {}, pidByUid = {}, key = nul
   if (neueFrage) for (const [uid, l] of Object.entries(n.locks)) if (patch.bi !== undefined || l.bis < n.qi) delete n.locks[uid];
   if (n.phase === "open" && st.phase !== "open") n.buzzN = (st.buzzN || 0) + 1;
   const f = plan[n.bi]?.fragen?.[n.qi];
-  if (n.phase === "sol" && f && KEYPAD.has(f.art)) {
+  const auswerten = n.phase === "sol" || (n.phase === "fast" && st.phase === "time");
+  if (auswerten && f && KEYPAD.has(f.art)) {
     const w = werte(f.art, key, antworten, pidByUid);
     n.wertung = { treffer: w.treffer, schnellster: w.schnellster, je: w.je, zahl: Object.keys(w.je).length };
     for (const pid of w.treffer) n.pp[pid] = (n.pp[pid] || 0) + n.pts;

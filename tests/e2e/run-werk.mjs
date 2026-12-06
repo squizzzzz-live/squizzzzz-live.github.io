@@ -1,0 +1,50 @@
+// Show-Ablauf ohne Browser: Rundenschalter „Zeit getrennt starten“ und „Auflösung in zwei Schritten“.
+// Aufruf: node run-werk.mjs (aus tests/e2e)
+import * as W from "../../app/js/show-werk.js";
+
+let fehler = 0, n = 0;
+const ok = (b, t) => { n++; if (!b) { fehler++; console.log("FEHLER:", t); } };
+
+const frage = { art: "multiplechoice", text: "Testfrage", antworten: ["a", "b", "c"], richtig: 1 };
+const runde = (settings) => [{ block: { id: "r1", type: "runde", title: "Test", settings }, fragen: [frage, frage] }];
+const pid = { u1: "p1", u2: "p2" };
+const antworten = { u1: { value: "B", ms: 900 }, u2: { value: "B", ms: 400 } };
+
+// Durchlauf: von intro bis Rundenende, gibt die Phasen zurück
+function lauf(plan) {
+  let st = { ...W.neuerStand(), phase: "intro" }; const phasen = [];
+  for (let i = 0; i < 20; i++) {
+    const nx = W.naechster(plan, st); if (!nx) break;
+    st = W.gehe(plan, st, nx, { antworten, pidByUid: pid, key: 1 });
+    phasen.push(st.qi + ":" + st.phase);
+    if (st.phase === "end") break;
+  }
+  return { phasen, st };
+}
+
+// Standard (beide an): Frage zeigen, Zeit, Lösung, Schnellste
+let r = lauf(runde(undefined));
+ok(r.phasen.join(" ") === "0:show 0:time 0:sol 0:fast 1:show 1:time 1:sol 1:fast 1:end", "Standard: " + r.phasen.join(" "));
+ok(r.st.pp.p1 === 8 && r.st.pp.p2 === 16, "Standard Punkte: " + JSON.stringify(r.st.pp));
+
+// Zeit nicht getrennt: Frage startet gleich mit Zeit
+r = lauf(runde({ zeit: false }));
+ok(r.phasen.join(" ") === "0:time 0:sol 0:fast 1:time 1:sol 1:fast 1:end", "zeit aus: " + r.phasen.join(" "));
+ok(r.st.pp.p1 === 8 && r.st.pp.p2 === 16, "zeit aus Punkte: " + JSON.stringify(r.st.pp));
+
+// Auflösung in einem Schritt: Lösung und Schnellste zusammen, Punkte gleich
+r = lauf(runde({ zwei: false }));
+ok(r.phasen.join(" ") === "0:show 0:time 0:fast 1:show 1:time 1:fast 1:end", "zwei aus: " + r.phasen.join(" "));
+ok(r.st.pp.p1 === 8 && r.st.pp.p2 === 16, "zwei aus Punkte: " + JSON.stringify(r.st.pp));
+ok(r.st.wertung?.schnellster?.pid === "p2", "zwei aus Schnellster");
+
+// Beides aus
+r = lauf(runde({ zeit: false, zwei: false }));
+ok(r.phasen.join(" ") === "0:time 0:fast 1:time 1:fast 1:end", "beides aus: " + r.phasen.join(" "));
+ok(r.st.pp.p1 === 8 && r.st.pp.p2 === 16, "beides aus Punkte: " + JSON.stringify(r.st.pp));
+
+// frageStart für Springen
+ok(W.frageStart(frage, { settings: { zeit: false } }) === "time" && W.frageStart(frage, {}) === "show" && W.frageStart({ art: "buzzin" }, { settings: { zeit: false } }) === "open", "frageStart");
+
+console.log(`${n} Prüfungen, ${fehler} Fehler`);
+process.exit(fehler ? 1 : 0);
