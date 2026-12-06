@@ -1,6 +1,6 @@
 // Show am Abend: der Ablauf als reine Zustandsmaschine, ohne Oberfläche und ohne Datenbank, damit er sich testen lässt.
 // Ein Schritt nach dem anderen, wie im Entwurf: Runde = Titel, je Frage die Schritte ihrer Art, am Ende „Runde beendet“.
-import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612062044";
+import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612062050";
 
 /** Erster Schritt eines Blocks. */
 export const erster = (b) => (b.type === "runde" ? "intro" : b.type === "sieger" ? "check" : "block");
@@ -10,10 +10,16 @@ export const erster = (b) => (b.type === "runde" ? "intro" : b.type === "sieger"
  * zwei: erst die Lösung, dann die schnellste Kuh; aus = beides in einem Schritt.
  */
 export const schalter = (b) => ({ zeit: b?.settings?.zeit ?? true, zwei: b?.settings?.zwei ?? true });
-/** Erster Schritt einer Frage. b: Block der Runde (für den Schalter „zeit“). */
-export const frageStart = (f, b) => (f.art === "buzzin" ? "open" : schalter(b).zeit ? "show" : "time");
+/** Erster Schritt einer Frage. b: Block der Runde, zeit: Schalter für genau diese Frage (sonst der der Runde). */
+export const frageStart = (f, b, zeit = schalter(b).zeit) => (f.art === "buzzin" ? "open" : zeit ? "show" : "time");
+/**
+ * Schalter je Frage (am Abend im Pult änderbar, sonst gilt die Runde):
+ * st.zwei für die laufende Frage, st.zeitN für die Frage, die WEITER als Nächstes startet.
+ */
+export const zweiJetzt = (plan, st) => st.zwei ?? schalter(plan[st.bi]?.block).zwei;
+export const zeitNaechste = (plan, st) => st.zeitN ?? schalter(plan[st.bi]?.block).zeit;
 
-export function neuerStand() { return { v: 1, bi: 0, phase: null, qi: 0, pts: STANDARD.punkte, speed: STANDARD.schnellste, dauer: STANDARD.dauer, pp: {}, locks: {}, buzzN: 0, buzz: null, zu: false, wertung: null, ende: false }; }
+export function neuerStand() { return { v: 1, bi: 0, phase: null, qi: 0, pts: STANDARD.punkte, speed: STANDARD.schnellste, dauer: STANDARD.dauer, pp: {}, locks: {}, buzzN: 0, buzz: null, zu: false, wertung: null, ende: false, zwei: null, zeitN: null }; }
 
 /**
  * Nächster Schritt oder null, wenn WEITER gerade nichts tut.
@@ -25,15 +31,16 @@ export function naechster(plan, st) {
   const blockWeiter = () => (st.bi + 1 < plan.length ? { bi: st.bi + 1, phase: erster(plan[st.bi + 1].block), qi: 0, locks: {} } : { phase: "aus", ende: true });
   if (p === "aus") return null;
   if (p === "block" || p === "check" || p === "end") return blockWeiter();
-  if (p === "intro") return e.fragen?.length ? { phase: frageStart(e.fragen[0], b), qi: 0 } : blockWeiter();
-  const naechsteFrage = () => (st.qi + 1 < e.fragen.length ? { phase: frageStart(e.fragen[st.qi + 1], b), qi: st.qi + 1 } : { phase: "end" });
+  const zeit = zeitNaechste(plan, st);
+  if (p === "intro") return e.fragen?.length ? { phase: frageStart(e.fragen[0], b, zeit), qi: 0 } : blockWeiter();
+  const naechsteFrage = () => (st.qi + 1 < e.fragen.length ? { phase: frageStart(e.fragen[st.qi + 1], b, zeit), qi: st.qi + 1 } : { phase: "end" });
   if (f?.art === "buzzin") {
     if (p === "open") return { phase: "solved", buzz: null };          // keiner wusste es
     if (p === "solved") return naechsteFrage();
     return null;                                                       // buzzed: erst R oder F
   }
   if (p === "show") return { phase: "time", zu: false };
-  if (p === "time") return schalter(b).zwei ? { phase: "sol", zu: true } : { phase: "fast", zu: true };
+  if (p === "time") return zweiJetzt(plan, st) ? { phase: "sol", zu: true } : { phase: "fast", zu: true };
   if (p === "sol") return { phase: "fast" };
   if (p === "fast") return naechsteFrage();
   return null;
@@ -46,6 +53,8 @@ export function naechster(plan, st) {
 export function gehe(plan, st, patch, { antworten = {}, pidByUid = {}, key = null } = {}) {
   const n = { ...st, ...patch, pp: { ...st.pp }, locks: { ...(patch.locks ?? st.locks) } };
   const neueFrage = patch.bi !== undefined || (patch.qi !== undefined && patch.qi !== st.qi);
+  // Eine Frage beginnt (auch Frage 1 nach dem Rundentitel): Schalter je Frage gelten wieder wie die Runde
+  if (patch.qi !== undefined || patch.bi !== undefined) { n.zwei = null; n.zeitN = null; }
   if (neueFrage) { n.pts = STANDARD.punkte; n.speed = STANDARD.schnellste; n.dauer = STANDARD.dauer; n.wertung = null; n.buzz = null; n.zu = false; }
   // Sperren gelten bis einschließlich der nächsten Frage
   if (neueFrage) for (const [uid, l] of Object.entries(n.locks)) if (patch.bi !== undefined || l.bis < n.qi) delete n.locks[uid];

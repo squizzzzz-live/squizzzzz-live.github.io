@@ -90,9 +90,14 @@ const ABEND = '_App/Abende/Testabend.json';
   let st = (await db()).private.stand; ok('Punkte MC', st.pp[ANNA] === 8 && st.pp[BEN] === 4 && !st.pp[CARLA], JSON.stringify(st.pp));
   await shot(pult, '3-schnellste');
 
-  // F2 Buchstabe: Punkte für diese Frage auf 5 stellen
-  await weiter(); await klick('[data-a=plus][data-v=pts]'); ok('Punkte 5', (await db()).private.stand.pts === 5);
-  await weiter(); await tippe('Carla', '[data-wert=K]'); await tippe('Dora', '[data-wert=X]'); await warte(pult, '2 von 4'); await weiter(); await weiter();
+  // F2 Buchstabe, Schalter je Frage im Pult: Zeit gleich mit starten, Auflösung in einem Schritt, Punkte 5
+  await klick('[data-a=zeitN]'); ok('Schalter Zeit', (await text()).includes('Frage 2 mit Zeit starten'), await text());
+  await weiter(); ok('F2 startet mit Zeit', (await db()).private.stand.phase === 'time' && await warte(handys.Carla, ' s') && !(await handys.Carla.isDisabled('[data-wert=K]')));
+  await klick('[data-a=plus][data-v=pts]'); ok('Punkte 5', (await db()).private.stand.pts === 5);
+  await klick('[data-a=plus][data-v=dauer]'); ok('Zeit läuft und ist verlängert', (await db()).private.stand.dauer === 25);
+  await klick('[data-a=zwei]'); ok('Schalter Auflösung', (await text()).includes('Lösung und Schnellste Kuh zeigen'), await text());
+  await tippe('Carla', '[data-wert=K]'); await tippe('Dora', '[data-wert=X]'); await warte(pult, '2 von 4'); await weiter();
+  ok('Auflösung in einem Schritt', (await text()).includes('1 von 2 richtig') && (await text()).includes('Die schnellste Kuh: Carla') && await warte(handys.Carla, 'Die schnellste Kuh'), await text());
   st = (await db()).private.stand; ok('Punkte Buchstabe', st.pp[CARLA] === 9 && !st.pp[DORA] && st.pts === 5, JSON.stringify(st));
 
   // F3 Zahl mit Tausenderpunkt und Komma: Ben „1234“, Dora „1234,0“, Anna „1235“

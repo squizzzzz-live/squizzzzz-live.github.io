@@ -1,14 +1,14 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Noch ohne QLab, Filme, Töne, Leinwand, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612062044";
-import { kopf } from "./kopf.js?v=202612062044";
-import { setzeOrdner } from "./ordner.js?v=202612062044";
-import * as A from "./abend-werk.js?v=202612062044";
-import * as S from "./spieler-werk.js?v=202612062044";
-import { oeffne, datei, altesBild } from "./fragen-werk.js?v=202612062044";
-import * as L from "./live.js?v=202612062044";
-import * as W from "./show-werk.js?v=202612062044";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612062044";
+import { isMac, mac, readBlob } from "./mac.js?v=202612062050";
+import { kopf } from "./kopf.js?v=202612062050";
+import { setzeOrdner } from "./ordner.js?v=202612062050";
+import * as A from "./abend-werk.js?v=202612062050";
+import * as S from "./spieler-werk.js?v=202612062050";
+import { oeffne, datei, altesBild } from "./fragen-werk.js?v=202612062050";
+import * as L from "./live.js?v=202612062050";
+import * as W from "./show-werk.js?v=202612062050";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612062050";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -170,6 +170,8 @@ const TUN = {
   rueck: () => { const e = eintrag(); if (s.st.qi > 0) springe({ qi: s.st.qi - 1, phase: W.frageStart(e.fragen[s.st.qi - 1], e.block) }); },
   beenden: () => { if (confirm("Runde wirklich vorzeitig beenden? Die restlichen Fragen werden übersprungen.")) springe({ phase: "end" }); },
   plus: (v) => stelle(v, +1), minus: (v) => stelle(v, -1),
+  zwei: () => { s.st = { ...s.st, zwei: !W.zweiJetzt(s.plan, s.st) }; zeichne(); veroeffentliche(); },
+  zeitN: () => { s.st = { ...s.st, zeitN: !W.zeitNaechste(s.plan, s.st) }; zeichne(); veroeffentliche(); },
   ansicht: () => { s.ansicht = s.ansicht === "team" ? "spieler" : "team"; zeichne(); },
   punkte: () => { s.punkteAus = !s.punkteAus; zeichne(); },
   frei: (v) => { if (confirm(`Handy von ${spieler(v)?.name} freigeben? Der Name lässt sich dann neu wählen, z. B. auf einem anderen Handy.`)) remove(ref(db, pfad("claims/" + v))); },
@@ -198,7 +200,7 @@ function info() {
   if (p === "fast") {
     const sn = st.wertung?.schnellster, t = st.wertung?.treffer.length || 0;
     // Auflösung in einem Schritt: hier steht auch, wie viele richtig lagen
-    const vorab = W.schalter(b).zwei ? "" : f.art === "nearest" ? (t ? `Am nächsten dran: ${st.wertung.treffer.map(wer).join(", ")}, je ${st.pts} Punkte. ` : "Keine gültige Zahl abgegeben. ") : `${t} von ${st.wertung?.zahl || 0} richtig, je ${st.pts} Punkte. `;
+    const vorab = W.zweiJetzt(s.plan, st) ? "" : f.art === "nearest" ? (t ? `Am nächsten dran: ${st.wertung.treffer.map(wer).join(", ")}, je ${st.pts} Punkte. ` : "Keine gültige Zahl abgegeben. ") : `${t} von ${st.wertung?.zahl || 0} richtig, je ${st.pts} Punkte. `;
     return { nr: "5b", titel: sn ? (f.art === "nearest" ? `Am nächsten und am schnellsten: ${wer(sn.pid)}` : `Die schnellste Kuh: ${wer(sn.pid)}`) : "Niemand lag richtig", hilfe: vorab + (sn ? `${L.sek(sn.ms)}. ${st.speed} Punkte für die schnellste Antwort.` : "Keine Punkte für die schnellste Antwort."), handy: [sn ? wer(sn.pid) : "niemand", sn ? "war am schnellsten." : ""] }; }
   if (p === "open") return { nr: "3", titel: `Frage ${nr} läuft, Buzzer frei`, hilfe: "Warte auf den ersten Buzz. WEITER, wenn es keiner weiß: dann kommt die Auflösung ohne Punkte.", handy: ["BUZZ", "Alle sehen den großen Buzzer."] };
   if (p === "buzzed") return { nr: "4", titel: `Buzz: ${wer(st.buzz.pid)} ist dran`, hilfe: "Antwort anhören, dann R oder F.", handy: [`${wer(st.buzz.pid)} ist dran`, "Bei ihm blitzt der Bildschirm orange, die anderen sehen den Namen."] };
@@ -231,7 +233,14 @@ function seite(oben) {
   const leiste = `<nav class="leiste" aria-label="Ablauf">${s.plan.map((x, k) => `<button type="button" data-a="sprung" data-v="${k}" class="${k === st.bi && st.phase !== "aus" ? "jetzt" : k < st.bi || st.phase === "aus" ? "war" : ""}" ${k === st.bi ? 'aria-current="step"' : ""} title="${esc(x.block.title)}">${k < st.bi || st.phase === "aus" ? "✓ " : ""}${esc(x.block.title)}</button>`).join("")}</nav>`;
   const art2 = runde ? `RUNDE ${nrRunde} VON ${alleRunden}${art ? " · " + art.toUpperCase() : ""}${inFrage ? ` · FRAGE ${st.qi + 1} VON ${e.fragen.length}` : ""}` : st.phase === "aus" ? "ENDE" : "RAHMEN · " + ({ film: "FILM", mod: "MODERATION", pause: "PAUSE", sieger: "SIEGERVERKÜNDUNG" }[b.type] || "");
   const stepper = (k, label) => `<span class="stp"><span>${label}</span><button type="button" data-a="minus" data-v="${k}" aria-label="${label} weniger">−</button><b>${st[k]}${k === "dauer" ? " s" : ""}</b><button type="button" data-a="plus" data-v="${k}" aria-label="${label} mehr">+</button></span>`;
-  const steppers = inFrage && ["show", "time", "open", "buzzed"].includes(st.phase) ? stepper("pts", "Punkte") + (f.art !== "buzzin" ? stepper("speed", "Schnellste") + (st.phase === "show" ? stepper("dauer", "Zeit") : "") : "") : "";
+  // Zeit: vor dem Start und auch während der Countdown läuft (Handys und Pult rechnen sofort neu)
+  const zeitStellbar = st.phase === "show" || (st.phase === "time" && !st.zu);
+  const steppers = inFrage && ["show", "time", "open", "buzzed"].includes(st.phase) ? stepper("pts", "Punkte") + (f.art !== "buzzin" ? stepper("speed", "Schnellste") + (zeitStellbar ? stepper("dauer", "Zeit") : "") : "") : "";
+  // Rundenschalter je Frage: Auflösung für die laufende Frage, Zeitstart für die Frage, die WEITER als Nächstes startet
+  const schalt = (a, an, text) => `<button type="button" class="schalt" data-a="${a}" aria-pressed="${an}"><i></i>${text}</button>`;
+  const zweiTog = inFrage && f.art !== "buzzin" && ["show", "time"].includes(st.phase) ? schalt("zwei", W.zweiJetzt(s.plan, st), "Auflösung in zwei Schritten") : "";
+  const kommt = nx?.qi !== undefined && ["show", "time"].includes(nx.phase) ? s.plan[nx.bi ?? st.bi]?.fragen?.[nx.qi] : null;
+  const zeitTog = kommt ? schalt("zeitN", W.zeitNaechste(s.plan, st), `Frage ${nx.qi + 1}: Zeit getrennt starten`) : "";
   const geantwortet = Object.keys(s.answers).filter((uid) => pidByUid()[uid]).length, rest = st.phase === "time" && !st.zu && st.seit ? Math.max(0, Math.ceil((st.seit + st.dauer * 1000 - Date.now()) / 1000)) : null;
   const buzzZeiten = st.buzz ? (() => { const l = W.ersterBuzz(s.buzzes, {}, pidByUid())?.alle || []; const t0 = l[0]?.[1]; return l.slice(0, 4).map(([uid, t]) => `${esc(spieler(pidByUid()[uid])?.name)} ${t === t0 ? "" : "+" + L.sek(t - t0)}`).join(" · "); })() : "";
   const gesperrt = Object.values(st.locks).map((l) => spieler(l.pid)?.name).filter(Boolean);
@@ -248,7 +257,7 @@ function seite(oben) {
   const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<button type="button" class="quiet" data-a="frei" data-v="${p.id}" title="Handy freigeben, z. B. bei Handywechsel oder leerem Akku">freigeben</button>` : `<span class="muted small">fehlt noch</span>`}</span>`).join("")}</div>`).join("")}</div></div>
     <div class="qr"><div id="qr" aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="small muted">${esc(HANDY_URL.replace("https://", ""))}</span></div></section>` : "";
   return `<div class="page show">${kopf("show", rechts)}${oben}${leiste}
-    <div class="sh"><main><div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span>${inFrage && f.text ? `<span class="qtext">${esc(f.text)}</span>` : ""}<span class="row">${steppers}</span></div>${einlass}${karte}${knoepfe}</main>
+    <div class="sh"><main><div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span>${inFrage && f.text ? `<span class="qtext">${esc(f.text)}</span>` : ""}<span class="row">${steppers}${zweiTog}${zeitTog}</span></div>${einlass}${karte}${knoepfe}</main>
     <aside class="box"><div class="handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></div>${rangliste(false)}</aside></div></div>`;
 }
 function pidOnline() { const on = new Set(); for (const [pid, uid] of Object.entries(s.claims)) if (s.presence[uid]) on.add(pid); return on; }

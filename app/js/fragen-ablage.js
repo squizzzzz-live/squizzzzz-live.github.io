@@ -1,7 +1,7 @@
 // Fragenmanager: Dateien in „00 Fragensammlung“ finden (nur lesen) und Nummern in „00 SQUIZZZzZe“ vergeben.
-import { readText, listDir, gameRead, gameWrite } from "./mac.js?v=202612062044";
-import { NEU } from "./ordner.js?v=202612062044";
-import { leseRunde, RUNDENDATEI } from "./fragen.js?v=202612062044";
+import { readText, listDir, gameRead, gameWrite } from "./mac.js?v=202612062050";
+import { NEU } from "./ordner.js?v=202612062050";
+import { leseRunde, RUNDENDATEI } from "./fragen.js?v=202612062050";
 
 const ALT = "00 Fragensammlung", NUMMERN = "_App/System/Nummern.json";
 

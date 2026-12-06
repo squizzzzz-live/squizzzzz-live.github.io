@@ -46,5 +46,27 @@ ok(r.st.pp.p1 === 8 && r.st.pp.p2 === 16, "beides aus Punkte: " + JSON.stringify
 // frageStart für Springen
 ok(W.frageStart(frage, { settings: { zeit: false } }) === "time" && W.frageStart(frage, {}) === "show" && W.frageStart({ art: "buzzin" }, { settings: { zeit: false } }) === "open", "frageStart");
 
+// Je Frage im Pult geändert: Frage 1 in einem Schritt auflösen, Frage 2 ohne getrennte Zeit starten
+{
+  const plan = runde(undefined), weiter = (st, extra = {}) => W.gehe(plan, { ...st, ...extra }, W.naechster(plan, { ...st, ...extra }), { antworten, pidByUid: pid, key: 1 });
+  let st = { ...W.neuerStand(), phase: "intro" };
+  st = weiter(st);                       // 0:show
+  ok(st.phase === "show" && st.zwei === null, "je Frage: Start");
+  st = weiter(st, { zwei: false });      // Pult schaltet Auflösung für Frage 1 auf einen Schritt
+  ok(st.phase === "time" && st.zwei === false, "je Frage: zwei bleibt in der Frage");
+  st = weiter(st);
+  ok(st.phase === "fast" && st.pp.p2 === 8, "je Frage: Lösung und Schnellste zusammen " + JSON.stringify(st.pp));
+  st = weiter(st, { zeitN: false });     // Pult: Frage 2 ohne getrennten Zeitstart
+  ok(st.qi === 1 && st.phase === "time" && st.zeitN === null && st.zwei === null, "je Frage: Frage 2 startet mit Zeit, Schalter zurückgesetzt");
+  st = weiter(st);
+  ok(st.phase === "sol", "je Frage: Frage 2 wieder zwei Schritte wie die Runde");
+}
+// Runde aus, Frage an: Runde sagt einen Schritt, Pult will für diese Frage zwei
+{
+  const plan = runde({ zwei: false });
+  let st = { ...W.neuerStand(), bi: 0, qi: 0, phase: "time", zwei: true };
+  ok(W.naechster(plan, st).phase === "sol", "je Frage überstimmt Runde");
+}
+
 console.log(`${n} Prüfungen, ${fehler} Fehler`);
 process.exit(fehler ? 1 : 0);
