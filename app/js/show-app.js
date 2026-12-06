@@ -1,14 +1,14 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Noch ohne QLab, Filme, Töne, Leinwand, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612062050";
-import { kopf } from "./kopf.js?v=202612062050";
-import { setzeOrdner } from "./ordner.js?v=202612062050";
-import * as A from "./abend-werk.js?v=202612062050";
-import * as S from "./spieler-werk.js?v=202612062050";
-import { oeffne, datei, altesBild } from "./fragen-werk.js?v=202612062050";
-import * as L from "./live.js?v=202612062050";
-import * as W from "./show-werk.js?v=202612062050";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612062050";
+import { isMac, mac, readBlob } from "./mac.js?v=202612062059";
+import { kopf } from "./kopf.js?v=202612062059";
+import { setzeOrdner } from "./ordner.js?v=202612062059";
+import * as A from "./abend-werk.js?v=202612062059";
+import * as S from "./spieler-werk.js?v=202612062059";
+import { oeffne, datei, altesBild } from "./fragen-werk.js?v=202612062059";
+import * as L from "./live.js?v=202612062059";
+import * as W from "./show-werk.js?v=202612062059";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612062059";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -170,6 +170,7 @@ const TUN = {
   rueck: () => { const e = eintrag(); if (s.st.qi > 0) springe({ qi: s.st.qi - 1, phase: W.frageStart(e.fragen[s.st.qi - 1], e.block) }); },
   beenden: () => { if (confirm("Runde wirklich vorzeitig beenden? Die restlichen Fragen werden übersprungen.")) springe({ phase: "end" }); },
   plus: (v) => stelle(v, +1), minus: (v) => stelle(v, -1),
+  qr: () => { s.qrGross = !s.qrGross; zeichne(); },
   zwei: () => { s.st = { ...s.st, zwei: !W.zweiJetzt(s.plan, s.st) }; zeichne(); veroeffentliche(); },
   zeitN: () => { s.st = { ...s.st, zeitN: !W.zeitNaechste(s.plan, s.st) }; zeichne(); veroeffentliche(); },
   ansicht: () => { s.ansicht = s.ansicht === "team" ? "spieler" : "team"; zeichne(); },
@@ -229,7 +230,7 @@ function seite(oben) {
   const nrRunde = s.plan.slice(0, st.bi + 1).filter((x) => x.block.type === "runde").length, alleRunden = s.plan.filter((x) => x.block.type === "runde").length;
   const art = inFrage ? L.ART_KURZ[f.art] : "", da = s.sp.players.filter((p) => !p.fehlt && p.name), on = pidOnline();
   const uhr = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  const rechts = `<span class="small muted">${esc(s.x.abend.name)}</span><span class="code" title="${da.length - on.size} Handys nicht verbunden"><span><i class="pt ${on.size === da.length ? "g" : "w"}"></i>${on.size}/${da.length} Handys · <span id="uhr">${uhr}</span></span><b>${esc(s.code)}</b></span>`;
+  const rechts = `<span class="small muted">${esc(s.x.abend.name)}</span><button type="button" class="qrknopf" data-a="qr" aria-pressed="${!!s.qrGross}" title="QR-Code groß einblenden (Taste Q)">QR</button><span class="code" title="${da.length - on.size} Handys nicht verbunden"><span><i class="pt ${on.size === da.length ? "g" : "w"}"></i>${on.size}/${da.length} Handys · <span id="uhr">${uhr}</span></span><b>${esc(s.code)}</b></span>`;
   const leiste = `<nav class="leiste" aria-label="Ablauf">${s.plan.map((x, k) => `<button type="button" data-a="sprung" data-v="${k}" class="${k === st.bi && st.phase !== "aus" ? "jetzt" : k < st.bi || st.phase === "aus" ? "war" : ""}" ${k === st.bi ? 'aria-current="step"' : ""} title="${esc(x.block.title)}">${k < st.bi || st.phase === "aus" ? "✓ " : ""}${esc(x.block.title)}</button>`).join("")}</nav>`;
   const art2 = runde ? `RUNDE ${nrRunde} VON ${alleRunden}${art ? " · " + art.toUpperCase() : ""}${inFrage ? ` · FRAGE ${st.qi + 1} VON ${e.fragen.length}` : ""}` : st.phase === "aus" ? "ENDE" : "RAHMEN · " + ({ film: "FILM", mod: "MODERATION", pause: "PAUSE", sieger: "SIEGERVERKÜNDUNG" }[b.type] || "");
   const stepper = (k, label) => `<span class="stp"><span>${label}</span><button type="button" data-a="minus" data-v="${k}" aria-label="${label} weniger">−</button><b>${st[k]}${k === "dauer" ? " s" : ""}</b><button type="button" data-a="plus" data-v="${k}" aria-label="${label} mehr">+</button></span>`;
@@ -255,10 +256,14 @@ function seite(oben) {
     <div class="row nav2">${runde && e.fragen?.length && !["intro", "end"].includes(st.phase) ? `<button type="button" class="quiet" data-a="rueck" ${st.qi ? "" : "disabled"}>◀ Vorherige Frage</button><button type="button" class="quiet" data-a="vor" ${st.qi + 1 < e.fragen.length ? "" : "disabled"}>Nächste Frage ▶</button><button type="button" class="quiet" data-a="beenden">Runde vorzeitig beenden</button>` : ""}<span style="flex:1"></span>
       <button type="button" class="quiet" data-a="zurueck" ${s.hist.length ? "" : "disabled"}>Zurück</button><button type="button" class="quiet" data-a="skip" ${st.phase === "aus" ? "disabled" : ""}>Block überspringen</button><button type="button" class="quiet o" data-a="vonvorn">Show von vorn</button></div>`;
   const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<button type="button" class="quiet" data-a="frei" data-v="${p.id}" title="Handy freigeben, z. B. bei Handywechsel oder leerem Akku">freigeben</button>` : `<span class="muted small">fehlt noch</span>`}</span>`).join("")}</div>`).join("")}</div></div>
-    <div class="qr"><div id="qr" aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="small muted">${esc(HANDY_URL.replace("https://", ""))}</span></div></section>` : "";
+    <div class="qr"><div id="qr" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="small muted">${esc(HANDY_URL.replace("https://", ""))}</span></div></section>` : "";
   return `<div class="page show">${kopf("show", rechts)}${oben}${leiste}
     <div class="sh"><main><div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span>${inFrage && f.text ? `<span class="qtext">${esc(f.text)}</span>` : ""}<span class="row">${steppers}${zweiTog}${zeitTog}</span></div>${einlass}${karte}${knoepfe}</main>
-    <aside class="box"><div class="handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></div>${rangliste(false)}</aside></div></div>`;
+    <aside class="box"><div class="handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></div>${rangliste(false)}</aside></div>${s.qrGross ? qrGross() : ""}</div>`;
+}
+/** QR-Code groß über dem Pult, jederzeit (Knopf „QR“ oder Taste Q); der Ablauf läuft darunter weiter. */
+function qrGross() {
+  return `<div class="qrgross" role="dialog" aria-label="QR-Code zum Mitspielen"><div class="qrkarte"><span class="kind">MITSPIELEN</span><div class="qrbild" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="muted">${esc(HANDY_URL.replace("https://", ""))}</span><button type="button" class="prim" data-a="qr">Ausblenden (esc)</button></div></div>`;
 }
 function pidOnline() { const on = new Set(); for (const [pid, uid] of Object.entries(s.claims)) if (s.presence[uid]) on.add(pid); return on; }
 function rangliste(gross) {
@@ -271,8 +276,10 @@ function rangliste(gross) {
   return `${kopfz}<ol class="rang ${gross ? "gross" : ""}">${l.map((t) => `<li><i class="pt" style="background:${t.farbe}"></i><span>${esc(t.name)} <small class="muted">${t.n} Spieler</small></span><b>${aus ? "·" : L.runde1(t.schnitt)}</b></li>`).join("")}</ol>${gross ? "" : `<span class="small muted">Schnitt je Spieler, der heute da ist.</span>`}`;
 }
 function qrMalen() {
-  const el = app.querySelector("#qr"); if (!el || el.dataset.fertig || !globalThis.qrcode) return;
-  const q = globalThis.qrcode(0, "M"); q.addData(`${HANDY_URL}?g=${s.code}`); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); el.dataset.fertig = "1";
+  if (!globalThis.qrcode) return;
+  for (const el of app.querySelectorAll("[data-qr]:not([data-fertig])")) {
+    const q = globalThis.qrcode(0, "M"); q.addData(`${HANDY_URL}?g=${s.code}`); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); el.dataset.fertig = "1";
+  }
 }
 
 // ---------- Bedienen ----------
@@ -282,6 +289,8 @@ function taste(ev) {
   if (ev.key === " ") { ev.preventDefault(); document.activeElement?.blur?.(); weiter(); }
   else if (ev.key === "r" || ev.key === "R") rf(true);
   else if (ev.key === "f" || ev.key === "F") rf(false);
+  else if (ev.key === "q" || ev.key === "Q") TUN.qr();
+  else if (ev.key === "Escape" && s.qrGross) TUN.qr();
 }
 /** Uhr, Countdown und Zahl der Antworten an Ort und Stelle, damit kein Klick verloren geht. */
 function ticke() {

@@ -90,6 +90,12 @@ const ABEND = '_App/Abende/Testabend.json';
   let st = (await db()).private.stand; ok('Punkte MC', st.pp[ANNA] === 8 && st.pp[BEN] === 4 && !st.pp[CARLA], JSON.stringify(st.pp));
   await shot(pult, '3-schnellste');
 
+  // QR-Code jederzeit: Taste Q mitten in der Runde, Knopf in der Kopfzeile, esc schließt
+  await pult.keyboard.press('q'); await pult.waitForTimeout(150);
+  ok('QR groß per Q', await pult.isVisible('.qrgross') && (await pult.locator('.qrgross svg').count()) === 1 && (await pult.innerText('.qrgross')).includes('TEST'));
+  await shot(pult, '3b-qr');
+  await pult.keyboard.press('Escape'); await pult.waitForTimeout(150); ok('QR zu per esc', !(await pult.isVisible('.qrgross')));
+  await klick('.qrknopf'); ok('QR per Knopf', await pult.isVisible('.qrgross')); await klick('.qrgross [data-a=qr]'); ok('QR zu per Knopf', !(await pult.isVisible('.qrgross')));
   // F2 Buchstabe, Schalter je Frage im Pult: Zeit gleich mit starten, Auflösung in einem Schritt, Punkte 5
   await klick('[data-a=zeitN]'); ok('Schalter Zeit', (await text()).includes('Frage 2 mit Zeit starten'), await text());
   await weiter(); ok('F2 startet mit Zeit', (await db()).private.stand.phase === 'time' && await warte(handys.Carla, ' s') && !(await handys.Carla.isDisabled('[data-wert=K]')));
