@@ -158,13 +158,12 @@ function weiter() {
 }
 /** Bild einer Frage schon hochladen, wenn sie gleich kommt. */
 function vorbereiten(st) { if (["show", "open"].includes(st.phase)) bildHoch(st).then((neu) => { if (neu && s.st === st) veroeffentliche(); }); }
-function rf(gut) { const n = gut ? W.richtigGebuzzert(s.st) : W.falschGebuzzert(s.st); if (!n) return; s.hist.push(s.st); s.st = n; zeichne(); veroeffentliche(); }
+function rf(gut) { const n = gut ? W.richtigGebuzzert(s.st) : W.falschGebuzzert(s.st, [...pidOnline()].map((pid) => s.claims[pid])); if (!n) return; s.hist.push(s.st); s.st = n; zeichne(); veroeffentliche(); }
 function springe(patch) { s.hist.push(s.st); s.st = W.gehe(s.plan, s.st, { ...patch, zu: false, ...(patch.phase === "time" ? { seit: Date.now() } : {}) }); if (s.st.phase !== "time") delete s.st.seit; vorbereiten(s.st); zeichne(); veroeffentliche(); }
 const TUN = {
   login: () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => { s.fehler = "Anmeldung fehlgeschlagen: " + (e.code || e.message); zeichne(); }),
   weiter, richtig: () => rf(true), falsch: () => rf(false),
   zurueck: () => { if (!s.hist.length) return; s.st = s.hist.pop(); zeichne(); veroeffentliche(); },
-  skip: () => { const n = s.st.bi + 1 < s.plan.length ? { bi: s.st.bi + 1, phase: W.erster(s.plan[s.st.bi + 1].block), qi: 0, locks: {} } : { phase: "aus" }; springe(n); },
   sprung: (v) => { const i = +v; if (i === s.st.bi) return; if (confirm(`Zu „${s.plan[i].block.title}“ wechseln? Der laufende Block wird verlassen.`)) springe({ bi: i, phase: W.erster(s.plan[i].block), qi: 0, locks: {} }); },
   vor: () => { const e = eintrag(); if (s.st.qi + 1 < (e.fragen?.length || 0)) springe({ qi: s.st.qi + 1, phase: W.frageStart(e.fragen[s.st.qi + 1], e.block) }); },
   rueck: () => { const e = eintrag(); if (s.st.qi > 0) springe({ qi: s.st.qi - 1, phase: W.frageStart(e.fragen[s.st.qi - 1], e.block) }); },
@@ -208,6 +207,30 @@ function info() {
   if (p === "solved") return { nr: "5", titel: st.buzz ? `Richtig: ${wer(st.buzz.pid)}` : "Keiner wusste es", hilfe: st.buzz ? `${st.pts} Punkte für ${wer(st.buzz.pid)}.` : "Auflösung ohne Punkte.", handy: [st.buzz ? `${wer(st.buzz.pid)} hat es gewusst` : "Auflösung", "Auf allen Handys."] };
   return { nr: "", titel: "", hilfe: "", handy: ["", ""] };
 }
+/** Platzhalter aus dem Fragensatz wie „DalliSQUIZZZzZ 8“ (ein Wort und eine Zahl) zeigt das Pult nicht als Frage. */
+const platzhalter = (t) => !t || /^[^\s?]+\s+\d+$/.test(t.trim());
+/** Farbiger Zustand rechts im Fragenkasten: kurzer Text, darunter eine kleine Zeile. */
+function zustand() {
+  const st = s.st, f = frage(), p = st.phase, wer = (pid) => spieler(pid)?.name || "?";
+  const gz = () => `<span id="geantwortet">${Object.keys(s.answers).filter((uid) => pidByUid()[uid]).length} von ${pidOnline().size} geantwortet</span>`;
+  const rest = st.seit ? Math.max(0, Math.ceil((st.seit + st.dauer * 1000 - Date.now()) / 1000)) : st.dauer;
+  const gesperrt = Object.keys(st.locks).length;
+  const t = st.wertung?.treffer.length || 0, sn = st.wertung?.schnellster;
+  // Auflösung in einem Schritt: dann steht hier auch, wie viele richtig lagen
+  const vorab = p !== "fast" || W.zweiJetzt(s.plan, st) ? "" : f?.art === "nearest" ? (t ? `am nächsten: ${st.wertung.treffer.map(wer).join(", ")} · ` : "") : `${t} von ${st.wertung?.zahl || 0} richtig · `;
+  const z = {
+    aus: ["m", "Show beendet"], block: ["m", "Foyer"], check: ["o", "Sieger steht fest", "nur im Pult"], intro: ["m", "Rundentitel"], end: ["m", "Runde beendet"],
+    show: ["m", "Wartet auf Freigabe", "Antworten noch gesperrt"],
+    time: st.zu ? ["m", "Zeit ist um", gz()] : ["g", "Antworten offen", `<span id="rest">${rest} s</span> · ${gz()}`],
+    sol: ["b", f?.art === "nearest" ? (t ? "Am nächsten: " + st.wertung.treffer.map(wer).join(", ") : "Keine gültige Zahl") : `${t} von ${st.wertung?.zahl || 0} richtig`, `je ${st.pts} Punkte`],
+    fast: sn ? ["o", wer(sn.pid), `${vorab}${f?.art === "nearest" ? "am nächsten und am schnellsten" : "Schnellste Kuh"} · ${L.sek(sn.ms)} · ${st.speed} Punkte`] : ["m", "Niemand lag richtig", vorab + "keine Punkte für die Schnellste"],
+    open: ["g", "Buzzer frei", gesperrt ? `${gesperrt} gesperrt` : "alle dürfen buzzern"],
+    buzzed: ["o", st.buzz ? wer(st.buzz.pid) + " ist dran" : "", st.buzz ? esc(team(spieler(st.buzz.pid)?.team)?.name || "") : ""],
+    solved: st.buzz ? ["g", "Richtig: " + wer(st.buzz.pid), `${st.pts} Punkte`] : ["m", st.alleGesperrt ? "Alle falsch" : "Keiner wusste es", "Auflösung ohne Punkte"],
+  }[p] || ["m", ""];
+  if (eintrag()?.fehlt && !["aus", "check"].includes(p)) return { farbe: "w", text: "Nicht spielbar", unter: "" };
+  return { farbe: z[0], text: z[1], unter: z[2] || "" };
+}
 function kurz(st, vorher = null) {
   if (!st) return "Ende der Show";
   const e = s.plan[st.bi], f = e?.fragen?.[st.qi], nr = st.qi + 1;
@@ -243,35 +266,58 @@ function seite(oben) {
   const kommt = nx?.qi !== undefined && ["show", "time"].includes(nx.phase) ? s.plan[nx.bi ?? st.bi]?.fragen?.[nx.qi] : null;
   const zeitTog = kommt ? schalt("zeitN", W.zeitNaechste(s.plan, st), `Frage ${nx.qi + 1}: Zeit getrennt starten`) : "";
   const geantwortet = Object.keys(s.answers).filter((uid) => pidByUid()[uid]).length, rest = st.phase === "time" && !st.zu && st.seit ? Math.max(0, Math.ceil((st.seit + st.dauer * 1000 - Date.now()) / 1000)) : null;
-  const buzzZeiten = st.buzz ? (() => { const l = W.ersterBuzz(s.buzzes, {}, pidByUid())?.alle || []; const t0 = l[0]?.[1]; return l.slice(0, 4).map(([uid, t]) => `${esc(spieler(pidByUid()[uid])?.name)} ${t === t0 ? "" : "+" + L.sek(t - t0)}`).join(" · "); })() : "";
-  const gesperrt = Object.values(st.locks).map((l) => spieler(l.pid)?.name).filter(Boolean);
-  const karte = `<section class="schritt"><div class="sk"><span class="snr">${esc(i.nr)}</span><span><b>${esc(i.titel)}</b><span class="muted">${esc(i.hilfe)}</span></span></div>
-    ${inFrage ? `<div class="loes"><span>Lösung, nur im Pult</span><b>${esc(loesung(f) || "fehlt")}</b>${f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : ""}</div>` : ""}
-    ${st.phase === "buzzed" ? `<div class="bz"><b>${esc(spieler(st.buzz.pid)?.name)}</b><span>${esc(team(spieler(st.buzz.pid)?.team)?.name || "")}</span><span class="muted">${buzzZeiten}</span></div>` : ""}
-    ${gesperrt.length && f?.art === "buzzin" ? `<p class="warn">Gesperrt bis einschließlich nächster Frage: ${esc(gesperrt.join(", "))}</p>` : ""}
-    ${inFrage && f.art !== "buzzin" && ["time", "sol", "fast"].includes(st.phase) ? `<div class="antw"><span id="geantwortet">${geantwortet} von ${on.size} haben geantwortet</span>${rest !== null ? `<b id="rest">${rest} s</b>` : ""}</div>` : ""}
-    ${st.phase === "check" ? rangliste(true) : ""}</section>`;
-  const knoepfe = `<div class="wbar"><button type="button" class="weiter" data-a="weiter" ${nx ? "" : "disabled"}><span>Weiter, Leertaste</span><b>${esc(nx ? kurz({ ...st, ...nx }, st.phase) : st.phase === "buzzed" ? "Erst R oder F" : "Ende der Show")}</b></button>
-    ${f?.art === "buzzin" && ["open", "buzzed"].includes(st.phase) ? `<button type="button" class="rf r" data-a="richtig" ${st.phase === "buzzed" ? "" : "disabled"}><b>R</b><span>Richtig</span></button><button type="button" class="rf f" data-a="falsch" ${st.phase === "buzzed" ? "" : "disabled"}><b>F</b><span>Falsch</span></button>` : ""}</div>
+  // Fragenkasten: immer dieselben Felder in derselben Größe, auch zwischen den Fragen (dann bleiben sie leer)
+  const zst = zustand();
+  const ftext = inFrage ? (platzhalter(f.text) ? "" : f.text) : i.titel;
+  const feld = (kl, label, inhalt) => `<div class="ff ${kl}"><span>${label}</span><div>${inhalt ? esc(inhalt) : ""}</div></div>`;
+  const karte = `<section class="schritt fk"><div class="fz"><span class="snr">${esc(inFrage ? String(st.qi + 1) : i.nr)}</span><div class="ftext">${esc(ftext)}</div><div class="status"><b class="pill ${zst.farbe}">${esc(zst.text)}</b><span class="small muted">${zst.unter || ""}</span></div></div>
+    ${feld("hin", inFrage ? "Hinweis zur Frage" : "Hinweis", inFrage ? f.moderation?.stichworte : i.hilfe)}
+    <div class="ff loes"><span>Lösung, nur im Pult</span><div><b>${inFrage ? esc(loesung(f) || "fehlt") : ""}</b></div></div>
+    ${feld("erkl", "Erklärung zur Auflösung", inFrage ? [f.zusatz, f.moderation?.wissen].filter(Boolean).join(" · ") : "")}</section>
+    ${st.phase === "check" ? `<section class="schritt">${rangliste(true)}</section>` : ""}`;
+  const buzzRunde = f?.art === "buzzin" && inFrage;
+  const knoepfe = `<div class="steuer">${steppers}${zweiTog}${zeitTog}</div><div class="wbar"><button type="button" class="weiter" data-a="weiter" ${nx ? "" : "disabled"}><span>Weiter, Leertaste</span><b>${esc(nx ? kurz({ ...st, ...nx }, st.phase) : st.phase === "buzzed" ? "Erst R oder F" : "Ende der Show")}</b></button>
+    ${buzzRunde ? `<button type="button" class="rf r" data-a="richtig" ${st.phase === "buzzed" ? "" : "disabled"}><b>R</b><span>Richtig</span></button><button type="button" class="rf f" data-a="falsch" ${st.phase === "buzzed" ? "" : "disabled"}><b>F</b><span>Falsch</span></button>` : ""}</div>
     <div class="row nav2">${runde && e.fragen?.length && !["intro", "end"].includes(st.phase) ? `<button type="button" class="quiet" data-a="rueck" ${st.qi ? "" : "disabled"}>◀ Vorherige Frage</button><button type="button" class="quiet" data-a="vor" ${st.qi + 1 < e.fragen.length ? "" : "disabled"}>Nächste Frage ▶</button><button type="button" class="quiet" data-a="beenden">Runde vorzeitig beenden</button>` : ""}<span style="flex:1"></span>
-      <button type="button" class="quiet" data-a="zurueck" ${s.hist.length ? "" : "disabled"}>Zurück</button><button type="button" class="quiet" data-a="skip" ${st.phase === "aus" ? "disabled" : ""}>Block überspringen</button><button type="button" class="quiet o" data-a="vonvorn">Show von vorn</button></div>`;
+      <button type="button" class="quiet" data-a="zurueck" ${s.hist.length ? "" : "disabled"}>Zurück</button></div>`;
   const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<button type="button" class="quiet" data-a="frei" data-v="${p.id}" title="Handy freigeben, z. B. bei Handywechsel oder leerem Akku">freigeben</button>` : `<span class="muted small">fehlt noch</span>`}</span>`).join("")}</div>`).join("")}</div></div>
     <div class="qr"><div id="qr" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="small muted">${esc(HANDY_URL.replace("https://", ""))}</span></div></section>` : "";
-  return `<div class="page show">${kopf("show", rechts)}${oben}${leiste}
-    <div class="sh"><main><div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span>${inFrage && f.text ? `<span class="qtext">${esc(f.text)}</span>` : ""}<span class="row">${steppers}${zweiTog}${zeitTog}</span></div>${einlass}${karte}${knoepfe}</main>
-    <aside class="box"><div class="handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></div>${rangliste(false)}</aside></div>${s.qrGross ? qrGross() : ""}</div>`;
+  return `<div class="page show">${kopf("show", rechts, "", `<button type="button" class="quiet o" data-a="vonvorn">Show von vorn<small>nur für den Testmodus</small></button>`)}${oben}${leiste}
+    <div class="sh"><main><div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span></div>${einlass}${karte}${knoepfe}</main>
+    <aside class="box"><div class="handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></div>${rechteListe()}</aside></div>${s.qrGross ? qrGross() : ""}</div>`;
 }
 /** QR-Code groß über dem Pult, jederzeit (Knopf „QR“ oder Taste Q); der Ablauf läuft darunter weiter. */
 function qrGross() {
   return `<div class="qrgross" role="dialog" aria-label="QR-Code zum Mitspielen"><div class="qrkarte"><span class="kind">MITSPIELEN</span><div class="qrbild" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="muted">${esc(HANDY_URL.replace("https://", ""))}</span><button type="button" class="prim" data-a="qr">Ausblenden (esc)</button></div></div>`;
 }
 function pidOnline() { const on = new Set(); for (const [pid, uid] of Object.entries(s.claims)) if (s.presence[uid]) on.add(pid); return on; }
+/**
+ * Rechte Spalte: während gebuzzert ist die Reihenfolge des Buzzerns mit Zeit und Status,
+ * sonst die Rangfolge nach Punkten (Teams oder Spieler; bei freiem Buzzer mit Status je Spieler).
+ */
+function rechteListe() {
+  const st = s.st, f = frage();
+  if (f?.art === "buzzin" && st.phase === "buzzed") return buzzListe();
+  return rangliste(false);
+}
+function buzzListe() {
+  const st = s.st, byU = pidByUid(), on = pidOnline();
+  const l = Object.entries(s.buzzes || {}).filter(([uid, t]) => byU[uid] && typeof t === "number").sort((a, b) => a[1] - b[1]);
+  const t0 = l.find(([uid]) => !st.locks[uid])?.[1] ?? l[0]?.[1];
+  const zeile = (k, pid, status, kl, zeit) => { const p = spieler(pid); return `<li><span class="muted">${k}</span><i class="pt" style="background:${team(p?.team)?.farbe || "#888"}"></i><span>${esc(p?.name || "?")} <em class="stt ${kl}">${status}</em></span><b>${zeit}</b></li>`; };
+  const gedrueckt = l.map(([uid, t], k) => zeile(k + 1, byU[uid], uid === st.buzz?.uid ? "dran" : st.locks[uid] ? "gesperrt" : "danach", uid === st.buzz?.uid ? "o" : st.locks[uid] ? "m" : "", t === t0 ? L.sek(0) : "+" + L.sek(t - t0)));
+  const drin = new Set(l.map(([uid]) => byU[uid]));
+  const rest = s.sp.players.filter((p) => !p.fehlt && p.name && !drin.has(p.id)).map((p) => zeile("–", p.id, Object.values(st.locks).some((x) => x.pid === p.id) ? "gesperrt" : on.has(p.id) ? "offen" : "nicht da", Object.values(st.locks).some((x) => x.pid === p.id) ? "m" : on.has(p.id) ? "g" : "m", ""));
+  return `<div class="row lkopf"><b>Reihenfolge des Buzzerns</b></div><ol class="rang">${gedrueckt.join("")}${rest.join("")}</ol>`;
+}
 function rangliste(gross) {
   const l = W.sieger(s.sp.teams, s.sp.players, s.st.pp), aus = s.punkteAus && !gross;
   const kopfz = gross ? "" : `<div class="row"><button type="button" class="quiet c" data-a="ansicht">${s.ansicht === "team" ? "Teams" : "Spieler"} ⇄</button><button type="button" class="quiet" data-a="punkte">${s.punkteAus ? "Punkte zeigen" : "Punkte ausblenden"}</button></div>`;
   if (s.ansicht === "spieler" && !gross) {
     const ps = s.sp.players.filter((p) => !p.fehlt && p.name).map((p) => ({ ...p, pkt: s.st.pp[p.id] || 0 })).sort((a, b) => b.pkt - a.pkt || a.name.localeCompare(b.name, "de"));
-    return `${kopfz}<ol class="rang">${ps.map((p, k) => `<li><span class="muted">${k + 1}</span><i class="pt" style="background:${team(p.team)?.farbe || "#888"}"></i><span>${esc(p.name)}</span><b>${aus ? "·" : p.pkt}</b></li>`).join("")}</ol>`;
+    const frei = frage()?.art === "buzzin" && s.st.phase === "open", on = pidOnline(), zu = new Set(Object.values(s.st.locks).map((x) => x.pid));
+    const stt = (p) => !frei ? "" : zu.has(p.id) ? ` <em class="stt m">gesperrt</em>` : on.has(p.id) ? ` <em class="stt g">offen</em>` : ` <em class="stt m">nicht da</em>`;
+    return `${kopfz}<ol class="rang">${ps.map((p, k) => `<li><span class="muted">${k + 1}</span><i class="pt" style="background:${team(p.team)?.farbe || "#888"}"></i><span>${esc(p.name)}${stt(p)}</span><b>${aus ? "·" : p.pkt}</b></li>`).join("")}</ol>`;
   }
   return `${kopfz}<ol class="rang ${gross ? "gross" : ""}">${l.map((t) => `<li><i class="pt" style="background:${t.farbe}"></i><span>${esc(t.name)} <small class="muted">${t.n} Spieler</small></span><b>${aus ? "·" : L.runde1(t.schnitt)}</b></li>`).join("")}</ol>${gross ? "" : `<span class="small muted">Schnitt je Spieler, der heute da ist.</span>`}`;
 }
@@ -297,7 +343,7 @@ function ticke() {
   if (!s.st) return;
   const u = app.querySelector("#uhr"); if (u) u.textContent = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   const r = app.querySelector("#rest"); if (r && s.st.seit) r.textContent = Math.max(0, Math.ceil((s.st.seit + s.st.dauer * 1000 - Date.now()) / 1000)) + " s";
-  const g = app.querySelector("#geantwortet"); if (g) g.textContent = `${Object.keys(s.answers).filter((uid) => pidByUid()[uid]).length} von ${pidOnline().size} haben geantwortet`;
+  const g = app.querySelector("#geantwortet"); if (g) g.textContent = `${Object.keys(s.answers).filter((uid) => pidByUid()[uid]).length} von ${pidOnline().size} geantwortet`;
 }
 
 export function start(el) {

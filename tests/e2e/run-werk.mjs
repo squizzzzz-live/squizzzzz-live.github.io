@@ -68,5 +68,18 @@ ok(W.frageStart(frage, { settings: { zeit: false } }) === "time" && W.frageStart
   ok(W.naechster(plan, st).phase === "sol", "je Frage überstimmt Runde");
 }
 
+// Buzzin: alle Anwesenden falsch, Frage sofort gelöst, nächste Frage alle frei
+{
+  const plan = [{ block: { typ: "runde" }, fragen: [{ art: "buzzin" }, { art: "buzzin" }] }];
+  let st = { ...W.neuerStand(), bi: 0, qi: 0, phase: "buzzed", buzz: { uid: "u1", pid: "p1", t: 1 } };
+  st = W.falschGebuzzert(st, ["u1", "u2"]);
+  ok(st.phase === "open" && st.locks.u1 && !st.alleGesperrt, "F: einer gesperrt, Buzzer wieder frei");
+  st = { ...st, phase: "buzzed", buzz: { uid: "u2", pid: "p2", t: 2 } };
+  st = W.falschGebuzzert(st, ["u1", "u2"]);
+  ok(st.phase === "solved" && st.buzz === null && st.alleGesperrt && !Object.keys(st.locks).length, "F: alle gesperrt, Frage gelöst " + JSON.stringify(st));
+  st = W.gehe(plan, st, W.naechster(plan, st));
+  ok(st.qi === 1 && st.phase === "open" && !Object.keys(st.locks).length && !st.alleGesperrt, "nächste Frage: alle frei");
+}
+
 console.log(`${n} Prüfungen, ${fehler} Fehler`);
 process.exit(fehler ? 1 : 0);

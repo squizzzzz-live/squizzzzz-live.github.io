@@ -55,7 +55,7 @@ export function gehe(plan, st, patch, { antworten = {}, pidByUid = {}, key = nul
   const neueFrage = patch.bi !== undefined || (patch.qi !== undefined && patch.qi !== st.qi);
   // Eine Frage beginnt (auch Frage 1 nach dem Rundentitel): Schalter je Frage gelten wieder wie die Runde
   if (patch.qi !== undefined || patch.bi !== undefined) { n.zwei = null; n.zeitN = null; }
-  if (neueFrage) { n.pts = STANDARD.punkte; n.speed = STANDARD.schnellste; n.dauer = STANDARD.dauer; n.wertung = null; n.buzz = null; n.zu = false; }
+  if (neueFrage) { n.pts = STANDARD.punkte; n.speed = STANDARD.schnellste; n.dauer = STANDARD.dauer; n.wertung = null; n.buzz = null; n.zu = false; n.alleGesperrt = false; }
   // Sperren gelten bis einschließlich der nächsten Frage
   if (neueFrage) for (const [uid, l] of Object.entries(n.locks)) if (patch.bi !== undefined || l.bis < n.qi) delete n.locks[uid];
   if (n.phase === "open" && st.phase !== "open") n.buzzN = (st.buzzN || 0) + 1;
@@ -70,14 +70,20 @@ export function gehe(plan, st, patch, { antworten = {}, pidByUid = {}, key = nul
   return n;
 }
 
-/** Buzzin: R gibt die Punkte, F sperrt den Spieler bis einschließlich der nächsten Frage und gibt den Buzzer wieder frei. */
+/**
+ * Buzzin: R gibt die Punkte, F sperrt den Spieler bis einschließlich der nächsten Frage und gibt den Buzzer wieder frei.
+ * aktive: uids der Spieler, die gerade da sind. Ist danach keiner mehr frei, ist die Frage sofort gelöst
+ * (keiner wusste es) und bei der nächsten Frage sind alle wieder frei.
+ */
 export function richtigGebuzzert(st) {
   if (st.phase !== "buzzed" || !st.buzz) return null;
   return { ...st, phase: "solved", pp: { ...st.pp, [st.buzz.pid]: (st.pp[st.buzz.pid] || 0) + st.pts } };
 }
-export function falschGebuzzert(st) {
+export function falschGebuzzert(st, aktive = null) {
   if (st.phase !== "buzzed" || !st.buzz) return null;
-  return { ...st, phase: "open", buzz: null, buzzN: (st.buzzN || 0) + 1, locks: { ...st.locks, [st.buzz.uid]: { bis: st.qi + 1, pid: st.buzz.pid } } };
+  const locks = { ...st.locks, [st.buzz.uid]: { bis: st.qi + 1, pid: st.buzz.pid } };
+  if (aktive && aktive.length && aktive.every((uid) => locks[uid])) return { ...st, phase: "solved", buzz: null, locks: {}, alleGesperrt: true };
+  return { ...st, phase: "open", buzz: null, buzzN: (st.buzzN || 0) + 1, locks };
 }
 
 /** Erster gültiger Buzz: frühester Zeitstempel eines nicht gesperrten, bekannten Spielers. buzzes: { uid: zeit } */
