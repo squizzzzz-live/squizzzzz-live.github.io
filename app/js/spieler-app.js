@@ -1,9 +1,9 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac } from "./mac.js?v=202612062109";
-import { kopf } from "./kopf.js?v=202612062109";
-import { setzeOrdner } from "./ordner.js?v=202612062109";
-import * as A from "./abend-werk.js?v=202612062109";
-import * as S from "./spieler-werk.js?v=202612062109";
+import { isMac, mac } from "./mac.js?v=202612062129";
+import { kopf } from "./kopf.js?v=202612062129";
+import { setzeOrdner } from "./ordner.js?v=202612062129";
+import * as A from "./abend-werk.js?v=202612062129";
+import * as S from "./spieler-werk.js?v=202612062129";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
