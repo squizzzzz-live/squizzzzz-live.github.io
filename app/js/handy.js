@@ -8,9 +8,7 @@ import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://w
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>IZ</u><b>ZZzZ</b></span>`;
-// Neu laden (vor allem für die App auf dem Home-Bildschirm, die keinen Neu-laden-Knopf hat)
-const NEU = `<button type="button" class="neuladen" data-neuladen aria-label="Neu laden" title="Neu laden"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>`;
-const KOPF = `<header class="hk">${WORT}<span class="hr">${NEU}</span></header>`;
+// Neu laden: holt Seite und Version frisch vom Server (die App auf dem Home-Bildschirm hat keinen Neu-laden-Knopf)
 async function neuLaden() { try { await fetch(location.href, { cache: "reload" }); await fetch(new URL("../../version.json", import.meta.url), { cache: "reload" }); } catch { /* offline: trotzdem neu laden */ } location.reload(); }
 const params = new URLSearchParams(location.search);
 let code = L.spielcode(params.get("g")); if (!code) { try { code = L.spielcode(localStorage.getItem("sqz-live")); } catch { /* privat */ } }
@@ -48,16 +46,17 @@ function male() {
   // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und der Lauftext springt
   if (key !== alt) { el.innerHTML = html; el.dataset.key = key; }
   nach?.();
+  if (z.pub.phase === "frage") $("#neuversion")?.remove();
 }
 function ansicht() {
   const fehler = z.fehler ? `<p class="err" role="alert">${esc(z.fehler)}</p>` : "";
-  if (!code || (z.geladen && !z.gibtEs)) return { key: "code" + z.fehler + (z.geladen && !z.gibtEs ? "x" : ""), html: seite(`${KOPF}<h1>Mitspielen</h1>${fehler}${z.geladen && !z.gibtEs ? `<p class="err">Zum Code ${esc(code)} gibt es gerade kein Spiel.</p>` : ""}<form id="codeform"><label for="code">Spielcode</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="8" value="${esc(code)}" placeholder="z. B. SMAK"><button class="prim">Los</button></form>`, "mitte") };
-  if (!z.geladen || !z.uid) return { key: "lade" + z.meld + z.fehler, html: seite(`${KOPF}<div class="mitte">${fehler}<p class="muted">${esc(z.meld || "Verbinde …")}</p></div>`) };
+  if (!code || (z.geladen && !z.gibtEs)) return { key: "code" + z.fehler + (z.geladen && !z.gibtEs ? "x" : ""), html: seite(`${WORT}<h1>Mitspielen</h1>${fehler}${z.geladen && !z.gibtEs ? `<p class="err">Zum Code ${esc(code)} gibt es gerade kein Spiel.</p>` : ""}<form id="codeform"><label for="code">Spielcode</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="8" value="${esc(code)}" placeholder="z. B. SMAK"><button class="prim">Los</button></form>`, "mitte") };
+  if (!z.geladen || !z.uid) return { key: "lade" + z.meld + z.fehler, html: seite(`${WORT}${fehler}<p class="muted">${esc(z.meld || "Verbinde …")}</p>`, "mitte") };
   const pid = ich();
   if (!pid || !z.roster[pid]) { praesenz = false; return namen(fehler); }
   if (!praesenz) { praesenz = true; const r = ref(db, `live/${code}/presence/${z.uid}`); onDisconnect(r).remove(); set(r, true).catch(() => { praesenz = false; }); }
   const p = z.pub, me = z.roster[pid], tm = z.teams[me.team];
-  const kopfz = `<header class="hk">${WORT}<span class="hr"><span class="ichbin"><i style="background:${esc(tm?.farbe || "#888")}"></i>${esc(me.name)}</span>${NEU}</span></header>`;
+  const kopfz = `<header class="hk">${WORT}<span class="ichbin"><i style="background:${esc(tm?.farbe || "#888")}"></i>${esc(me.name)}</span></header>`;
   if (p.phase === "frage" && p.q) return frage(kopfz, pid);
   if (p.phase === "titel") return { key: "titel" + p.runde?.titel, html: seite(`${kopfz}<div class="mitte"><span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p></div>`) };
   if (p.phase === "ende") return { key: "ende", html: seite(`${kopfz}<div class="mitte"><h1 class="gross">Danke fürs Mitspielen!</h1><p class="muted">Bis zum nächsten SQUIZZZzZ.</p></div>`) };
@@ -68,7 +67,7 @@ function namen(fehler) {
   const knopf = ([id, r]) => { const weg = !!z.claims[id]; return `<button type="button" class="name" data-pid="${id}" ${weg ? "disabled" : ""}><span>${esc(r.name)}</span>${weg ? `<small>schon da</small>` : ""}</button>`; };
   const gruppe = (titel, farbe, l) => l.length ? `<section><h2><i style="background:${esc(farbe)}"></i>${esc(titel)}</h2><div class="namen">${l.sort((a, b) => a[1].name.localeCompare(b[1].name, "de")).map(knopf).join("")}</div></section>` : "";
   const html = teams.map(([tid, t]) => gruppe(t.name, t.farbe, Object.entries(z.roster).filter(([, r]) => r.team === tid))).join("") + gruppe("Ohne Team", "#888", ohne);
-  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler]), html: seite(`${KOPF}<h1 class="gross">Willkommen!</h1>${fehler}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es dem Host.</p>`) };
+  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler]), html: seite(`${WORT}<h1 class="gross">Willkommen!</h1>${fehler}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es dem Host.</p>`) };
 }
 function foyer(kopfz, me, tm) {
   const f = z.pub.foyer || {}, zeigen = f.teams !== false;
@@ -161,7 +160,6 @@ async function buzz() {
 document.addEventListener("submit", (e) => { if (e.target.id !== "codeform") return; e.preventDefault(); const c = L.spielcode($("#code").value); if (c.length < 4) { z.fehler = "Bitte den vollständigen Code eingeben."; return male(); } z.fehler = ""; verbinde(c); });
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
-  if (b.dataset.neuladen !== undefined) { b.disabled = true; b.classList.add("dreht"); return neuLaden(); }
   if (b.dataset.pid) {
     b.disabled = true; z.fehler = "";
     try { await set(ref(db, `live/${code}/claims/${b.dataset.pid}`), z.uid); } catch { z.fehler = "Dieser Name ist leider schon vergeben. Sag es dem Host."; male(); }
@@ -175,14 +173,20 @@ document.addEventListener("click", async (e) => {
   if (b.dataset.senden === "zahl" && eingabe.zahl) return sende(eingabe.zahl);
   if (b.dataset.senden === "folge") return sende(eingabe.folge.join(","));
 });
-// Neue Version: nur melden, wenn gerade keine Frage läuft
+// Neue Version: als Fenster melden, nie während einer Frage. „Später“ fragt erst wieder, wenn die App neu nach vorn kommt.
 const meins = document.querySelector('meta[name="sqz-build"]').content;
+let spaeter = false;
 async function pruefe() {
-  if (document.querySelector(".neu") || z.pub.phase === "frage") return;
-  try { const { build } = await (await fetch(new URL("../../version.json", import.meta.url), { cache: "no-store" })).json(); if (!(build > meins)) return;
-    const b = document.createElement("button"); b.type = "button"; b.className = "neu"; b.textContent = "Neue Version, hier tippen"; b.onclick = neuLaden; document.body.append(b); } catch { /* offline */ }
+  if (spaeter || $("#neuversion") || z.pub.phase === "frage") return;
+  try { const { build } = await (await fetch(new URL("../../version.json", import.meta.url), { cache: "no-store" })).json(); if (!(build > meins) || z.pub.phase === "frage") return;
+    const d = document.createElement("div"); d.id = "neuversion"; d.className = "pop"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "neuv-t");
+    d.innerHTML = `<div class="popk"><h2 id="neuv-t">Neue Version ist da</h2><p class="muted">Kurz neu laden, dann bist Du auf dem neuesten Stand. Du bleibst eingewählt.</p><button type="button" class="prim breit" data-neuv="ja">Jetzt neu laden</button><button type="button" class="leise" data-neuv="nein">Später</button></div>`;
+    d.querySelector("[data-neuv=ja]").onclick = (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Lädt …"; neuLaden(); };
+    d.querySelector("[data-neuv=nein]").onclick = () => { spaeter = true; d.remove(); };
+    document.body.append(d); d.querySelector("[data-neuv=ja]").focus();
+  } catch { /* offline */ }
 }
 setInterval(pruefe, 120000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pruefe(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { spaeter = false; pruefe(); } });
 pruefe();
 male();

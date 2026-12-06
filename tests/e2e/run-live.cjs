@@ -70,9 +70,17 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Foyer zeigt alle Teams', (await handys.Anna.locator('.tk').count()) === 2 && (await handys.Anna.innerText('.tk.meins')).includes('Team Orange') && (await text(handys.Anna)).includes('Carla'), await text(handys.Anna));
   const breit = (h) => h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   ok('Foyer passt in Handybreite', await breit(handys.Anna));
-  // Neu laden per Knopf (Home-Bildschirm-App): Anna bleibt eingewählt und landet wieder im Foyer
-  await handys.Anna.click('[data-neuladen]'); await handys.Anna.waitForLoadState('load');
-  ok('Neu laden per Knopf', await warte(handys.Anna, 'Hallo Anna!') && (await handys.Anna.locator('.hk [data-neuladen]').count()) === 1 && await breit(handys.Anna), await text(handys.Anna));
+  // Neue Version: Fenster „Neue Version ist da“ (Home-Bildschirm-App); „Später“ schließt, beim Zurückkehren in die App fragt es wieder
+  const VJ = path.join(__dirname, '.work/version.json'), vAlt = fs.readFileSync(VJ, 'utf8');
+  const vorn = (h) => h.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  fs.writeFileSync(VJ, '{ "build": "999912312359" }\n'); await vorn(handys.Anna);
+  ok('Fenster neue Version', await handys.Anna.waitForSelector('#neuversion', { timeout: 5000 }).then(() => true, () => false) && (await text(handys.Anna)).includes('Neue Version ist da'));
+  await shot(handys.Anna, '2b-neuversion');
+  await handys.Anna.click('[data-neuv=nein]'); ok('Später schließt', (await handys.Anna.locator('#neuversion').count()) === 0);
+  await vorn(handys.Anna); ok('fragt beim Zurückkehren wieder', await handys.Anna.waitForSelector('#neuversion', { timeout: 5000 }).then(() => true, () => false));
+  fs.writeFileSync(VJ, vAlt);
+  await Promise.all([handys.Anna.waitForNavigation({ timeout: 10000 }), handys.Anna.click('[data-neuv=ja]')]);
+  ok('Neu laden aus dem Fenster', await warte(handys.Anna, 'Hallo Anna!') && (await handys.Anna.locator('#neuversion').count()) === 0, await text(handys.Anna));
   ok('Einlass zeigt alle', await warte(pult, '4 von 4 da'), await text());
   await shot(pult, '2-einlass');
 
@@ -86,6 +94,8 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Lösung nur im Pult', (await text()).toLowerCase().includes('lösung, nur im pult') && !(await text(handys.Anna)).toLowerCase().includes('lösung'));
   await weiter(); ok('Zeit läuft', await warte(handys.Anna, ' s') && !(await handys.Anna.isDisabled('[data-wert=B]')));
   ok('Zuruf Antworten', (await handys.Anna.innerText('.los')) === 'Antworten!' && await breit(handys.Anna));
+  fs.writeFileSync(VJ, '{ "build": "999912312359" }\n'); await vorn(handys.Anna); await handys.Anna.waitForTimeout(800);
+  ok('kein Fenster während der Frage', (await handys.Anna.locator('#neuversion').count()) === 0); fs.writeFileSync(VJ, vAlt);
   await shot(handys.Anna, '3-mc');
   await tippe('Anna', '[data-wert=B]'); await tippe('Ben', '[data-wert=B]'); await tippe('Carla', '[data-wert=C]');
   ok('Antwort angekommen', await warte(handys.Anna, 'Antwort ist angekommen'));
