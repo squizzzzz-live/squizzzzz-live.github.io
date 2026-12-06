@@ -157,6 +157,7 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Ben ist dran', await warte(handys.Ben, 'Du bist dran!') && await warte(handys.Anna, 'ist dran'));
   ok('Du bist dran: Bildschirm orange', (await handys.Ben.locator('.sc.dran').count()) === 1 && (await handys.Anna.locator('.sc.dran').count()) === 0);
   await handys.Ben.waitForTimeout(1000); await shot(handys.Ben, '7-dran');
+  { const t = await handys.Ben.innerText('.sc.dran p'); ok('Spruch aus dem Pool', t.length > 3 && !/Sag laut/.test(t), t); }
   await pult.keyboard.press('f'); await pult.waitForTimeout(200);
   ok('Ben gesperrt', await warte(handys.Ben, 'Gesperrt') && (await text()).includes('1 gesperrt'), await text(handys.Ben));
   await klick('[data-a=ansicht]'); ok('Spieler mit Status', (await pult.locator('.rang li', { hasText: 'Ben' }).innerText()).includes('gesperrt') && (await pult.locator('.rang li', { hasText: 'Carla' }).innerText()).includes('offen'), await text());

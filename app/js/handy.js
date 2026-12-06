@@ -15,6 +15,17 @@ let code = L.spielcode(params.get("g")); if (!code) { try { code = L.spielcode(l
 const z = { uid: null, geladen: false, gibtEs: false, pub: {}, roster: {}, teams: {}, claims: {}, fehler: "", meld: "", warte: 0 };
 let hoerer = [];
 // je Frage: eigene Antwort, wann sie erschien, Eingabe in Arbeit, Bild
+// Spruch unter „Du bist dran!“: je Buzz einer aus dem Pool, nie zweimal hintereinander derselbe (Ausbau: im Pult pflegen, APP-004)
+const SPRUECHE = ["Zeig, was Du weißt.", "Feuer frei!", "Hau rein!", "Raus damit!", "Spuck's aus!", "Die Bühne gehört Dir.", "Jetzt zählt's.", "Volltreffer oder Daneben?", "Lass hören!", "Mut zur Antwort.",
+  "Dein großer Moment.", "Jetzt oder nie.", "Wir sind ganz Ohr.", "Kopf an, Mund auf.", "Ab dafür!", "Erster! Jetzt noch richtig.", "Butter bei die Fische.", "Show us what you got.", "Schnell gedrückt, jetzt schlau gesagt.", "Ran an den Speck!"];
+const spruchFuer = {};
+function spruch(bid) {
+  if (spruchFuer[bid]) return spruchFuer[bid];
+  let alt = -1; try { alt = +(localStorage.getItem("sqz-spruch") ?? -1); } catch {}
+  let i = Math.floor(Math.random() * (alt >= 0 ? SPRUECHE.length - 1 : SPRUECHE.length)); if (alt >= 0 && i >= alt) i++;
+  try { localStorage.setItem("sqz-spruch", String(i)); } catch {}
+  return (spruchFuer[bid] = SPRUECHE[i]);
+}
 const meine = {}, seit = {}, bild = {}; let eingabe = { qid: null, zahl: "", folge: [] }, gebuzzt = {}, geblitzt = null, zeitRaf = 0, praesenz = false;
 
 onAuthStateChanged(auth, (u) => {
@@ -151,7 +162,7 @@ function buzzer(kopfz, pos, txt, pid) {
   if (st === "solved") { const r = p.reveal || {}, w = p.buzz; return { key: `bz-solved-${bid}-${JSON.stringify([r, w])}`, html: seite(`${kopfz}${pos}<div class="mitte aufl"><div class="ergebnis"><span class="bigi ${w ? "gut" : "nix"}">${w ? (w.uid === z.uid ? "✓" : "★") : "–"}</span><h1>${w ? (w.uid === z.uid ? "Richtig, stark!" : `${esc(w.name)} hat es gewusst`) : "Keiner wusste es"}</h1></div><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p></div>`) };
   }
   if (st === "buzzed" && p.buzz) {
-    if (p.buzz.uid === z.uid) { if (geblitzt !== bid) { geblitzt = bid; const b = $("#blitz"); b.classList.remove("an"); void b.offsetWidth; b.classList.add("an"); navigator.vibrate?.([150, 80, 150]); } return { key: `bz-ich-${bid}`, html: seite(`${kopfz}${pos}<div class="mitte"><h1 class="riesig">Du bist dran!</h1><p>Zeig, was Du weißt.</p></div>`, "dran") }; }
+    if (p.buzz.uid === z.uid) { if (geblitzt !== bid) { geblitzt = bid; const b = $("#blitz"); b.classList.remove("an"); void b.offsetWidth; b.classList.add("an"); navigator.vibrate?.([150, 80, 150]); } return { key: `bz-ich-${bid}`, html: seite(`${kopfz}${pos}<div class="mitte"><h1 class="riesig">Du bist dran!</h1><p>${esc(spruch(bid))}</p></div>`, "dran") }; }
     return { key: `bz-er-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1 class="gross">${esc(p.buzz.name)}</h1><p class="muted">ist dran</p></div>`) };
   }
   if (sperre) return { key: `bz-sperre-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><span class="bigi schlecht">✗</span><h1>Gesperrt</h1><p class="muted">${sperre.bis > (p.q?.idx ?? 0) ? `Falsche Antwort. Du setzt bis einschließlich Frage ${sperre.bis + 1} aus.` : "Diese Frage setzt Du aus, danach bist Du wieder dabei."}</p></div>`) };
