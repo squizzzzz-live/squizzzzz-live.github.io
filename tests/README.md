@@ -28,6 +28,8 @@
    - `node run-werk.mjs`: Show-Ablauf ohne Browser, Rundenschalter „Zeit getrennt starten“ und „Auflösung in zwei Schritten“ mit Punkten
    - `node run-live.cjs`: neue Plattform, Spieler anlegen und Show mit vier Handys (alle sechs Fragearten, Buzzin mit Sperre, Neuladen des Pults, Siegerwertung gewichtet), nutzt `mac-fake.cjs` und die nachgebaute Datenbank
 
+   - `node run-handy.cjs`: Handy allein ohne Pult (Stand direkt in die nachgebaute Datenbank): Bildfragen mit Titel, Vollbild, Countdown und kein Zurück, Auflösung. Anderer Server: `SQZ_BASIS=http://localhost:8771 node run-handy.cjs`
+
    Erwartet wird am Ende `ERRORS []`. Bildschirmfotos landen in `tests/e2e/shots/`.
 
 In der Cloud-Umgebung (Cowork) liegt Chromium unter `/opt/pw-browsers/chromium`. Die Skripte nehmen es dort automatisch, sonst das Chromium von Playwright.

@@ -86,25 +86,33 @@ const dunkel = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "")); if
 function frage(kopfz, pid) {
   const p = z.pub, q = p.q, st = p.state, id = q.id, a = meine[id];
   if (a === undefined) { meine[id] = null; get(ref(db, `live/${code}/answers/${id}/${z.uid}`)).then((s) => { if (s.exists()) meine[id] = s.val(); male(); }).catch(() => {}); }
-  if (q.bild && bild[id] === undefined) { bild[id] = null; get(ref(db, `live/${code}/bilder/${id}`)).then((s) => { bild[id] = s.val(); male(); }).catch(() => {}); }
+  if (q.bild && bild[id] === undefined) { bild[id] = null; get(ref(db, `live/${code}/bilder/${id}`)).then((s) => { bild[id] = s.val() || false; male(); }).catch(() => { bild[id] = false; male(); }); }
   if (eingabe.qid !== id) eingabe = { qid: id, zahl: "", folge: [] };
   const pos = `<p class="pos">${esc(p.runde?.titel)} · Frage ${q.idx + 1} von ${q.count}</p>`;
   const txt = (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") + (bild[id] ? `<img class="qb" src="${bild[id]}" alt="Bild zur Frage">` : "");
   if (q.art === "buzzin") return buzzer(kopfz, pos, txt, pid);
+  const bildfrage = !!q.bild && bild[id] !== false;
   const ant = a && a.value !== undefined ? a : null;
   if (st === "reveal" || st === "fast") {
     const r = p.reveal || {}, nah = q.art === "nearest", ok = nah ? (r.treffer || []).includes(pid) : ant && L.richtig(q.art, r.key, ant.value);
     const icon = !ant ? ["–", "nix"] : ok ? ["✓", "gut"] : ["✗", "schlecht"], titel = !ant ? "Keine Antwort" : nah ? (ok ? "Du warst am nächsten dran!" : "Leider nicht am nächsten") : ok ? "Richtig!" : "Leider falsch";
     const schnell = st === "fast" ? (p.schnellster ? `<div class="schnell ${p.schnellster.name === z.roster[pid]?.name ? "ich" : ""}"><span class="kick">${nah ? "Am nächsten dran" : "Die schnellste Kuh"}</span><b>${esc(p.schnellster.name)}</b><span>${nah ? "war am nächsten dran und am schnellsten." : "war am schnellsten."}</span>${p.schnellster.team ? `<span class="muted small">${esc(p.schnellster.team)}</span>` : ""}</div>` : `<div class="schnell"><span class="kick">Diesmal</span><b>lag niemand richtig</b></div>`) : "";
-    return { key: `frage-${st}-${id}-${JSON.stringify([ant, r, p.schnellster])}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi ${icon[1]}">${icon[0]}</span><h1>${titel}</h1>${ant ? `<p class="muted">Deine Antwort: <b>${esc(L.zeigeAntwort(q, ant.value))}</b></p>` : ""}<p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p>${schnell}</div>`) };
+    return { key: `frage-${st}-${id}-${JSON.stringify([ant, r, p.schnellster])}`, html: seite(`${kopfz}${pos}<div class="mitte aufl"><div class="ergebnis"><span class="bigi ${icon[1]}">${icon[0]}</span><h1>${titel}</h1>${ant ? `<p class="muted">Deine Antwort: <b>${esc(L.zeigeAntwort(q, ant.value))}</b></p>` : ""}</div><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p>${schnell}</div>`) };
   }
   if (ant) return { key: `frage-sent-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi gut">✓</span><h1>Antwort ist angekommen</h1><p class="muted">${esc(L.zeigeAntwort(q, ant.value))}</p></div>`) };
   if (st === "closed") return { key: `frage-zu-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi nix">⏱</span><h1>Zeit ist um</h1></div>`) };
   const offen = st === "open";
   if (offen && !seit[id]) seit[id] = performance.now();
-  return { key: `frage-${offen ? "open" : "show"}-${id}-${!!bild[id]}`, html: seite(`${kopfz}${pos}${offen ? `<p class="los">${q.art === "nearest" || q.art === "zahl" ? "Zahl eingeben" : "Antworten!"}</p><div class="zeit"><i id="balken"></i><span id="sek"></span></div>` : `<p class="warte">Gleich geht's los, noch gesperrt</p>`}${txt}<div class="eingabe ${offen ? "" : "zu"}">${felder(q, offen)}</div>`),
+  // Bildfrage: gesperrt das Titelbild mit Fragenummer, freigegeben das Bild im Vollbild; Tippen führt zu den Antworten, zurück geht es nicht
+  if (bildfrage && !offen) return { key: `frage-bt-${id}`, html: seite(`${kopfz}<div class="mitte titelb">${p.runde?.titelbild ? `<img class="tbild" src="${esc(p.runde.titelbild)}" alt="${esc(p.runde?.titel)}">` : `<h1 class="gross">${esc(p.runde?.titel)}</h1>`}<span class="fnr">Frage ${q.idx + 1} <small>von ${q.count}</small></span><p class="muted">Gleich kommt das Bild.</p></div>`) };
+  if (bildfrage && offen && !bildWeg(id)) return { key: `frage-bild-${id}-${!!bild[id]}`, html: seite(`<div class="vzeit" aria-hidden="true"><i id="balken"></i></div>${bild[id] ? `<button type="button" class="vbild" data-bildweg><img src="${bild[id]}" alt="Bild zu Frage ${q.idx + 1}"></button><p class="vhin"><span>Antippen für die Antworten</span><b id="sek"></b></p>` : `<div class="mitte"><p class="muted">Bild lädt …</p><b id="sek"></b></div>`}`, "vollbild"), nach: () => laufeZeit(id) };
+  const ohneBild = bildfrage ? (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") : txt;
+  return { key: `frage-${offen ? "open" : "show"}-${id}-${!!bild[id]}`, html: seite(`${kopfz}${pos}${offen ? `<p class="los">${q.art === "nearest" || q.art === "zahl" ? "Zahl eingeben" : "Antworten!"}</p><div class="zeit"><i id="balken"></i><span id="sek"></span></div>` : `<p class="warte">Gleich geht's los, noch gesperrt</p>`}${ohneBild}<div class="eingabe ${offen ? "" : "zu"}">${felder(q, offen)}</div>`),
     nach: offen ? () => { zeichneEingabe(q); laufeZeit(id); } : null };
 }
+const bildWeg = (id) => { if (weg[id]) return true; try { return sessionStorage.getItem("sqz-bw-" + code + "-" + id) === "1"; } catch { return false; } };
+const weg = {};
+function bildVerlassen(id) { weg[id] = true; try { sessionStorage.setItem("sqz-bw-" + code + "-" + id, "1"); } catch { /* privat */ } male(); }
 function felder(q, offen) {
   const d = offen ? "" : "disabled";
   if (q.art === "multiplechoice") return `<div class="wahl">${q.antworten.map((x, i) => `<button type="button" class="opt" data-wert="${String.fromCharCode(65 + i)}" ${d}><b>${String.fromCharCode(65 + i)}</b><span>${esc(x)}</span></button>`).join("")}</div>`;
@@ -140,7 +148,7 @@ async function sende(wert) {
 // ---------- Buzzer ----------
 function buzzer(kopfz, pos, txt, pid) {
   const p = z.pub, st = p.state, sperre = p.locks?.[z.uid], bid = p.buzzId;
-  if (st === "solved") { const r = p.reveal || {}, w = p.buzz; return { key: `bz-solved-${bid}-${JSON.stringify([r, w])}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi ${w ? "gut" : "nix"}">${w ? (w.uid === z.uid ? "✓" : "★") : "–"}</span><h1>${w ? (w.uid === z.uid ? "Richtig, stark!" : `${esc(w.name)} hat es gewusst`) : "Keiner wusste es"}</h1><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p></div>`) };
+  if (st === "solved") { const r = p.reveal || {}, w = p.buzz; return { key: `bz-solved-${bid}-${JSON.stringify([r, w])}`, html: seite(`${kopfz}${pos}<div class="mitte aufl"><div class="ergebnis"><span class="bigi ${w ? "gut" : "nix"}">${w ? (w.uid === z.uid ? "✓" : "★") : "–"}</span><h1>${w ? (w.uid === z.uid ? "Richtig, stark!" : `${esc(w.name)} hat es gewusst`) : "Keiner wusste es"}</h1></div><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p></div>`) };
   }
   if (st === "buzzed" && p.buzz) {
     if (p.buzz.uid === z.uid) { if (geblitzt !== bid) { geblitzt = bid; const b = $("#blitz"); b.classList.remove("an"); void b.offsetWidth; b.classList.add("an"); navigator.vibrate?.([150, 80, 150]); } return { key: `bz-ich-${bid}`, html: seite(`${kopfz}${pos}<div class="mitte"><h1 class="riesig">Du bist dran!</h1><p>Sag laut Deine Antwort.</p></div>`, "dran") }; }
@@ -167,6 +175,7 @@ document.addEventListener("click", async (e) => {
   }
   if (b.dataset.wert) return sende(b.dataset.wert);
   if (b.dataset.buzz !== undefined) return buzz();
+  if (b.dataset.bildweg !== undefined) return z.pub.q && bildVerlassen(z.pub.q.id);
   const q = z.pub.q; if (!q) return;
   if (b.dataset.taste) { const k = b.dataset.taste; if (k === "⌫") eingabe.zahl = eingabe.zahl.slice(0, -1); else if (eingabe.zahl.length < 12 && !(k === "," && eingabe.zahl.includes(","))) eingabe.zahl += k; return zeichneEingabe(q); }
   if (b.dataset.folge !== undefined) { const i = +b.dataset.folge; eingabe.folge = eingabe.folge.includes(i) ? eingabe.folge.filter((x) => x !== i) : [...eingabe.folge, i]; return zeichneEingabe(q); }

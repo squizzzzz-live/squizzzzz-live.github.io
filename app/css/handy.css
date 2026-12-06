@@ -12,6 +12,8 @@ p { margin: 0; line-height: 1.45; }
 .word { font-weight: 900; font-size: 30px; line-height: 1; color: var(--o); white-space: nowrap; } .word i, .word u, .word b { font-style: normal; text-decoration: none; font-weight: inherit; } .word i { letter-spacing: -.05em; } .word b { letter-spacing: -.01em; }
 .sc { min-height: 100vh; min-height: 100dvh; max-width: 560px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
 .sc.mitte { justify-content: center; }
+/* App auf dem Home-Bildschirm: iOS zeichnet unter der Statusleiste weich; die Kopfzeile rückt darunter */
+@media (display-mode: standalone) { .sc { padding-top: calc(env(safe-area-inset-top) + 30px); } }
 .mitte { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; }
 .hk { display: flex; align-items: center; gap: 12px; } .hk .word { font-size: 22px; }
 .ichbin { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--c); font-weight: 800; font-size: 15px; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -49,6 +51,14 @@ section h2 { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; }
 .anzeige { min-height: 64px; padding: 12px; border-radius: 14px; background: var(--f); font-size: 34px; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tasten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .tasten button { min-height: 58px; border: 0; border-radius: 14px; background: var(--c); font-size: 26px; font-weight: 900; cursor: pointer; }
 .bigi { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; font-size: 52px; font-weight: 900; } .bigi.gut { background: var(--g); color: var(--bg); } .bigi.schlecht { background: var(--r); color: var(--bg); } .bigi.nix { background: var(--c); color: var(--m); }
+.mitte.aufl { gap: 44px; } .ergebnis { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.titelb { gap: 20px; } .tbild { width: 100%; max-height: 50vh; object-fit: contain; border-radius: 16px; }
+.fnr { padding: 10px 22px; border-radius: 16px; background: var(--o); color: var(--bg); font-size: 26px; font-weight: 900; } .fnr small { font-size: 16px; font-weight: 800; }
+.sc.vollbild { max-width: none; padding: 0; gap: 0; background: #000; }
+body:has(.sc.vollbild) { background: #000; }
+.vzeit { position: fixed; z-index: 2; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top) + 6px); background: rgba(255,255,255,.15); } .vzeit #balken { position: absolute; inset: 0; background: var(--o); transform-origin: left; }
+.vbild { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; padding: calc(env(safe-area-inset-top) + 10px) 0 0; border: 0; background: #000; cursor: pointer; } .vbild img { display: block; width: 100%; height: calc(100vh - env(safe-area-inset-top) - 70px); height: calc(100dvh - env(safe-area-inset-top) - 70px); object-fit: contain; }
+.vhin { display: flex; justify-content: center; gap: 12px; padding: 12px 18px max(16px, env(safe-area-inset-bottom)); background: #000; color: var(--m); font-weight: 800; font-size: 15px; } .vhin b { color: var(--o); font-variant-numeric: tabular-nums; }
 .loes { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border-radius: 16px; background: var(--c); min-width: 70%; } .loes span { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--m); } .loes b { font-size: 24px; color: var(--g); overflow-wrap: anywhere; } .loes small { color: var(--m); }
 .schnell { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border-radius: 16px; border: 2px solid var(--o); min-width: 70%; } .schnell b { font-size: 26px; } .schnell.ich { background: rgba(255,142,0,.18); }
 .buzz { flex: 1; min-height: 46vh; margin-top: auto; border: 0; border-radius: 32px; background: radial-gradient(circle at 50% 40%, #FFB255, #FF8E00 60%, #D96F00); color: var(--bg); font-size: 64px; font-weight: 900; letter-spacing: .08em; cursor: pointer; box-shadow: 0 12px 0 #A35300; } .buzz:active { transform: translateY(8px); box-shadow: 0 4px 0 #A35300; }

@@ -1,0 +1,74 @@
+// Handy allein, ohne Pult: der öffentliche Stand wird direkt in die nachgebaute Datenbank geschrieben.
+// Prüft Bildfragen (Titel mit Fragenummer, Bild im Vollbild mit Countdown, Antippen führt zu den Antworten, kein Zurück)
+// und die Auflösung. Nur Platzhalter, keine Quizinhalte.
+const { chromium } = require('playwright'), B = process.env.SQZ_BASIS || 'http://localhost:8770';
+let n = 0, bad = 0; const ok = (name, c, info = '') => { n++; if (!c) { bad++; console.log('FEHLER', name, String(info).slice(0, 300)); } };
+// Ein kleines Platzhalterbild (2×2 Pixel, PNG)
+const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mP8z8DwnwEIGBkYGBgYAAAvRAP9cVaCzQAAAABJRU5ErkJggg==';
+
+(async () => {
+  const br = await chromium.launch(), ctx = await br.newContext(), errs = [];
+  const regie = await ctx.newPage(); await regie.goto(B + '/version.json');
+  const h = await ctx.newPage(); await h.setViewportSize({ width: 375, height: 812 }); h.on('pageerror', (e) => errs.push(e.message));
+  // Datenbank schreiben: Stand wird mit dem bisherigen zusammengeführt
+  const schreib = (patch) => regie.evaluate((pt) => { const db = JSON.parse(localStorage.getItem('fakedb') || '{}'); db.live = db.live || {}; db.live.HAND = { ...(db.live.HAND || {}), ...pt }; localStorage.setItem('fakedb', JSON.stringify(db)); }, patch);
+  const pub = (p) => schreib({ public: { v: 1, abend: 'Test', foyer: { gruss: '', lauftext: '' }, ...p } });
+  const text = () => h.innerText('body');
+  const warte = (t, ms = 6000) => h.waitForFunction((x) => document.body.innerText.includes(x), t, { timeout: ms }).then(() => true, () => false);
+  await regie.evaluate(() => localStorage.clear());
+  await schreib({ roster: { p1: { name: 'Anna', team: 't1' }, p2: { name: 'Ben', team: 't1' } }, teams: { t1: { name: 'Team Orange', farbe: '#FF8000' } }, claims: {} });
+  await pub({ phase: 'foyer', state: null });
+  await h.goto(B + '/app/handy/?g=HAND'); await warte('Wähl Deinen Namen aus');
+  await h.click('.name:has-text("Anna")'); ok('Foyer', await warte('Hallo Anna!'));
+
+  // Bildfrage, gesperrt: Titel der Runde und Fragenummer, kein Bild, keine Antworten
+  const q = { id: 'r1-q1', idx: 0, count: 5, art: 'multiplechoice', text: 'Platzhalter Bildfrage', antworten: ['Ah', 'Be', 'Ce', 'De'], einheit: '', bild: true };
+  await schreib({ bilder: { 'r1-q1': BILD } });
+  await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q, dauer: 20, state: 'show' });
+  ok('gesperrt: Titel mit Fragenummer', await warte('Frage 1 von 5') && (await text()).includes('Bildrunde') && (await h.locator('.fnr').count()) === 1 && (await h.locator('[data-wert]').count()) === 0, await text());
+  await h.screenshot({ path: `${__dirname}/shots/handy-1-bildtitel.png` });
+
+  // Freigegeben: Bild im Vollbild, Countdown oben, keine Antworten
+  await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q, dauer: 20, state: 'open' });
+  ok('Vollbild', await h.waitForSelector('.vollbild .vbild img', { timeout: 6000 }).then(() => true, () => false) && (await h.locator('[data-wert]').count()) === 0);
+  ok('Countdown im Vollbild', (await h.locator('.vzeit #balken').count()) === 1 && /\d+ s/.test(await h.innerText('#sek')));
+  const box = await h.locator('.vbild img').boundingBox(); ok('Bild füllt die Breite', box && box.width >= 370, JSON.stringify(box));
+  ok('Vollbild ohne Seitenrand', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await h.screenshot({ path: `${__dirname}/shots/handy-2-vollbild.png` });
+
+  // Antippen: Antworten mit Fragetext, ohne Bild; nach Neuladen kein Zurück zum Bild
+  await h.click('.vbild'); ok('Antworten nach Antippen', await warte('Platzhalter Bildfrage') && (await h.locator('[data-wert]').count()) === 4 && (await h.locator('.qb, .vbild').count()) === 0);
+  await h.reload(); await warte('Antworten!'); ok('kein Zurück zum Bild', (await h.locator('.vbild').count()) === 0 && (await h.locator('[data-wert]').count()) === 4);
+  await h.screenshot({ path: `${__dirname}/shots/handy-3-antworten.png` });
+  await h.click('[data-wert=B]'); ok('Antwort angekommen', await warte('Antwort ist angekommen'));
+  ok('Antwort nicht änderbar', (await h.locator('[data-wert]').count()) === 0);
+
+  // Auflösung luftig: Ergebnis als Gruppe, deutlich Abstand zur Lösung
+  await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q, dauer: 20, state: 'reveal', reveal: { key: 1, loesung: 'Be', zusatz: '' } });
+  ok('Richtig', await warte('Richtig!'));
+  const abst = await h.evaluate(() => document.querySelector('.loes').getBoundingClientRect().top - document.querySelector('.ergebnis').getBoundingClientRect().bottom);
+  ok('Abstand Ergebnis zu Lösung', abst >= 36, abst);
+  await h.screenshot({ path: `${__dirname}/shots/handy-4-aufloesung.png` });
+
+  // Frage ohne Bild bleibt wie bisher: gesperrt mit Text und Feldern
+  const q2 = { ...q, id: 'r1-q2', idx: 1, bild: false, text: 'Platzhalter ohne Bild' };
+  await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q: q2, dauer: 20, state: 'show' });
+  ok('ohne Bild wie bisher', await warte('noch gesperrt') && (await h.locator('[data-wert]').count()) === 4 && (await h.locator('.fnr').count()) === 0);
+
+  // Bildfrage, deren Bild fehlt: Antworten wie ohne Bild statt leerem Vollbild
+  const q3 = { ...q, id: 'r1-q3', idx: 2 };
+  await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q: q3, dauer: 20, state: 'open' });
+  ok('Bild fehlt: Antworten', await warte('Antworten!') && (await h.locator('[data-wert]').count()) === 4 && (await h.locator('.vbild').count()) === 0, await text());
+
+  // Buzzin: „Keiner wusste es“ mit Abstand zur Lösung
+  await pub({ phase: 'frage', runde: { titel: 'Dalli' }, q: { id: 'r2-q1', idx: 0, count: 3, art: 'buzzin', text: '', antworten: [], einheit: '', bild: false }, state: 'solved', buzzId: 'b1', locks: {}, reveal: { loesung: 'Platzhalterlösung', zusatz: '' } });
+  ok('Keiner wusste es', await warte('Keiner wusste es'));
+  const abst2 = await h.evaluate(() => document.querySelector('.loes').getBoundingClientRect().top - document.querySelector('.ergebnis').getBoundingClientRect().bottom);
+  ok('Abstand bei Buzzin', abst2 >= 36, abst2);
+  await h.screenshot({ path: `${__dirname}/shots/handy-5-keiner.png` });
+
+  ok('keine Fehler auf der Seite', !errs.length, errs.join('\n'));
+  await br.close();
+  console.log(`${n} Prüfungen, ${bad} Fehler`); console.log('ERRORS', JSON.stringify(errs));
+  process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
