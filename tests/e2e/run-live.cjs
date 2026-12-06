@@ -70,6 +70,9 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Foyer zeigt alle Teams', (await handys.Anna.locator('.tk').count()) === 2 && (await handys.Anna.innerText('.tk.meins')).includes('Team Orange') && (await text(handys.Anna)).includes('Carla'), await text(handys.Anna));
   const breit = (h) => h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   ok('Foyer passt in Handybreite', await breit(handys.Anna));
+  // Neu laden per Knopf (Home-Bildschirm-App): Anna bleibt eingewählt und landet wieder im Foyer
+  await handys.Anna.click('[data-neuladen]'); await handys.Anna.waitForLoadState('load');
+  ok('Neu laden per Knopf', await warte(handys.Anna, 'Hallo Anna!') && (await handys.Anna.locator('.hk [data-neuladen]').count()) === 1 && await breit(handys.Anna), await text(handys.Anna));
   ok('Einlass zeigt alle', await warte(pult, '4 von 4 da'), await text());
   await shot(pult, '2-einlass');
 

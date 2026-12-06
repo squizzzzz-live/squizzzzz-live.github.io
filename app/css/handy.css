@@ -14,7 +14,10 @@ p { margin: 0; line-height: 1.45; }
 .sc.mitte { justify-content: center; }
 .mitte { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; }
 .hk { display: flex; align-items: center; gap: 12px; } .hk .word { font-size: 22px; }
-.ichbin { margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--c); font-weight: 800; font-size: 15px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.neuladen { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--c); color: var(--t); cursor: pointer; } .neuladen.dreht svg { animation: dreh .8s linear infinite; } .sc.dran .neuladen { background: rgba(6,9,69,.15); color: var(--bg); }
+@keyframes dreh { to { transform: rotate(360deg); } }
+.ichbin { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--c); font-weight: 800; font-size: 15px; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ichbin i, section h2 i { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; }
 .err { padding: 12px 14px; border-radius: 14px; background: rgba(255,107,107,.16); border: 2px solid var(--r); font-weight: 800; }
 .prim { min-height: 54px; padding: 10px 24px; border: 0; border-radius: 999px; background: var(--o); color: var(--bg); font-weight: 900; font-size: 18px; cursor: pointer; } .prim.breit { width: 100%; }
