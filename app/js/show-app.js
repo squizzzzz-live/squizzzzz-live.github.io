@@ -1,14 +1,14 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Noch ohne QLab, Filme, Töne, Leinwand, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612052310";
-import { kopf } from "./kopf.js?v=202612052310";
-import { setzeOrdner } from "./ordner.js?v=202612052310";
-import * as A from "./abend-werk.js?v=202612052310";
-import * as S from "./spieler-werk.js?v=202612052310";
-import { oeffne, datei, altesBild } from "./fragen-werk.js?v=202612052310";
-import * as L from "./live.js?v=202612052310";
-import * as W from "./show-werk.js?v=202612052310";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612052310";
+import { isMac, mac, readBlob } from "./mac.js?v=202612062039";
+import { kopf } from "./kopf.js?v=202612062039";
+import { setzeOrdner } from "./ordner.js?v=202612062039";
+import * as A from "./abend-werk.js?v=202612062039";
+import * as S from "./spieler-werk.js?v=202612062039";
+import { oeffne, datei, altesBild } from "./fragen-werk.js?v=202612062039";
+import * as L from "./live.js?v=202612062039";
+import * as W from "./show-werk.js?v=202612062039";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612062039";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -66,7 +66,12 @@ const spieler = (pid) => s.sp.players.find((p) => p.id === pid);
 const team = (id) => s.sp.teams.find((t) => t.id === id);
 /** Fester Zufall je Frage, damit eine Sequence nach Neuladen des Pults gleich gemischt bleibt. */
 function zufall(seed) { let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
-function handyFrage(st = s.st) { const e = s.plan[st.bi], f = e.fragen[st.qi]; return L.fuerHandy(f, { id: qid(st), idx: st.qi, count: e.fragen.length, zufall: zufall(s.code + qid(st)) }); }
+function handyFrage(st = s.st) {
+  const e = s.plan[st.bi], f = e.fragen[st.qi], r = L.fuerHandy(f, { id: qid(st), idx: st.qi, count: e.fragen.length, zufall: zufall(s.code + qid(st)) });
+  // Buzzin: Rundeneinstellung „Frage aufs Handy“ (Abend vorbereiten); Standard wie dort: an, außer bei Film-Runden
+  if (f.art === "buzzin" && !(e.block.settings?.frage ?? e.block.medien !== "Film")) r.q.text = "";
+  return r;
+}
 const loesung = (f) => [f.loesung, f.einheit].filter(Boolean).join(" ");
 
 // ---------- Datenbank ----------

@@ -1,7 +1,7 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612052310";
-import * as L from "./live.js?v=202612052310";
+import { auth, db } from "./fb.js?v=202612062039";
+import * as L from "./live.js?v=202612062039";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -38,7 +38,9 @@ function seite(inhalt, klasse = "") { return `<div class="sc ${klasse}">${inhalt
 function male() {
   cancelAnimationFrame(zeitRaf);
   const el = $("#screen"), alt = el.dataset.key;
-  const { key, html, nach } = ansicht();
+  const { key: k, html, nach } = ansicht();
+  // Teams und eigener Name stecken in Kopfzeile und Namensliste; kommen sie später an als die Namen, muss neu gemalt werden
+  const key = k + "|" + JSON.stringify([z.teams, z.roster[ich()]?.name ?? null]);
   // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und der Lauftext springt
   if (key !== alt) { el.innerHTML = html; el.dataset.key = key; }
   nach?.();
@@ -133,7 +135,7 @@ function buzzer(kopfz, pos, txt, pid) {
     if (p.buzz.uid === z.uid) { if (geblitzt !== bid) { geblitzt = bid; const b = $("#blitz"); b.classList.remove("an"); void b.offsetWidth; b.classList.add("an"); navigator.vibrate?.([150, 80, 150]); } return { key: `bz-ich-${bid}`, html: seite(`${kopfz}${pos}<div class="mitte"><h1 class="gross orange">Du bist dran!</h1><p class="muted">Sag laut Deine Antwort.</p></div>`) }; }
     return { key: `bz-er-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1 class="gross">${esc(p.buzz.name)}</h1><p class="muted">ist dran</p></div>`) };
   }
-  if (sperre) return { key: `bz-sperre-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><span class="bigi schlecht">✗</span><h1>Gesperrt</h1><p class="muted">Falsche Antwort. Gesperrt bis einschließlich Frage ${sperre.bis + 1}.</p></div>`) };
+  if (sperre) return { key: `bz-sperre-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><span class="bigi schlecht">✗</span><h1>Gesperrt</h1><p class="muted">${sperre.bis > (p.q?.idx ?? 0) ? `Falsche Antwort. Du setzt bis einschließlich Frage ${sperre.bis + 1} aus.` : "Diese Frage setzt Du aus, danach bist Du wieder dabei."}</p></div>`) };
   if (gebuzzt[bid]) return { key: `bz-warte-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1>Gebuzzert!</h1><p class="muted">Mal sehen, wer schneller war …</p></div>`) };
   return { key: `bz-frei-${bid}-${!!bild[p.q.id]}`, html: seite(`${kopfz}${pos}${txt}<button type="button" class="buzz" data-buzz>BUZZ</button>`) };
 }
