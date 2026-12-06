@@ -64,12 +64,20 @@ function namen(fehler) {
   const knopf = ([id, r]) => { const weg = !!z.claims[id]; return `<button type="button" class="name" data-pid="${id}" ${weg ? "disabled" : ""}><span>${esc(r.name)}</span>${weg ? `<small>schon da</small>` : ""}</button>`; };
   const gruppe = (titel, farbe, l) => l.length ? `<section><h2><i style="background:${esc(farbe)}"></i>${esc(titel)}</h2><div class="namen">${l.sort((a, b) => a[1].name.localeCompare(b[1].name, "de")).map(knopf).join("")}</div></section>` : "";
   const html = teams.map(([tid, t]) => gruppe(t.name, t.farbe, Object.entries(z.roster).filter(([, r]) => r.team === tid))).join("") + gruppe("Ohne Team", "#888", ohne);
-  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler]), html: seite(`${WORT}<h1>Wer bist Du?</h1>${fehler}<p class="muted">Tippe auf Deinen Namen.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es dem Host.</p>`) };
+  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler]), html: seite(`${WORT}<h1 class="gross">Willkommen!</h1>${fehler}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es dem Host.</p>`) };
 }
 function foyer(kopfz, me, tm) {
-  const f = z.pub.foyer || {}, mit = Object.values(z.roster).filter((r) => r.team === me.team).map((r) => r.name).sort((a, b) => a.localeCompare(b, "de"));
-  return { key: "foyer" + JSON.stringify([f, me, tm, mit]), html: seite(`${kopfz}<div class="mitte foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p><p class="muted small">${esc(mit.join(" · "))}</p>` : ""}${f.gruss ? `<p class="gruss">${esc(f.gruss)}</p>` : ""}</div>${f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : ""}`) };
+  const f = z.pub.foyer || {}, zeigen = f.teams !== false;
+  const liste = Object.entries(z.teams).sort((a, b) => (b[0] === me.team) - (a[0] === me.team) || a[1].name.localeCompare(b[1].name, "de"));
+  const karte = ([tid, t]) => { const mit = Object.values(z.roster).filter((r) => r.team === tid).map((r) => r.name).sort((a, b) => a.localeCompare(b, "de"));
+    return `<li class="tk ${tid === me.team ? "meins" : ""}" style="--tf:${esc(t.farbe)}"><span class="tlogo" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}" aria-hidden="true">${esc(kuerzel(t.name))}</span><span class="tinfo"><b>${esc(t.name)}</b><span>${mit.map((n) => n === me.name && tid === me.team ? `<em>${esc(n)}</em>` : esc(n)).join(" · ")}</span></span></li>`; };
+  const teams = zeigen && liste.length ? `<ul class="teams" aria-label="Teams">${liste.map(karte).join("")}</ul>` : "";
+  return { key: "foyer" + JSON.stringify([f, me, tm, z.roster]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${f.gruss ? `<p class="gruss">${esc(f.gruss)}</p>` : ""}${teams}</div>${f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : ""}`) };
 }
+/** Teamlogo als Platzhalter wie im Pult: zwei Buchstaben ohne „Team“. */
+const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 2).toUpperCase() || "?";
+/** Dunkle Teamfarbe (Rot, Blau, Lila, Pink, Braun, Schwarz): helle Schrift. */
+const dunkel = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "")); if (!m) return true; const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return 0.299 * r + 0.587 * g + 0.114 * b < 140; };
 
 // ---------- Frage ----------
 function frage(kopfz, pid) {
@@ -84,14 +92,14 @@ function frage(kopfz, pid) {
   if (st === "reveal" || st === "fast") {
     const r = p.reveal || {}, nah = q.art === "nearest", ok = nah ? (r.treffer || []).includes(pid) : ant && L.richtig(q.art, r.key, ant.value);
     const icon = !ant ? ["–", "nix"] : ok ? ["✓", "gut"] : ["✗", "schlecht"], titel = !ant ? "Keine Antwort" : nah ? (ok ? "Du warst am nächsten dran!" : "Leider nicht am nächsten") : ok ? "Richtig!" : "Leider falsch";
-    const schnell = st === "fast" ? (p.schnellster ? `<div class="schnell ${p.schnellster.name === z.roster[pid]?.name ? "ich" : ""}"><span class="kick">${nah ? "Am nächsten und am schnellsten" : "Die schnellste Kuh"}</span><b>${esc(p.schnellster.name)}</b><span class="muted">${esc(p.schnellster.team)} · ${L.sek(p.schnellster.ms)}</span></div>` : `<div class="schnell"><span class="kick">Diesmal</span><b>lag niemand richtig</b></div>`) : "";
+    const schnell = st === "fast" ? (p.schnellster ? `<div class="schnell ${p.schnellster.name === z.roster[pid]?.name ? "ich" : ""}"><span class="kick">${nah ? "Am nächsten dran" : "Die schnellste Kuh"}</span><b>${esc(p.schnellster.name)}</b><span>${nah ? "war am nächsten dran und am schnellsten." : "war am schnellsten."}</span>${p.schnellster.team ? `<span class="muted small">${esc(p.schnellster.team)}</span>` : ""}</div>` : `<div class="schnell"><span class="kick">Diesmal</span><b>lag niemand richtig</b></div>`) : "";
     return { key: `frage-${st}-${id}-${JSON.stringify([ant, r, p.schnellster])}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi ${icon[1]}">${icon[0]}</span><h1>${titel}</h1>${ant ? `<p class="muted">Deine Antwort: <b>${esc(L.zeigeAntwort(q, ant.value))}</b></p>` : ""}<p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p>${schnell}</div>`) };
   }
   if (ant) return { key: `frage-sent-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi gut">✓</span><h1>Antwort ist angekommen</h1><p class="muted">${esc(L.zeigeAntwort(q, ant.value))}</p></div>`) };
   if (st === "closed") return { key: `frage-zu-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi nix">⏱</span><h1>Zeit ist um</h1></div>`) };
   const offen = st === "open";
   if (offen && !seit[id]) seit[id] = performance.now();
-  return { key: `frage-${offen ? "open" : "show"}-${id}-${!!bild[id]}`, html: seite(`${kopfz}${pos}${offen ? `<div class="zeit"><i id="balken"></i><span id="sek"></span></div>` : `<p class="warte">Gleich geht's los, noch gesperrt</p>`}${txt}<div class="eingabe ${offen ? "" : "zu"}">${felder(q, offen)}</div>`),
+  return { key: `frage-${offen ? "open" : "show"}-${id}-${!!bild[id]}`, html: seite(`${kopfz}${pos}${offen ? `<p class="los">${q.art === "nearest" || q.art === "zahl" ? "Zahl eingeben" : "Antworten!"}</p><div class="zeit"><i id="balken"></i><span id="sek"></span></div>` : `<p class="warte">Gleich geht's los, noch gesperrt</p>`}${txt}<div class="eingabe ${offen ? "" : "zu"}">${felder(q, offen)}</div>`),
     nach: offen ? () => { zeichneEingabe(q); laufeZeit(id); } : null };
 }
 function felder(q, offen) {
@@ -132,7 +140,7 @@ function buzzer(kopfz, pos, txt, pid) {
   if (st === "solved") { const r = p.reveal || {}, w = p.buzz; return { key: `bz-solved-${bid}-${JSON.stringify([r, w])}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi ${w ? "gut" : "nix"}">${w ? (w.uid === z.uid ? "✓" : "★") : "–"}</span><h1>${w ? (w.uid === z.uid ? "Richtig, stark!" : `${esc(w.name)} hat es gewusst`) : "Keiner wusste es"}</h1><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p></div>`) };
   }
   if (st === "buzzed" && p.buzz) {
-    if (p.buzz.uid === z.uid) { if (geblitzt !== bid) { geblitzt = bid; const b = $("#blitz"); b.classList.remove("an"); void b.offsetWidth; b.classList.add("an"); navigator.vibrate?.([150, 80, 150]); } return { key: `bz-ich-${bid}`, html: seite(`${kopfz}${pos}<div class="mitte"><h1 class="gross orange">Du bist dran!</h1><p class="muted">Sag laut Deine Antwort.</p></div>`) }; }
+    if (p.buzz.uid === z.uid) { if (geblitzt !== bid) { geblitzt = bid; const b = $("#blitz"); b.classList.remove("an"); void b.offsetWidth; b.classList.add("an"); navigator.vibrate?.([150, 80, 150]); } return { key: `bz-ich-${bid}`, html: seite(`${kopfz}${pos}<div class="mitte"><h1 class="riesig">Du bist dran!</h1><p>Sag laut Deine Antwort.</p></div>`, "dran") }; }
     return { key: `bz-er-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1 class="gross">${esc(p.buzz.name)}</h1><p class="muted">ist dran</p></div>`) };
   }
   if (sperre) return { key: `bz-sperre-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><span class="bigi schlecht">✗</span><h1>Gesperrt</h1><p class="muted">${sperre.bis > (p.q?.idx ?? 0) ? `Falsche Antwort. Du setzt bis einschließlich Frage ${sperre.bis + 1} aus.` : "Diese Frage setzt Du aus, danach bist Du wieder dabei."}</p></div>`) };

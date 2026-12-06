@@ -60,12 +60,16 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Roster ohne Fehlende', Object.values((await db()).roster).map((r) => r.name).sort().join() === 'Anna,Ben,Carla,Dora');
   const handys = {};
   for (const n of ['Anna', 'Ben', 'Carla', 'Dora']) {
-    const h = await ctx.newPage(); await h.setViewportSize({ width: 390, height: 844 }); h.on('pageerror', (e) => errs.push(n + ': ' + e.message)); handys[n] = h;
-    await h.goto(B + '/app/handy/?g=TEST'); await warte(h, 'Wer bist Du?');
+    const h = await ctx.newPage(); await h.setViewportSize({ width: 375, height: 812 }); h.on('pageerror', (e) => errs.push(n + ': ' + e.message)); handys[n] = h;
+    await h.goto(B + '/app/handy/?g=TEST'); await warte(h, 'Wähl Deinen Namen aus');
     await h.click(`.name:has-text("${n}")`); ok(n + ' im Foyer', await warte(h, `Hallo ${n}!`), await text(h));
   }
   ok('Foyer zeigt Team und Lauftext', (await text(handys.Dora)).includes('Team Blau') && (await text(handys.Dora)).includes('Testlauftext'));
   await shot(handys.Anna, '2-foyer');
+  // Handy nach Entwurf: alle Teams mit Logo und Spielern, eigenes Team zuerst; nichts ragt seitlich heraus
+  ok('Foyer zeigt alle Teams', (await handys.Anna.locator('.tk').count()) === 2 && (await handys.Anna.innerText('.tk.meins')).includes('Team Orange') && (await text(handys.Anna)).includes('Carla'), await text(handys.Anna));
+  const breit = (h) => h.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  ok('Foyer passt in Handybreite', await breit(handys.Anna));
   ok('Einlass zeigt alle', await warte(pult, '4 von 4 da'), await text());
   await shot(pult, '2-einlass');
 
@@ -78,6 +82,7 @@ const ABEND = '_App/Abende/Testabend.json';
   await weiter(); ok('Frage zeigen', (await text()).includes('Frage 1 zeigen') && await warte(handys.Anna, 'noch gesperrt') && await handys.Anna.isDisabled('[data-wert=B]'));
   ok('Lösung nur im Pult', (await text()).toLowerCase().includes('lösung, nur im pult') && !(await text(handys.Anna)).toLowerCase().includes('lösung'));
   await weiter(); ok('Zeit läuft', await warte(handys.Anna, ' s') && !(await handys.Anna.isDisabled('[data-wert=B]')));
+  ok('Zuruf Antworten', (await handys.Anna.innerText('.los')) === 'Antworten!' && await breit(handys.Anna));
   await shot(handys.Anna, '3-mc');
   await tippe('Anna', '[data-wert=B]'); await tippe('Ben', '[data-wert=B]'); await tippe('Carla', '[data-wert=C]');
   ok('Antwort angekommen', await warte(handys.Anna, 'Antwort ist angekommen'));
@@ -87,6 +92,8 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('keine Punkte auf dem Handy', !/Punkte/.test(await text(handys.Anna)));
   await shot(handys.Carla, '4-falsch');
   await weiter(); ok('Schnellste', (await text()).includes('Die schnellste Kuh: Anna') && await warte(handys.Ben, 'Die schnellste Kuh'), await text());
+  ok('Schnellste Kuh wie im Entwurf', (await text(handys.Ben)).includes('war am schnellsten') && !/\d,\d\d s/.test(await text(handys.Ben)), await text(handys.Ben));
+  await shot(handys.Ben, '4b-schnellste');
   let st = (await db()).private.stand; ok('Punkte MC', st.pp[ANNA] === 8 && st.pp[BEN] === 4 && !st.pp[CARLA], JSON.stringify(st.pp));
   await shot(pult, '3-schnellste');
 
@@ -123,7 +130,7 @@ const ABEND = '_App/Abende/Testabend.json';
   await weiter();
 
   // F5 Nearest: Lösung 100; Carla 98, Dora 102 (beide am nächsten), Ben 150
-  await weiter(); await weiter();
+  await weiter(); await weiter(); ok('Zuruf Zahl eingeben', (await handys.Carla.innerText('.los')) === 'Zahl eingeben');
   for (const [n, z] of [['Carla', '98'], ['Dora', '102'], ['Ben', '150']]) { for (const k of z) await tippe(n, `[data-taste="${k}"]`); await tippe(n, '[data-senden=zahl]'); }
   await warte(pult, '3 von 4'); await weiter(); ok('Nearest Pult', (await text()).includes('Am nächsten dran: Carla, Dora'), await text());
   ok('Nearest Handy', await warte(handys.Dora, 'Du warst am nächsten dran!') && await warte(handys.Ben, 'Leider nicht am nächsten'));
@@ -135,7 +142,8 @@ const ABEND = '_App/Abende/Testabend.json';
   await shot(handys.Ben, '6-buzzer');
   await tippe('Ben', '[data-buzz]'); ok('Buzz im Pult', await warte(pult, 'Buzz: Ben ist dran'), await text());
   ok('Ben ist dran', await warte(handys.Ben, 'Du bist dran!') && await warte(handys.Anna, 'ist dran'));
-  await shot(handys.Ben, '7-dran');
+  ok('Du bist dran: Bildschirm orange', (await handys.Ben.locator('.sc.dran').count()) === 1 && (await handys.Anna.locator('.sc.dran').count()) === 0);
+  await handys.Ben.waitForTimeout(1000); await shot(handys.Ben, '7-dran');
   await pult.keyboard.press('f'); await pult.waitForTimeout(200);
   ok('Ben gesperrt', await warte(handys.Ben, 'Gesperrt') && (await text()).includes('Gesperrt bis einschließlich nächster Frage: Ben'), await text(handys.Ben));
   // Pult neu laden: der Stand bleibt
@@ -157,7 +165,7 @@ const ABEND = '_App/Abende/Testabend.json';
 
   // 5 Handy freigeben: Name lässt sich neu wählen
   await klick('[data-a=vonvorn]'); ok('von vorn', (await db()).private.stand.bi === 0 && !(await db()).answers);
-  await klick(`[data-a=frei][data-v=${ANNA}]`); ok('freigegeben', await warte(handys.Anna, 'Wer bist Du?'));
+  await klick(`[data-a=frei][data-v=${ANNA}]`); ok('freigegeben', await warte(handys.Anna, 'Wähl Deinen Namen aus'));
 
   ok('keine Fehler auf den Seiten', !errs.length, errs.join('\n'));
   await br.close();
