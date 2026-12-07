@@ -1,9 +1,9 @@
 // Leinwand für den Beamer: folgt dem Spielstand wie die Handys (nur lesen).
 // Vor der ersten Runde läuft der Vorfilm als Endlosschleife: Willkommen mit Logo, WLAN-QR, Spiel-QR, das goldene Q.
 // Sonst steht das Grundbild: Logo, beim Rundenstart der Rundentitel. Dahinter immer die bewegten Linien.
-import { auth, db, HANDY_URL } from "./fb.js?v=202612072328";
-import * as L from "./live.js?v=202612072328";
-import { startLinien } from "./linien.js?v=202612072328";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612080012";
+import * as L from "./live.js?v=202612080012";
+import { startLinien } from "./linien.js?v=202612080012";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
