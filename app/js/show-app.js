@@ -75,15 +75,16 @@ function handyFrage(st = s.st) {
 const loesung = (f) => [f.loesung, f.einheit].filter(Boolean).join(" ");
 
 // ---------- Datenbank ----------
-const bilder = new Set();
+const bilder = new Set(), bereit = new Set();   // bilder: Hochladen begonnen, bereit: liegt in der Datenbank
 async function bildHoch(st) {
   const e = s.plan[st.bi], f = e.fragen?.[st.qi], id = qid(st); if (!f || bilder.has(id)) return false;
   const d = datei(e.w, f.nummer, "bild"); if (!d) return false;
   bilder.add(id);
   try {
     const url = d.path ? await klein(URL.createObjectURL(await readBlob(d.path))) : await klein(await altesBild(e.w, f.nummer));
-    if (url) await set(ref(db, pfad("bilder/" + id)), url);
-    return !!url;
+    if (!url) { bilder.delete(id); return false; }
+    await set(ref(db, pfad("bilder/" + id)), url); bereit.add(id);
+    return true;
   } catch { bilder.delete(id); return false; }
 }
 /** Titelbild einer Runde (im Fragenmanager beim SQUIZZZzZ bestätigt) einmal hochladen; die Handys holen es unter bilder/t<Block>. */
@@ -92,26 +93,26 @@ async function titelHoch(bi) {
   const e = s.plan?.[bi], id = titelId(bi); if (e?.block.type !== "runde" || !e.w || bilder.has(id)) return false;
   const d = rundenDatei(e.w, "titelbild"); if (!d?.path) return false;
   bilder.add(id);
-  try { const url = await klein(URL.createObjectURL(await readBlob(d.path))); if (url) await set(ref(db, pfad("bilder/" + id)), url); else bilder.delete(id); return !!url; }
+  try { const url = await klein(URL.createObjectURL(await readBlob(d.path)), 1600); if (!url) { bilder.delete(id); return false; } await set(ref(db, pfad("bilder/" + id)), url); bereit.add(id); return true; }
   catch { bilder.delete(id); return false; }
 }
 /** Titelbild der laufenden Runde, zwischen den Blöcken schon das der nächsten. */
 function titelVorbereiten(st) {
   for (const bi of ["block", "end", "check"].includes(st.phase) ? [st.bi + 1] : [st.bi]) titelHoch(bi).then((neu) => { if (neu && s.st?.bi === bi) veroeffentliche(); });
 }
-/** Bild für die Handys verkleinern: höchstens 900 px, JPEG. */
-function klein(src) {
-  return new Promise((ok) => { if (!src) return ok(null); const im = new Image(); im.onload = () => { const k = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.8)); }; im.onerror = () => ok(null); im.src = src; });
+/** Bild für die Handys verkleinern: höchstens 900 px (Titelbild 1600 px, weil es den ganzen Bildschirm füllt), JPEG. */
+function klein(src, max = 900) {
+  return new Promise((ok) => { if (!src) return ok(null); const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.8)); }; im.onerror = () => ok(null); im.src = src; });
 }
 
 function oeffentlich() {
   const st = s.st, e = eintrag(), b = e?.block, f = frage();
   const pub = { v: 1, abend: s.x.abend.name, foyer: s.sp.foyer, phase: "foyer", state: null };
   if (st.phase === "aus") pub.phase = "ende";
-  else if (b?.type === "runde" && st.phase === "intro") { pub.phase = "titel"; pub.runde = { titel: b.title, deck: b.deck || "", ...(bilder.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; }
+  else if (b?.type === "runde" && st.phase === "intro") { pub.phase = "titel"; pub.runde = { titel: b.title, deck: b.deck || "", ...(bereit.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; }
   else if (f && ["show", "time", "sol", "fast", "open", "buzzed", "solved"].includes(st.phase)) {
     const { q, key } = handyFrage();
-    pub.phase = "frage"; pub.runde = { titel: b.title, ...(bilder.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; pub.q = { ...q, bild: bilder.has(qid()) }; pub.dauer = st.dauer;
+    pub.phase = "frage"; pub.runde = { titel: b.title, ...(bereit.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; pub.q = { ...q, bild: bereit.has(qid()) ? true : datei(e.w, f.nummer, "bild") ? "kommt" : false }; pub.dauer = st.dauer;
     pub.state = { show: "show", time: st.zu ? "closed" : "open", sol: "reveal", fast: "fast", open: "buzz", buzzed: "buzzed", solved: "solved" }[st.phase];
     if (st.phase === "sol" || st.phase === "fast") pub.reveal = { key, loesung: loesung(f), zusatz: f.zusatz || "", ...(f.art === "nearest" ? { treffer: st.wertung?.treffer || [], naechste: (st.wertung?.treffer || []).map((pid) => spieler(pid)?.name || "") } : {}) };
     if (st.phase === "fast") { const sn = st.wertung?.schnellster, p = sn && spieler(sn.pid); pub.schnellster = p ? { name: p.name, team: team(p.team)?.name || "", ms: sn.ms } : null; }
@@ -126,7 +127,7 @@ function oeffentlich() {
 let schreibt = Promise.resolve();
 function veroeffentliche() {
   const st = s.st, pub = oeffentlich();
-  hoereFrage(); titelVorbereiten(st);
+  hoereFrage(); titelVorbereiten(st); vorbereiten(st);
   schreibt = schreibt.then(async () => {
     try { await update(ref(db, pfad()), { public: pub, "private/stand": st }); }
     catch (e) { s.fehler = "Die Handys sind gerade nicht erreichbar: " + (e.code || e.message || e); zeichne(); }
@@ -170,7 +171,14 @@ function weiter() {
   vorbereiten(n); zeichne(); veroeffentliche();
 }
 /** Bild einer Frage schon hochladen, wenn sie gleich kommt. */
-function vorbereiten(st) { if (["show", "open"].includes(st.phase)) bildHoch(st).then((neu) => { if (neu && s.st === st) veroeffentliche(); }); }
+/**
+ * Bilder der laufenden und der nächsten Frage hochladen. Die Handys erfahren erst davon („bild: true“),
+ * wenn das Bild wirklich in der Datenbank liegt; bis dahin heißt es „kommt“.
+ */
+function vorbereiten(st) {
+  const e = s.plan?.[st.bi]; if (!e?.fragen) return;
+  for (const qi of [st.qi, st.qi + 1]) if (e.fragen[qi]) bildHoch({ bi: st.bi, qi }).then((neu) => { if (neu && s.st?.bi === st.bi && s.st.qi === qi) veroeffentliche(); });
+}
 function rf(gut) { const n = gut ? W.richtigGebuzzert(s.st) : W.falschGebuzzert(s.st, [...pidOnline()].map((pid) => s.claims[pid])); if (!n) return; s.hist.push(s.st); s.st = n; zeichne(); veroeffentliche(); }
 function springe(patch) { s.hist.push(s.st); s.st = W.gehe(s.plan, s.st, { ...patch, zu: false, ...(patch.phase === "time" ? { seit: Date.now() } : {}) }); if (s.st.phase !== "time") delete s.st.seit; vorbereiten(s.st); zeichne(); veroeffentliche(); }
 const TUN = {
@@ -190,7 +198,7 @@ const TUN = {
   frei: (v) => { if (confirm(`Handy von ${spieler(v)?.name} freigeben? Der Name lässt sich dann neu wählen, z. B. auf einem anderen Handy.`)) remove(ref(db, pfad("claims/" + v))); },
   vonvorn: () => tue("Beginne von vorn …", async () => {
     if (!confirm("Show wirklich von vorn beginnen? Alle Punkte und Antworten dieses Abends werden gelöscht. Die Handys bleiben angemeldet.")) return;
-    await update(ref(db, pfad()), { answers: null, buzzes: null, bilder: null, "private/stand": null }); bilder.clear();
+    await update(ref(db, pfad()), { answers: null, buzzes: null, bilder: null, "private/stand": null }); bilder.clear(); bereit.clear();
     s.st = { ...W.neuerStand(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) }; s.hist = []; await veroeffentliche();
   }),
 };

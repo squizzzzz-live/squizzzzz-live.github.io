@@ -30,8 +30,9 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   // Mit Titelbild der Runde: statt des Titels steht das Bild da, die Fragenummer bleibt
   await schreib({ bilder: { 'r1-q1': BILD, t1: BILD } });
   await pub({ phase: 'frage', runde: { titel: 'Bildrunde', titelbild: 't1' }, q, dauer: 20, state: 'show' });
-  ok('gesperrt: Titelbild statt Titel', await h.waitForSelector('img.tbild', { timeout: 5000 }).then(() => true, () => false) && (await h.locator('.fnr').count()) === 1, await text());
+  ok('gesperrt: Titelbild statt Titel', await h.waitForSelector('img.tvoll', { timeout: 5000 }).then(() => true, () => false) && (await h.locator('.fnr').count()) === 1, await text());
   await h.screenshot({ path: `${__dirname}/shots/handy-1b-titelbild.png` });
+  { const r = await h.locator('img.tvoll').boundingBox(); ok('Titelbild füllt den Bildschirm', r && r.x === 0 && r.y === 0 && r.width === 375 && r.height === 812, JSON.stringify(r)); }
 
   // Freigegeben: Bild im Vollbild, Countdown oben, keine Antworten
   await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q, dauer: 20, state: 'open' });
@@ -59,6 +60,14 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   const q2 = { ...q, id: 'r1-q2', idx: 1, bild: false, text: 'Platzhalter ohne Bild' };
   await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q: q2, dauer: 20, state: 'show' });
   ok('ohne Bild wie bisher', await warte('noch gesperrt') && (await h.locator('[data-wert]').count()) === 4 && (await h.locator('.fnr').count()) === 0);
+
+  // Bild noch unterwegs („kommt“): Handy wartet und fragt nicht zu früh; sobald das Pult „true“ meldet, steht es da
+  const q4 = { ...q, id: 'r1-q4', idx: 3, bild: 'kommt' };
+  await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q: q4, dauer: 20, state: 'open' });
+  ok('Bild kommt: lädt', await warte('Bild lädt') && (await h.locator('[data-wert]').count()) === 0, await text());
+  await schreib({ bilder: { 'r1-q1': BILD, t1: BILD, 'r1-q4': BILD } });
+  await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q: { ...q4, bild: true }, dauer: 20, state: 'open' });
+  ok('Bild kommt: danach da', await h.waitForSelector('.vbild img', { timeout: 5000 }).then(() => true, () => false), await text());
 
   // Bildfrage, deren Bild fehlt: Antworten wie ohne Bild statt leerem Vollbild
   const q3 = { ...q, id: 'r1-q3', idx: 2 };

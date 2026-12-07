@@ -69,7 +69,7 @@ function ansicht() {
   const p = z.pub, me = z.roster[pid], tm = z.teams[me.team];
   const kopfz = `<header class="hk">${WORT}<span class="ichbin"><i style="background:${esc(tm?.farbe || "#888")}"></i>${esc(me.name)}</span></header>`;
   if (p.phase === "frage" && p.q) return frage(kopfz, pid);
-  if (p.phase === "titel") { const tb = titelbild(p); return { key: "titel" + p.runde?.titel + (tb ? "-bild" : ""), html: seite(`${kopfz}<div class="mitte titelb">${tb ? `<img class="tbild" src="${tb}" alt="${esc(p.runde?.titel)}">` : `<span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p>`}</div>`) }; }
+  if (p.phase === "titel") { const tb = titelbild(p); return { key: "titel" + p.runde?.titel + (tb ? "-bild" : ""), html: tb ? seite(`<img class="tvoll" src="${tb}" alt="${esc(p.runde?.titel)}">`, "titelvoll") : seite(`${kopfz}<div class="mitte"><span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p></div>`) }; }
   if (p.phase === "ende") return { key: "ende", html: seite(`${kopfz}<div class="mitte"><h1 class="gross">Danke fürs Mitspielen!</h1><p class="muted">Bis zum nächsten SQUIZZZzZ.</p></div>`) };
   return foyer(kopfz, me, tm);
 }
@@ -103,7 +103,7 @@ function titelbild(p) {
 function frage(kopfz, pid) {
   const p = z.pub, q = p.q, st = p.state, id = q.id, a = meine[id];
   if (a === undefined) { meine[id] = null; get(ref(db, `live/${code}/answers/${id}/${z.uid}`)).then((s) => { if (s.exists()) meine[id] = s.val(); male(); }).catch(() => {}); }
-  if (q.bild && bild[id] === undefined) { bild[id] = null; get(ref(db, `live/${code}/bilder/${id}`)).then((s) => { bild[id] = s.val() || false; male(); }).catch(() => { bild[id] = false; male(); }); }
+  if (q.bild === true && bild[id] === undefined) { bild[id] = null; get(ref(db, `live/${code}/bilder/${id}`)).then((s) => { bild[id] = s.val() || false; male(); }).catch(() => { bild[id] = false; male(); }); }
   if (eingabe.qid !== id) eingabe = { qid: id, zahl: "", folge: [] };
   const pos = `<p class="pos">${esc(p.runde?.titel)} · Frage ${q.idx + 1} von ${q.count}</p>`;
   const txt = (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") + (bild[id] ? `<img class="qb" src="${bild[id]}" alt="Bild zur Frage">` : "");
@@ -121,7 +121,7 @@ function frage(kopfz, pid) {
   const offen = st === "open";
   if (offen && !seit[id]) seit[id] = performance.now();
   // Bildfrage: gesperrt das Titelbild mit Fragenummer, freigegeben das Bild im Vollbild; Tippen führt zu den Antworten, zurück geht es nicht
-  if (bildfrage && !offen) return { key: `frage-bt-${id}-${titelbild(p) ? 1 : 0}`, html: seite(`${kopfz}<div class="mitte titelb">${titelbild(p) ? `<img class="tbild" src="${titelbild(p)}" alt="${esc(p.runde?.titel)}">` : `<h1 class="gross">${esc(p.runde?.titel)}</h1>`}<span class="fnr">Frage ${q.idx + 1} <small>von ${q.count}</small></span><p class="muted">Gleich kommt das Bild.</p></div>`) };
+  if (bildfrage && !offen) return { key: `frage-bt-${id}-${titelbild(p) ? 1 : 0}`, html: titelbild(p) ? seite(`<img class="tvoll" src="${titelbild(p)}" alt="${esc(p.runde?.titel)}"><span class="fnr">Frage ${q.idx + 1} <small>von ${q.count}</small></span>`, "titelvoll") : seite(`${kopfz}<div class="mitte titelb"><h1 class="gross">${esc(p.runde?.titel)}</h1><span class="fnr">Frage ${q.idx + 1} <small>von ${q.count}</small></span><p class="muted">Gleich kommt das Bild.</p></div>`) };
   if (bildfrage && offen && !bildWeg(id)) return { key: `frage-bild-${id}-${!!bild[id]}`, html: seite(`<div class="vzeit" aria-hidden="true"><i id="balken"></i></div>${bild[id] ? `<button type="button" class="vbild" data-bildweg><img src="${bild[id]}" alt="Bild zu Frage ${q.idx + 1}"></button><p class="vhin"><span>Antippen für die Antworten</span><b id="sek"></b></p>` : `<div class="mitte"><p class="muted">Bild lädt …</p><b id="sek"></b></div>`}`, "vollbild"), nach: () => laufeZeit(id) };
   const ohneBild = bildfrage ? (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") : txt;
   return { key: `frage-${offen ? "open" : "show"}-${id}-${!!bild[id]}`, html: seite(`${kopfz}${pos}${offen ? `<p class="los">${q.art === "nearest" || q.art === "zahl" ? "Zahl eingeben" : "Antworten!"}</p><div class="zeit"><i id="balken"></i><span id="sek"></span></div>` : `<p class="warte">Gleich geht's los, noch gesperrt</p>`}${ohneBild}<div class="eingabe ${offen ? "" : "zu"}">${felder(q, offen)}</div>`),
