@@ -84,6 +84,7 @@ const ABEND = '_App/Abende/Testabend.json';
   fs.writeFileSync(VJ, vAlt);
   await Promise.all([handys.Anna.waitForNavigation({ timeout: 10000 }), handys.Anna.click('[data-neuv=ja]')]);
   ok('Neu laden aus dem Fenster', await warte(handys.Anna, 'Hallo Anna!') && (await handys.Anna.locator('#neuversion').count()) === 0, await text(handys.Anna));
+  ok('Neu laden über neue Adresse', /[?&]v=999912312359/.test(handys.Anna.url()) && /[?&]g=/.test(handys.Anna.url()), handys.Anna.url());
   ok('Einlass zeigt alle', await warte(pult, '4 von 4 da'), await text());
   await shot(pult, '2-einlass');
 

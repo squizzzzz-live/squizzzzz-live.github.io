@@ -9,7 +9,11 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>IZ</u><b>ZZzZ</b></span>`;
 // Neu laden: holt Seite und Version frisch vom Server (die App auf dem Home-Bildschirm hat keinen Neu-laden-Knopf)
-async function neuLaden() { try { await fetch(location.href, { cache: "reload" }); await fetch(new URL("../../version.json", import.meta.url), { cache: "reload" }); } catch { /* offline: trotzdem neu laden */ } location.reload(); }
+/**
+ * Neue Version laden. Ein bloßes reload() liefert in der Home-Bildschirm-App auf dem iPhone oft die alte Seite aus dem
+ * Zwischenspeicher; eine neue Adresse mit der Versionsnummer zwingt es, die Seite frisch zu holen. Spielcode und Anmeldung bleiben.
+ */
+function neuLaden(build = String(Date.now())) { const u = new URL(location.href); u.searchParams.set("v", build); location.replace(u.href); }
 const params = new URLSearchParams(location.search);
 let code = L.spielcode(params.get("g")); if (!code) { try { code = L.spielcode(localStorage.getItem("sqz-live")); } catch { /* privat */ } }
 const z = { uid: null, geladen: false, gibtEs: false, pub: {}, roster: {}, teams: {}, claims: {}, fehler: "", meld: "", warte: 0 };
@@ -207,12 +211,15 @@ async function pruefe() {
   try { const { build } = await (await fetch(new URL("../../version.json", import.meta.url), { cache: "no-store" })).json(); if (!(build > meins) || z.pub.phase === "frage") return;
     const d = document.createElement("div"); d.id = "neuversion"; d.className = "pop"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "neuv-t");
     d.innerHTML = `<div class="popk"><h2 id="neuv-t">Neue Version ist da</h2><p class="muted">Kurz neu laden, dann bist Du auf dem neuesten Stand. Du bleibst eingewählt.</p><button type="button" class="prim breit" data-neuv="ja">Jetzt neu laden</button><button type="button" class="leise" data-neuv="nein">Später</button></div>`;
-    d.querySelector("[data-neuv=ja]").onclick = (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Lädt …"; neuLaden(); };
+    d.querySelector("[data-neuv=ja]").onclick = (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Lädt …"; neuLaden(build); };
     d.querySelector("[data-neuv=nein]").onclick = () => { spaeter = true; d.remove(); };
     document.body.append(d); d.querySelector("[data-neuv=ja]").focus();
   } catch { /* offline */ }
 }
 setInterval(pruefe, 120000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { spaeter = false; pruefe(); } });
+// Die Home-Bildschirm-App kommt manchmal aus dem Ruhezustand zurück, ohne „visibilitychange“ zu melden
+addEventListener("pageshow", (e) => { if (e.persisted) { spaeter = false; pruefe(); } });
+addEventListener("focus", () => pruefe());
 pruefe();
 male();
