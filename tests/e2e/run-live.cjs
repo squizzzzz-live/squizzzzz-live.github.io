@@ -95,10 +95,10 @@ const ABEND = '_App/Abende/Testabend.json';
   const lw = await ctx.newPage(); await lw.setViewportSize({ width: 1280, height: 720 }); lw.on('pageerror', (e) => errs.push('Leinwand: ' + e.message));
   await lw.goto(B + '/app/leinwand/?g=TEST');
   ok('Leinwand: Lichtlinien', (await lw.locator('canvas').count()) === 1);
-  ok('Leinwand: Vorfilm mit zwei QR-Codes', await lw.waitForFunction(() => document.querySelectorAll('.qrbild svg').length === 2 && document.body.innerText.includes('TestNetz'), null, { timeout: 10000 }).then(() => true, () => false), await lw.innerText('body'));
+  ok('Leinwand: Vorfilm mit zwei QR-Codes, WLAN ohne Name und Passwort', await lw.waitForFunction(() => document.querySelectorAll('.qrbild svg').length === 2 && document.querySelector('.szene.wlan .qrbild') && !document.body.innerText.includes('TestNetz') && !document.body.innerText.includes('ge;heim'), null, { timeout: 10000 }).then(() => true, () => false), await lw.innerText('body'));
+  ok('Leinwand: vier Szenen mit Logo, Spielcode und Q', (await lw.locator('.szene').count()) === 4 && (await lw.locator('.szene .logo').count()) === 1 && (await lw.locator('.szene.q .goldq').count()) === 1 && (await lw.innerText('.szene.spiel')).includes('TEST') && !(await lw.innerText('.szene.spiel')).includes('Zum Spiel'));
   { const p = (await db()).public; ok('WLAN nur für die Leinwand', p.leinwand?.wlan?.pass === 'ge;heim' && !p.foyer?.wlan && p.leinwand.vorfilm === true, JSON.stringify(p.leinwand)); }
-  await lw.evaluate(() => document.querySelectorAll('.szene').forEach((e) => e.classList.toggle('an', e.dataset.i === '1'))); await lw.waitForTimeout(1300); await lw.screenshot({ path: `${__dirname}/shots/leinwand-1-qr.png` });
-  await lw.evaluate(() => document.querySelectorAll('.szene').forEach((e) => e.classList.toggle('an', e.dataset.i === '0'))); await lw.waitForTimeout(1300); await lw.screenshot({ path: `${__dirname}/shots/leinwand-0-willkommen.png` });
+  for (const [n, ms] of [['willkommen', 1000], ['wlan', 10000], ['spiel', 22000], ['q', 37000]]) { await lw.evaluate((ms) => { Date.now = () => 43000 * 1000 + ms; }, ms); await lw.waitForTimeout(5000); await lw.screenshot({ path: `${__dirname}/shots/leinwand-${n}.png` }); }
   ok('Foyer zeigt Team und Lauftext', (await text(handys.Dora)).includes('Team Blau') && (await text(handys.Dora)).includes('Testlauftext'));
   await shot(handys.Anna, '2-foyer');
   // Handy nach Entwurf: alle Teams mit Logo und Spielern, eigenes Team zuerst; nichts ragt seitlich heraus

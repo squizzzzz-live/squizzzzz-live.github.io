@@ -1,11 +1,21 @@
-/* Leinwand (Beamer, 16:9): Lichtlinien als Grund, darüber Vorfilm oder Grundbild. Größen in vw, damit es auf jeder Auflösung gleich aussieht. */
+/* Leinwand (Beamer, 16:9): bewegte Linien als Grund (linien.js), darüber Vorfilm oder Grundbild. Größen in vw, damit es auf jeder Auflösung gleich aussieht. */
 :root { --o: #FF8E00; --bg: #060945; --c: #0B106C; --t: #F4F5FF; --m: rgba(244,245,255,.72); --w: #FFB255; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); font-family: Avenir, "Nunito Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; cursor: none; }
-#lw { position: fixed; inset: 0; }
+#lw { position: fixed; inset: 0; z-index: 1; }
 .word { font-weight: 900; line-height: 1; color: var(--o); white-space: nowrap; } .word i, .word u, .word b { font-style: normal; text-decoration: none; font-weight: inherit; }
-.szene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vw; padding: 4vw; text-align: center; opacity: 0; transition: opacity 1.2s; }
-.szene.an { opacity: 1; }
+/* Weicher Wechsel: die alte Szene blendet langsam aus, erst danach blendet die neue ein und wächst dabei sanft auf ihre Größe. */
+.szene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vw; padding: 4vw; text-align: center; opacity: 0; transform: scale(.97); transition: opacity 2s cubic-bezier(.45,0,.55,1), transform 2s cubic-bezier(.45,0,.55,1); }
+.szene.an { opacity: 1; transform: none; transition: opacity 2.6s cubic-bezier(.45,0,.55,1) 1.4s, transform 6s cubic-bezier(.2,.6,.3,1) 1.4s; }
+@media (prefers-reduced-motion: reduce) { .szene, .szene.an { transform: none; } }
+.logo { width: 62vw; height: auto; filter: drop-shadow(0 0 2.2vw rgba(255,178,85,.35)); }
+.grund .logo { width: 56vw; }
+.goldq { width: 28vw; height: auto; filter: drop-shadow(0 0 3vw rgba(255,178,85,.45)); animation: schwebe 7s ease-in-out infinite; }
+@keyframes schwebe { 0%, 100% { transform: translateY(-.6vw) rotate(-2deg); } 50% { transform: translateY(.6vw) rotate(2deg); } }
+.icon { display: grid; place-items: center; width: 4.6vw; height: 4.6vw; border-radius: 1.2vw; background: var(--o); color: var(--bg); }
+.icon svg { width: 62%; height: 62%; }
+.zeile { margin: 0; display: flex; flex-direction: column; align-items: center; gap: .4vw; font-size: 2.4vw; color: var(--m); }
+.zeile .code { font-size: inherit; font-weight: 900; letter-spacing: .12em; color: var(--o); }
 .kick { font-size: 1.6vw; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: var(--w); }
 .gross .word { font-size: 9vw; }
 .unter { font-size: 2.2vw; font-weight: 700; color: var(--m); }
@@ -13,7 +23,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); fo
 .qrk { display: flex; flex-direction: column; align-items: center; gap: 1.2vw; width: 26vw; }
 .qrk .nr { display: grid; place-items: center; width: 3.6vw; height: 3.6vw; border-radius: 1vw; background: var(--o); color: var(--bg); font-size: 2vw; font-weight: 900; }
 .qrk h2 { margin: 0; font-size: 2.6vw; font-weight: 900; }
-.qrbild { width: 22vw; height: 22vw; padding: 1vw; border-radius: 1.4vw; background: #fff; box-shadow: 0 1vw 4vw rgba(0,0,0,.45); }
+.qrbild { width: 24vw; height: 24vw; padding: 1vw; border-radius: 1.4vw; background: #fff; box-shadow: 0 1vw 4vw rgba(0,0,0,.45); }
 .qrbild svg { display: block; width: 100%; height: 100%; }
 .qrk p { margin: 0; font-size: 1.7vw; color: var(--m); } .qrk b { color: var(--t); }
 .code { font-size: 3vw; font-weight: 900; letter-spacing: .2em; color: var(--o); }
