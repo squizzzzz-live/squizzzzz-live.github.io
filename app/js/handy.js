@@ -69,7 +69,7 @@ function ansicht() {
   const p = z.pub, me = z.roster[pid], tm = z.teams[me.team];
   const kopfz = `<header class="hk">${WORT}<span class="ichbin"><i style="background:${esc(tm?.farbe || "#888")}"></i>${esc(me.name)}</span></header>`;
   if (p.phase === "frage" && p.q) return frage(kopfz, pid);
-  if (p.phase === "titel") return { key: "titel" + p.runde?.titel, html: seite(`${kopfz}<div class="mitte"><span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p></div>`) };
+  if (p.phase === "titel") { const tb = titelbild(p); return { key: "titel" + p.runde?.titel + (tb ? "-bild" : ""), html: seite(`${kopfz}<div class="mitte titelb">${tb ? `<img class="tbild" src="${tb}" alt="${esc(p.runde?.titel)}">` : `<span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p>`}</div>`) }; }
   if (p.phase === "ende") return { key: "ende", html: seite(`${kopfz}<div class="mitte"><h1 class="gross">Danke fürs Mitspielen!</h1><p class="muted">Bis zum nächsten SQUIZZZzZ.</p></div>`) };
   return foyer(kopfz, me, tm);
 }
@@ -93,6 +93,12 @@ const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 
 /** Dunkle Teamfarbe (Rot, Blau, Lila, Pink, Braun, Schwarz): helle Schrift. */
 const dunkel = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "")); if (!m) return true; const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return 0.299 * r + 0.587 * g + 0.114 * b < 140; };
 
+/** Titelbild der Runde: das Pult legt es unter bilder/<Schlüssel> ab, das Handy holt es einmal. null, solange es fehlt. */
+function titelbild(p) {
+  const k = p.runde?.titelbild; if (!k) return null;
+  if (bild[k] === undefined) { bild[k] = null; get(ref(db, `live/${code}/bilder/${k}`)).then((s) => { bild[k] = s.val() || false; male(); }).catch(() => { bild[k] = false; male(); }); }
+  return bild[k] || null;
+}
 // ---------- Frage ----------
 function frage(kopfz, pid) {
   const p = z.pub, q = p.q, st = p.state, id = q.id, a = meine[id];
@@ -115,7 +121,7 @@ function frage(kopfz, pid) {
   const offen = st === "open";
   if (offen && !seit[id]) seit[id] = performance.now();
   // Bildfrage: gesperrt das Titelbild mit Fragenummer, freigegeben das Bild im Vollbild; Tippen führt zu den Antworten, zurück geht es nicht
-  if (bildfrage && !offen) return { key: `frage-bt-${id}`, html: seite(`${kopfz}<div class="mitte titelb">${p.runde?.titelbild ? `<img class="tbild" src="${esc(p.runde.titelbild)}" alt="${esc(p.runde?.titel)}">` : `<h1 class="gross">${esc(p.runde?.titel)}</h1>`}<span class="fnr">Frage ${q.idx + 1} <small>von ${q.count}</small></span><p class="muted">Gleich kommt das Bild.</p></div>`) };
+  if (bildfrage && !offen) return { key: `frage-bt-${id}-${titelbild(p) ? 1 : 0}`, html: seite(`${kopfz}<div class="mitte titelb">${titelbild(p) ? `<img class="tbild" src="${titelbild(p)}" alt="${esc(p.runde?.titel)}">` : `<h1 class="gross">${esc(p.runde?.titel)}</h1>`}<span class="fnr">Frage ${q.idx + 1} <small>von ${q.count}</small></span><p class="muted">Gleich kommt das Bild.</p></div>`) };
   if (bildfrage && offen && !bildWeg(id)) return { key: `frage-bild-${id}-${!!bild[id]}`, html: seite(`<div class="vzeit" aria-hidden="true"><i id="balken"></i></div>${bild[id] ? `<button type="button" class="vbild" data-bildweg><img src="${bild[id]}" alt="Bild zu Frage ${q.idx + 1}"></button><p class="vhin"><span>Antippen für die Antworten</span><b id="sek"></b></p>` : `<div class="mitte"><p class="muted">Bild lädt …</p><b id="sek"></b></div>`}`, "vollbild"), nach: () => laufeZeit(id) };
   const ohneBild = bildfrage ? (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") : txt;
   return { key: `frage-${offen ? "open" : "show"}-${id}-${!!bild[id]}`, html: seite(`${kopfz}${pos}${offen ? `<p class="los">${q.art === "nearest" || q.art === "zahl" ? "Zahl eingeben" : "Antworten!"}</p><div class="zeit"><i id="balken"></i><span id="sek"></span></div>` : `<p class="warte">Gleich geht's los, noch gesperrt</p>`}${ohneBild}<div class="eingabe ${offen ? "" : "zu"}">${felder(q, offen)}</div>`),

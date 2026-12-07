@@ -27,6 +27,11 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q, dauer: 20, state: 'show' });
   ok('gesperrt: Titel mit Fragenummer', await warte('Frage 1 von 5') && (await text()).includes('Bildrunde') && (await h.locator('.fnr').count()) === 1 && (await h.locator('[data-wert]').count()) === 0, await text());
   await h.screenshot({ path: `${__dirname}/shots/handy-1-bildtitel.png` });
+  // Mit Titelbild der Runde: statt des Titels steht das Bild da, die Fragenummer bleibt
+  await schreib({ bilder: { 'r1-q1': BILD, t1: BILD } });
+  await pub({ phase: 'frage', runde: { titel: 'Bildrunde', titelbild: 't1' }, q, dauer: 20, state: 'show' });
+  ok('gesperrt: Titelbild statt Titel', await h.waitForSelector('img.tbild', { timeout: 5000 }).then(() => true, () => false) && (await h.locator('.fnr').count()) === 1, await text());
+  await h.screenshot({ path: `${__dirname}/shots/handy-1b-titelbild.png` });
 
   // Freigegeben: Bild im Vollbild, Countdown oben, keine Antworten
   await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q, dauer: 20, state: 'open' });

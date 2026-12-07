@@ -17,7 +17,9 @@ const FR = [
 ];
 for (const f of FR) schreib(`${SP}/_App/Fragen/${f.nummer}.json`, f);
 schreib(DECK, { format: 1, name: 'Deck 1', squizzzzz: SP, fragen: FR.map((f) => f.nummer), filme: [], quelle: null, vorschlag: {}, bedarf: {}, filmVorschlag: {}, filmFuer: null, moderation: { anmoderation: '', regeln: '', abmoderation: '' }, arthur: null, freigabe: null });
-schreib(`${SP}/_App/squizzzzz.json`, { format: 1, name: SP, steckbrief: null });
+schreib(`${SP}/_App/squizzzzz.json`, { format: 1, name: SP, steckbrief: null, titelbild: { datei: 'Titelbild.png', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' } });
+// Titelbild: eine kleine PNG-Datei (8×8 orange), wie sie der Fragenmanager ablegt
+fs.writeFileSync(path.join(NEU, SP, 'Titelbild.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP438eAFWEXHbQSAAfRY0FEGaCvAAAAAElFTkSuQmCC', 'base64'));
 schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TEST', doors: 1080, start: 1102, seq: 3, angelegt: '2026-12-01T10:00:00.000Z', geaendert: '2026-12-01T10:00:00.000Z', blocks: [
   { id: 'f1', sec: 'start', type: 'film', title: 'Start the Show', sub: 'Anfangstrailer', dur: 3, rahmen: true },
   { id: 'r1', sec: 'h1', type: 'runde', game: 'X:' + SP, deckKey: 'b:' + DECK, title: SP, deck: 'Deck 1', mech: 'Keypad', dur: 10 },
@@ -88,7 +90,8 @@ const ABEND = '_App/Abende/Testabend.json';
   const tippe = async (n, sel) => { await handys[n].click(sel); await handys[n].waitForTimeout(80); };
 
   // 3 Film, dann Runde: Titel auf den Handys
-  await weiter(); ok('Runde Intro', (await text()).includes('Runde: ' + SP) && await warte(handys.Anna, 'Gleich kommt'));
+  await weiter(); ok('Runde Intro', (await text()).includes('Runde: ' + SP));
+  ok('Titelbild auf dem Handy', await handys.Anna.waitForSelector('img.tbild', { timeout: 8000 }).then(() => true, () => false), await text(handys.Anna));
   // F1 Multiple Choice: Anna und Ben richtig (B), Carla falsch, Dora antwortet nicht
   await weiter(); ok('Frage zeigen', (await text()).includes('Wartet auf Freigabe') && await warte(handys.Anna, 'noch gesperrt') && await handys.Anna.isDisabled('[data-wert=B]'));
   ok('Lösung nur im Pult', (await text()).toLowerCase().includes('lösung, nur im pult') && !(await text(handys.Anna)).toLowerCase().includes('lösung'));

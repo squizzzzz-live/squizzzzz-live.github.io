@@ -5,7 +5,7 @@ import { kopf } from "./kopf.js?v=202612070047";
 import { setzeOrdner } from "./ordner.js?v=202612070047";
 import * as A from "./abend-werk.js?v=202612070047";
 import * as S from "./spieler-werk.js?v=202612070047";
-import { oeffne, datei, altesBild } from "./fragen-werk.js?v=202612070047";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612070047";
 import * as L from "./live.js?v=202612070047";
 import * as W from "./show-werk.js?v=202612070047";
 import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612070047";
@@ -86,6 +86,19 @@ async function bildHoch(st) {
     return !!url;
   } catch { bilder.delete(id); return false; }
 }
+/** Titelbild einer Runde (im Fragenmanager beim SQUIZZZzZ bestätigt) einmal hochladen; die Handys holen es unter bilder/t<Block>. */
+const titelId = (bi) => "t" + bi;
+async function titelHoch(bi) {
+  const e = s.plan?.[bi], id = titelId(bi); if (e?.block.type !== "runde" || !e.w || bilder.has(id)) return false;
+  const d = rundenDatei(e.w, "titelbild"); if (!d?.path) return false;
+  bilder.add(id);
+  try { const url = await klein(URL.createObjectURL(await readBlob(d.path))); if (url) await set(ref(db, pfad("bilder/" + id)), url); else bilder.delete(id); return !!url; }
+  catch { bilder.delete(id); return false; }
+}
+/** Titelbild der laufenden Runde, zwischen den Blöcken schon das der nächsten. */
+function titelVorbereiten(st) {
+  for (const bi of ["block", "end", "check"].includes(st.phase) ? [st.bi + 1] : [st.bi]) titelHoch(bi).then((neu) => { if (neu && s.st?.bi === bi) veroeffentliche(); });
+}
 /** Bild für die Handys verkleinern: höchstens 900 px, JPEG. */
 function klein(src) {
   return new Promise((ok) => { if (!src) return ok(null); const im = new Image(); im.onload = () => { const k = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.8)); }; im.onerror = () => ok(null); im.src = src; });
@@ -95,10 +108,10 @@ function oeffentlich() {
   const st = s.st, e = eintrag(), b = e?.block, f = frage();
   const pub = { v: 1, abend: s.x.abend.name, foyer: s.sp.foyer, phase: "foyer", state: null };
   if (st.phase === "aus") pub.phase = "ende";
-  else if (b?.type === "runde" && st.phase === "intro") { pub.phase = "titel"; pub.runde = { titel: b.title, deck: b.deck || "" }; }
+  else if (b?.type === "runde" && st.phase === "intro") { pub.phase = "titel"; pub.runde = { titel: b.title, deck: b.deck || "", ...(bilder.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; }
   else if (f && ["show", "time", "sol", "fast", "open", "buzzed", "solved"].includes(st.phase)) {
     const { q, key } = handyFrage();
-    pub.phase = "frage"; pub.runde = { titel: b.title }; pub.q = { ...q, bild: bilder.has(qid()) }; pub.dauer = st.dauer;
+    pub.phase = "frage"; pub.runde = { titel: b.title, ...(bilder.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; pub.q = { ...q, bild: bilder.has(qid()) }; pub.dauer = st.dauer;
     pub.state = { show: "show", time: st.zu ? "closed" : "open", sol: "reveal", fast: "fast", open: "buzz", buzzed: "buzzed", solved: "solved" }[st.phase];
     if (st.phase === "sol" || st.phase === "fast") pub.reveal = { key, loesung: loesung(f), zusatz: f.zusatz || "", ...(f.art === "nearest" ? { treffer: st.wertung?.treffer || [], naechste: (st.wertung?.treffer || []).map((pid) => spieler(pid)?.name || "") } : {}) };
     if (st.phase === "fast") { const sn = st.wertung?.schnellster, p = sn && spieler(sn.pid); pub.schnellster = p ? { name: p.name, team: team(p.team)?.name || "", ms: sn.ms } : null; }
@@ -113,7 +126,7 @@ function oeffentlich() {
 let schreibt = Promise.resolve();
 function veroeffentliche() {
   const st = s.st, pub = oeffentlich();
-  hoereFrage();
+  hoereFrage(); titelVorbereiten(st);
   schreibt = schreibt.then(async () => {
     try { await update(ref(db, pfad()), { public: pub, "private/stand": st }); }
     catch (e) { s.fehler = "Die Handys sind gerade nicht erreichbar: " + (e.code || e.message || e); zeichne(); }
