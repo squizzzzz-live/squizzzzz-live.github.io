@@ -113,7 +113,7 @@ final class Leinwand: NSObject, WKNavigationDelegate {
     var web: WKWebView?
 
     static func erlaubt(_ u: URL) -> Bool {
-        u.scheme == "https" && u.host == ALLOWED_HOST && u.path.hasPrefix("/app/leinwand/")
+        u.scheme == "https" && u.host == ALLOWED_HOST && (u.path == "/app/leinwand" || u.path.hasPrefix("/app/leinwand/"))  // URL.path lässt den Schrägstrich am Ende weg
     }
 
     func open(url: URL, on screen: NSScreen, pult: NSScreen?) {
