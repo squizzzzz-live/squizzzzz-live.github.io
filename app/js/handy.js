@@ -3,6 +3,7 @@
 import { auth, db } from "./fb.js?v=202612080012";
 import * as L from "./live.js?v=202612080012";
 import { startRibbons } from "../../js/ribbons.js?v=202612080012";
+import * as VB from "./vollbild.js?v=202612080012";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -113,12 +114,25 @@ function diashow(p) {
   return { key: "dia-" + b.k + "-" + (f.lauftext || ""), html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>${lauf}` : `<img class="tvoll" src="${bild[b.k]}" alt="">${lauf}`, `dia ${b.team ? "wappen" : ""}`) };
 }
 setInterval(() => { if (z.pub?.dia?.length && z.pub.phase === "foyer") male(); }, 1000);
+// Vollbild-Anleitung: erkennt iPhone oder Android und zeigt nur den passenden Weg. Nicht, wenn die Seite schon als App läuft.
+// iPhone nur vor der Namenswahl: die App vom Home-Bildschirm hat dort eigenen Speicher, der gewählte Name bliebe in Safari.
+const VBG = VB.erkenne();
+let vbZu = false; try { vbZu = sessionStorage.getItem("sqz-vb-zu") === "1"; } catch { /* privat */ }
+function vollbildKarte(ort) {
+  if (!VBG.geraet || VB.istApp() || (ort === "foyer" && VBG.geraet !== "android")) return "";
+  const ios = VBG.geraet === "iphone", wer = ios ? "iPhone" : "Android";
+  if (vbZu) return `<button type="button" class="vbauf" data-a="vbauf"><span class="vbwer">${VB.ICON[VBG.geraet]}</span>Im Vollbild spielen? So geht's</button>`;
+  const fremd = VBG.fremd ? `<p class="small">Du nutzt gerade ${esc(VBG.fremd)}. Am einfachsten geht es in <b>${ios ? "Safari" : "Chrome"}</b>, dort so:</p>` : "";
+  return `<section class="vb" aria-label="Anleitung für ${wer}"><div class="vbkopf"><span class="vbwer">${VB.ICON[VBG.geraet]}</span><b>Für ${wer}</b><button type="button" class="vbx" data-a="vbzu" aria-label="Anleitung ausblenden">✕</button></div>`
+    + `<p>Ich habe erkannt, dass Du ${ios ? "ein iPhone" : "ein Android-Handy"} hast. So spielst Du im Vollbild, ohne Browserleiste:</p>${fremd}${VB.schritte(VBG.weg)}`
+    + `<p class="small muted">${ios ? "Danach SQUIZZZzZ über das neue Symbol auf dem Home-Bildschirm öffnen und dort Deinen Namen wählen." : "Danach SQUIZZZzZ über das neue Symbol auf dem Startbildschirm öffnen."}</p></section>`;
+}
 function namen(fehler) {
   const teams = Object.entries(z.teams).sort((a, b) => a[1].name.localeCompare(b[1].name, "de")), ohne = Object.entries(z.roster).filter(([, r]) => !z.teams[r.team]);
   const knopf = ([id, r]) => { const weg = !!z.claims[id]; return `<button type="button" class="name" data-pid="${id}" ${weg ? "disabled" : ""}><span>${esc(r.name)}</span>${weg ? `<small>schon da</small>` : ""}</button>`; };
   const gruppe = (titel, farbe, l) => l.length ? `<section><h2><i style="background:${esc(farbe)}"></i>${esc(titel)}</h2><div class="namen">${l.sort((a, b) => a[1].name.localeCompare(b[1].name, "de")).map(knopf).join("")}</div></section>` : "";
   const html = teams.map(([tid, t]) => gruppe(t.name, t.farbe, Object.entries(z.roster).filter(([, r]) => r.team === tid))).join("") + gruppe("Ohne Team", "#888", ohne);
-  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler]), html: seite(`${WORT}<h1 class="gross">Willkommen!</h1>${fehler}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es misterQ.</p>`) };
+  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler, vbZu]), html: seite(`${WORT}<h1 class="gross">Willkommen!</h1>${fehler}${vollbildKarte("namen")}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es misterQ.</p>`) };
 }
 function foyer(kopfz, me, tm) {
   const f = z.pub.foyer || {}, zeigen = f.teams !== false;
@@ -126,7 +140,7 @@ function foyer(kopfz, me, tm) {
   const karte = ([tid, t]) => { const mit = Object.values(z.roster).filter((r) => r.team === tid).map((r) => r.name).sort((a, b) => a.localeCompare(b, "de"));
     return `<li class="tk ${tid === me.team ? "meins" : ""}" style="--tf:${esc(t.farbe)}">${z.pub.wappen?.[tid] && holeBild(z.pub.wappen[tid]) ? `<img class="tlogo twappen" src="${bild[z.pub.wappen[tid]]}" alt="">` : `<span class="tlogo" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}" aria-hidden="true">${esc(kuerzel(t.name))}</span>`}<span class="tinfo"><b>${esc(t.name)}</b><span>${mit.map((n) => n === me.name && tid === me.team ? `<em>${esc(n)}</em>` : esc(n)).join(" · ")}</span></span></li>`; };
   const teams = zeigen && liste.length ? `<ul class="teams" aria-label="Teams">${liste.map(karte).join("")}</ul>` : "";
-  return { key: "foyer" + JSON.stringify([f, me, tm, z.roster, Object.values(z.pub.wappen || {}).map((k) => !!bild[k])]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${f.gruss ? `<p class="gruss">${esc(f.gruss)}</p>` : ""}${teams}</div>${f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : ""}`) };
+  return { key: "foyer" + JSON.stringify([f, me, tm, z.roster, Object.values(z.pub.wappen || {}).map((k) => !!bild[k]), vbZu]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${f.gruss ? `<p class="gruss">${esc(f.gruss)}</p>` : ""}${teams}${vollbildKarte("foyer")}</div>${f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : ""}`) };
 }
 /** Teamlogo als Platzhalter wie im Pult: zwei Buchstaben ohne „Team“. */
 const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 2).toUpperCase() || "?";
@@ -230,6 +244,7 @@ document.addEventListener("click", async (e) => {
     try { await set(ref(db, `live/${code}/claims/${b.dataset.pid}`), z.uid); } catch { z.fehler = "Dieser Name ist leider schon vergeben. Sag es misterQ."; male(); }
     return;
   }
+  if (b.dataset.a === "vbzu" || b.dataset.a === "vbauf") { vbZu = b.dataset.a === "vbzu"; try { sessionStorage.setItem("sqz-vb-zu", vbZu ? "1" : "0"); } catch { /* privat */ } return male(); }
   if (b.dataset.a === "neuladen") { b.disabled = true; b.textContent = "Lädt …"; return neuLaden(); }
   if (b.dataset.wert) return sende(b.dataset.wert);
   if (b.dataset.buzz !== undefined) return buzz();

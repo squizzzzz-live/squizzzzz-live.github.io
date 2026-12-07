@@ -96,9 +96,23 @@ const ABEND = '_App/Abende/Testabend.json';
   await lw.goto(B + '/app/leinwand/?g=TEST');
   ok('Leinwand: Lichtlinien', (await lw.locator('canvas').count()) === 1);
   ok('Leinwand: Vorfilm mit zwei QR-Codes, WLAN ohne Name und Passwort', await lw.waitForFunction(() => document.querySelectorAll('.qrbild svg').length === 2 && document.querySelector('.szene.wlan .qrbild') && !document.body.innerText.includes('TestNetz') && !document.body.innerText.includes('ge;heim'), null, { timeout: 10000 }).then(() => true, () => false), await lw.innerText('body'));
-  ok('Leinwand: vier Szenen mit Logo, Spielcode und Q', (await lw.locator('.szene').count()) === 4 && (await lw.locator('.szene .logo').count()) === 1 && (await lw.locator('.szene.q .goldq').count()) === 1 && (await lw.innerText('.szene.spiel')).includes('TEST') && !(await lw.innerText('.szene.spiel')).includes('Zum Spiel'));
+  ok('Leinwand: fünf Szenen mit Logo, Spielcode, Vollbild-Anleitung und Q', (await lw.locator('.szene').count()) === 5 && (await lw.innerText('.szene.vollbild')).includes('Zu Home-Bildschirm hinzufügen') && (await lw.innerText('.szene.vollbild')).includes('Installieren und Verknüpfung erstellen') && (await lw.locator('.szene .logo').count()) === 1 && (await lw.locator('.szene.q .goldq').count()) === 1 && (await lw.innerText('.szene.spiel')).includes('TEST') && !(await lw.innerText('.szene.spiel')).includes('Zum Spiel'));
   { const p = (await db()).public; ok('WLAN nur für die Leinwand', p.leinwand?.wlan?.pass === 'ge;heim' && !p.foyer?.wlan && p.leinwand.vorfilm === true, JSON.stringify(p.leinwand)); }
-  for (const [n, ms] of [['willkommen', 1000], ['wlan', 10000], ['spiel', 22000], ['q', 37000]]) { await lw.evaluate((ms) => { Date.now = () => 43000 * 1000 + ms; }, ms); await lw.waitForTimeout(5000); await lw.screenshot({ path: `${__dirname}/shots/leinwand-${n}.png` }); }
+  for (const [n, ms] of [['willkommen', 1000], ['wlan', 10000], ['spiel', 22000], ['vollbild', 37000], ['q', 57000]]) { await lw.evaluate((ms) => { Date.now = () => 63000 * 1000 + ms; }, ms); await lw.waitForTimeout(5000); await lw.screenshot({ path: `${__dirname}/shots/leinwand-${n}.png` }); }
+  // Handy erkennt iPhone (Safari 26 und 17) und Android (Chrome) und zeigt vor der Namenswahl nur den passenden Weg ins Vollbild
+  for (const [wer, ua, muss, nicht] of [
+    ['ios26', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', ['ein iPhone hast', 'Seitenmenü', 'Als Web-App öffnen'], 'Installieren'],
+    ['ios17', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1', ['ein iPhone hast', 'Teilen-Symbol', 'Zu Home-Bildschirm hinzufügen'], 'Seitenmenü'],
+    ['android', 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', ['ein Android-Handy hast', 'Dreipunkt-Menü', 'Installieren und Verknüpfung erstellen'], 'Home-Bildschirm'],
+  ]) {
+    const h = await ctx.newPage(); await h.setViewportSize({ width: 390, height: 844 }); await h.addInitScript((ua) => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), ua); h.on('pageerror', (e) => errs.push(wer + ': ' + e.message));
+    await h.goto(B + '/app/handy/?g=TEST&intro=0'); await warte(h, 'Wähl Deinen Namen aus');
+    const t = await h.innerText('.vb').catch(() => '');
+    ok(`Vollbild-Anleitung ${wer}`, muss.every((m) => t.includes(m)) && !t.includes(nicht), t);
+    await h.screenshot({ path: `${__dirname}/shots/vollbild-${wer}.png`, fullPage: true });
+    await h.click('[data-a=vbzu]'); ok(`Vollbild-Anleitung ${wer} zuklappbar`, (await h.locator('.vb').count()) === 0 && (await h.locator('[data-a=vbauf]').count()) === 1);
+    await h.close();
+  }
   ok('Foyer zeigt Team und Lauftext', (await text(handys.Dora)).includes('Team Blau') && (await text(handys.Dora)).includes('Testlauftext'));
   await shot(handys.Anna, '2-foyer');
   // Handy nach Entwurf: alle Teams mit Logo und Spielern, eigenes Team zuerst; nichts ragt seitlich heraus

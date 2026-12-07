@@ -100,3 +100,17 @@ body:has(.sc.dia) { background: #000; } body:has(.sc.dia.wappen) { background: v
 #intro .kick { font-size: 15px; }
 #intro .word { font-size: 46px; }
 #intro.weg { opacity: 0; pointer-events: none; }
+/* Vollbild-Anleitung (vollbild.js): Karte mit Gerät, Schritten und Symbolen; zugeklappt nur ein Knopf */
+.vb { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: var(--c); border: 2px solid rgba(255,178,85,.5); text-align: left; }
+.vbkopf { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.vbwer { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--o); color: var(--bg); }
+.vbwer svg { width: 72%; height: 72%; }
+.vbx { margin-left: auto; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(244,245,255,.1); font-size: 16px; cursor: pointer; }
+.vb-schritte { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.vb-schritte li { display: flex; align-items: center; gap: 10px; font-size: 16px; line-height: 1.3; }
+.vb-nr { flex: none; width: 16px; font-weight: 900; color: var(--o); text-align: center; }
+.vb-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: rgba(244,245,255,.12); color: #5AA9FF; }
+.vb-icon svg { width: 66%; height: 66%; }
+.vb-text small { display: block; margin-top: 2px; font-size: 13px; color: var(--m); }
+.vbauf { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 2px solid rgba(255,178,85,.5); border-radius: 16px; background: var(--c); font-weight: 800; text-align: left; cursor: pointer; }
+.foyer .vb, .foyer .vbauf { margin-top: 8px; }
