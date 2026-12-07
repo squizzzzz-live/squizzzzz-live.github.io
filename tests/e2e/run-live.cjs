@@ -94,6 +94,10 @@ const ABEND = '_App/Abende/Testabend.json';
   // 3 Film, dann Runde: Titel auf den Handys
   await weiter(); ok('Runde Intro', (await text()).includes('Runde: ' + SP));
   ok('Titelbild auf dem Handy', await handys.Anna.waitForSelector('img.tvoll', { timeout: 8000 }).then(() => true, () => false), await text(handys.Anna));
+  // Versehentlich gestartet: Runde abbrechen führt zurück in den Block davor, danach startet sie normal
+  await klick('[data-a=abbrechen]'); const ab = (await db()).private.stand;
+  ok('Runde abbrechen', ab.bi === 0 && (await db()).public.phase === 'foyer' && (await text()).includes('Start the Show'), JSON.stringify(ab));
+  await weiter(); ok('Runde wieder gestartet', (await db()).private.stand.phase === 'intro' && (await db()).private.stand.bi === 1);
   // F1 Multiple Choice: Anna und Ben richtig (B), Carla falsch, Dora antwortet nicht
   await weiter(); ok('Frage zeigen', (await text()).includes('Wartet auf Freigabe') && await warte(handys.Anna, 'noch gesperrt') && await handys.Anna.isDisabled('[data-wert=B]'));
   ok('Lösung nur im Pult', (await text()).toLowerCase().includes('lösung, nur im pult') && !(await text(handys.Anna)).toLowerCase().includes('lösung'));
