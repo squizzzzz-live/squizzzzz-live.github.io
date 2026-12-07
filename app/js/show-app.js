@@ -5,6 +5,7 @@ import { kopf } from "./kopf.js?v=202612072227";
 import { setzeOrdner } from "./ordner.js?v=202612072227";
 import * as A from "./abend-werk.js?v=202612072227";
 import * as S from "./spieler-werk.js?v=202612072227";
+import * as H from "./handybilder.js?v=202612072227";
 import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612072227";
 import * as L from "./live.js?v=202612072227";
 import * as W from "./show-werk.js?v=202612072227";
@@ -54,6 +55,7 @@ async function verbinde() {
   ab.push(onValue(ref(db, pfad("claims")), (x) => { s.claims = x.val() || {}; zeichne(); }));
   ab.push(onValue(ref(db, pfad("presence")), (x) => { s.presence = x.val() || {}; zeichne(); }));
   await veroeffentliche();
+  diaHoch();
 }
 
 // ---------- Hilfen ----------
@@ -100,6 +102,27 @@ async function titelHoch(bi) {
 function titelVorbereiten(st) {
   for (const bi of ["block", "end", "check"].includes(st.phase) ? [st.bi + 1] : [st.bi]) titelHoch(bi).then((neu) => { if (neu && s.st?.bi === bi) veroeffentliche(); });
 }
+/**
+ * Diashow zwischen den Runden: Bilder einmal beim Start der Show hochladen (bilder/d0, d1, …).
+ * dia.liste: [{ k, team? }] der fertigen Bilder, dia.wappen: { teamId: k } für die Teamliste im Foyer.
+ */
+const dia = { liste: [], wappen: {}, lauf: 0 };
+async function diaHoch() {
+  const n = ++dia.lauf; dia.liste = []; dia.wappen = {};
+  const [ordner, std] = await Promise.all([H.ordnerFuer(s.x.abend.name, s.sp.foyer.ordner), H.standardBilder()]);
+  const wap = await H.wappen(ordner, s.sp.teams), folge = H.folge(std, wap, s.sp.teams);
+  for (const [i, b] of folge.entries()) {
+    if (n !== dia.lauf) return;
+    const k = "d" + i;
+    try {
+      const url = await klein(URL.createObjectURL(await readBlob(b.path)), 1200); if (!url) continue;
+      await set(ref(db, pfad("bilder/" + k)), url);
+      dia.liste.push(b.team ? { k, team: b.team } : { k });
+      const t = s.sp.teams.find((x) => wap[x.id] === b.path); if (t) dia.wappen[t.id] = k;
+      veroeffentliche();
+    } catch { /* Bild nicht lesbar: auslassen */ }
+  }
+}
 /** Bild für die Handys verkleinern: höchstens 900 px (Titelbild 1600 px, weil es den ganzen Bildschirm füllt), JPEG. */
 function klein(src, max = 900) {
   return new Promise((ok) => { if (!src) return ok(null); const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.8)); }; im.onerror = () => ok(null); im.src = src; });
@@ -107,7 +130,9 @@ function klein(src, max = 900) {
 
 function oeffentlich() {
   const st = s.st, e = eintrag(), b = e?.block, f = frage();
-  const pub = { v: 1, abend: s.x.abend.name, foyer: s.sp.foyer, phase: "foyer", state: null };
+  const { ordner, ...foyer } = s.sp.foyer;
+  const pub = { v: 1, abend: s.x.abend.name, foyer, phase: "foyer", state: null };
+  if (dia.wappen && Object.keys(dia.wappen).length) pub.wappen = dia.wappen;
   if (st.phase === "aus") pub.phase = "ende";
   else if (b?.type === "runde" && st.phase === "intro") { pub.phase = "titel"; pub.runde = { titel: b.title, deck: b.deck || "", ...(bereit.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; }
   else if (f && ["show", "time", "sol", "fast", "open", "buzzed", "solved"].includes(st.phase)) {
@@ -122,6 +147,8 @@ function oeffentlich() {
       if (st.phase === "solved") pub.reveal = { loesung: loesung(f), zusatz: f.zusatz || "" };
     }
   }
+  // Nach einer gespielten Runde zeigen die Handys im Foyer die Diashow (Staff, SQUIZZZzZ, Wappen)
+  if (pub.phase === "foyer" && dia.liste.length && s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && st.phase === "end")))) pub.dia = dia.liste;
   return pub;
 }
 let schreibt = Promise.resolve();
@@ -200,7 +227,7 @@ const TUN = {
   vonvorn: () => tue("Beginne von vorn …", async () => {
     if (!confirm("Show wirklich von vorn beginnen? Alle Punkte und Antworten dieses Abends werden gelöscht. Die Handys bleiben angemeldet.")) return;
     await update(ref(db, pfad()), { answers: null, buzzes: null, bilder: null, "private/stand": null }); bilder.clear(); bereit.clear();
-    s.st = { ...W.neuerStand(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) }; s.hist = []; await veroeffentliche();
+    s.st = { ...W.neuerStand(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) }; s.hist = []; await veroeffentliche(); diaHoch();
   }),
 };
 /** Stand, bevor die laufende Runde versehentlich gestartet wurde: der letzte Schritt im Block davor. */

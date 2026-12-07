@@ -13,7 +13,14 @@ p { margin: 0; line-height: 1.45; }
 .sc { min-height: 100vh; min-height: 100dvh; max-width: 560px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
 .sc.mitte { justify-content: center; }
 /* App auf dem Home-Bildschirm: iOS zeichnet unter der Statusleiste weich; die Kopfzeile rückt darunter */
-@media (display-mode: standalone) { .sc { padding-top: calc(env(safe-area-inset-top) + 30px); } }
+/* Home-Bildschirm-App: iOS legt unter die Statusleiste einen Weichzeichner. Ein fester Streifen in Hintergrundfarbe deckt die
+   Statusleiste ab, die Kopfzeile beginnt deutlich darunter, damit sie nie in den unscharfen Bereich rutscht. */
+@media (display-mode: standalone) {
+  .sc { padding-top: calc(env(safe-area-inset-top) + 44px); }
+  body::before { content: ""; position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); pointer-events: none; }
+  body:has(.sc.vollbild, .sc.titelvoll, .sc.dia)::before { display: none; }
+  body:has(.sc.dran)::before { background: var(--o); }
+}
 .mitte { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; }
 .hk { display: flex; align-items: center; gap: 12px; } .hk .word { font-size: 22px; }
 .ichbin { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--c); font-weight: 800; font-size: 15px; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -76,3 +83,12 @@ body:has(.sc.dran) { background: var(--o); }
 body:has(.sc.titelvoll) { background: #000; }
 .tvoll { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .sc.titelvoll .fnr { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 36px); transform: translateX(-50%); white-space: nowrap; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+
+/* Diashow zwischen den Runden: Staff und SQUIZZZzZ bildschirmfüllend, Wappen ganz mit Teamnamen */
+.sc.dia { position: fixed; inset: 0; max-width: none; padding: 0; background: #000; overflow: hidden; }
+.sc.dia.wappen { background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: calc(env(safe-area-inset-top) + 40px) 28px calc(env(safe-area-inset-bottom) + 80px); }
+body:has(.sc.dia) { background: #000; } body:has(.sc.dia.wappen) { background: var(--bg); }
+.dwappen { display: block; width: 100%; max-height: 62dvh; object-fit: contain; }
+.dteam { margin: 0; font-size: 30px; font-weight: 900; text-align: center; }
+.sc.dia .lauf { position: absolute; left: 0; right: 0; bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+.twappen { object-fit: contain; background: transparent; }

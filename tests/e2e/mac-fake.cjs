@@ -5,7 +5,8 @@ const ROOT = path.join(os.homedir(), 'Desktop/SQUIZZZzZ'), TMP = fs.mkdtempSync(
 const VAULT = path.join(os.homedir(), 'Library/Mobile Documents/iCloud~md~obsidian/Documents/SQUIZZZzZ Operating System');
 const sha = (x) => crypto.createHash('sha256').update(x).digest('hex'), fsha = (p) => sha(fs.readFileSync(p));
 const ok = (name, c, info = '') => { n++; if (!c) { bad++; console.log('FEHLER', name, String(info).slice(0, 300)); } };
-const echt = (p) => (p === '00 SQUIZZZzZe' || p.startsWith('00 SQUIZZZzZe/') ? path.join(TMP, p) : path.join(ROOT, p));
+// Testdaten außerhalb von „00 SQUIZZZzZe“ (z. B. „06 Events/…“) liegen auch im Wegwerf-Ordner und gehen dort vor
+const echt = (p) => (p === '00 SQUIZZZzZe' || p.startsWith('00 SQUIZZZzZe/') || (p && fs.existsSync(path.join(TMP, p))) ? path.join(TMP, p) : path.join(ROOT, p));
 const labels = {}, arthur = { auto: false, modus: 'gut', laeufe: {}, starts: 0 }; let verweigern = 0, schreiben = 0, zaehl = 0;
 const keep = (p, ext) => { const d = path.join(NEU, '_App/Versionen', path.relative(NEU, p)); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(p, path.join(d, String(++zaehl).padStart(6, '0') + ext)); };
 const put = (p, base, make, s) => { const z = path.join(NEU, p), have = fs.existsSync(z) ? fsha(z) : ''; if (have === s) return { status: 'unverändert', sha: s }; if (have !== base) return { status: 'konflikt', sha: have }; fs.mkdirSync(path.dirname(z), { recursive: true }); if (have) keep(z, path.extname(z)); make(z); schreiben++; return { status: 'geschrieben', sha: s }; };

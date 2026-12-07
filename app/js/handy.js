@@ -75,8 +75,26 @@ function ansicht() {
   if (p.phase === "frage" && p.q) return frage(kopfz, pid);
   if (p.phase === "titel") { const tb = titelbild(p); return { key: "titel" + p.runde?.titel + (tb ? "-bild" : ""), html: tb ? seite(`<img class="tvoll" src="${tb}" alt="${esc(p.runde?.titel)}">`, "titelvoll") : seite(`${kopfz}<div class="mitte"><span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p></div>`) }; }
   if (p.phase === "ende") return { key: "ende", html: seite(`${kopfz}<div class="mitte"><h1 class="gross">Danke fürs Mitspielen!</h1><p class="muted">Bis zum nächsten SQUIZZZzZ.</p></div>`) };
+  if (p.dia?.length) { const d = diashow(p); if (d) return d; }
   return foyer(kopfz, me, tm);
 }
+/** Bild aus bilder/<k> einmal holen; null, solange es lädt. */
+function holeBild(k) {
+  if (bild[k] === undefined) { bild[k] = null; get(ref(db, `live/${code}/bilder/${k}`)).then((s) => { bild[k] = s.val() || false; male(); }).catch(() => { bild[k] = false; male(); }); }
+  return bild[k] || null;
+}
+/**
+ * Diashow zwischen den Runden: alle Handys zeigen im Gleichtakt dasselbe Bild (Takt aus der Uhrzeit), alle 7 Sekunden ein neues.
+ * Staff und SQUIZZZzZ füllen den Bildschirm, Wappen stehen ganz da mit dem Teamnamen. null, solange noch kein Bild geladen ist.
+ */
+const DIA_TAKT = 7000;
+function diashow(p) {
+  const da = p.dia.filter((b) => holeBild(b.k)); if (!da.length) return null;
+  const b = da[Math.floor(Date.now() / DIA_TAKT) % da.length], f = p.foyer || {};
+  const lauf = f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : "";
+  return { key: "dia-" + b.k + "-" + (f.lauftext || ""), html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>${lauf}` : `<img class="tvoll" src="${bild[b.k]}" alt="">${lauf}`, `dia ${b.team ? "wappen" : ""}`) };
+}
+setInterval(() => { if (z.pub?.dia?.length && z.pub.phase === "foyer") male(); }, 1000);
 function namen(fehler) {
   const teams = Object.entries(z.teams).sort((a, b) => a[1].name.localeCompare(b[1].name, "de")), ohne = Object.entries(z.roster).filter(([, r]) => !z.teams[r.team]);
   const knopf = ([id, r]) => { const weg = !!z.claims[id]; return `<button type="button" class="name" data-pid="${id}" ${weg ? "disabled" : ""}><span>${esc(r.name)}</span>${weg ? `<small>schon da</small>` : ""}</button>`; };
@@ -88,9 +106,9 @@ function foyer(kopfz, me, tm) {
   const f = z.pub.foyer || {}, zeigen = f.teams !== false;
   const liste = Object.entries(z.teams).sort((a, b) => (b[0] === me.team) - (a[0] === me.team) || a[1].name.localeCompare(b[1].name, "de"));
   const karte = ([tid, t]) => { const mit = Object.values(z.roster).filter((r) => r.team === tid).map((r) => r.name).sort((a, b) => a.localeCompare(b, "de"));
-    return `<li class="tk ${tid === me.team ? "meins" : ""}" style="--tf:${esc(t.farbe)}"><span class="tlogo" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}" aria-hidden="true">${esc(kuerzel(t.name))}</span><span class="tinfo"><b>${esc(t.name)}</b><span>${mit.map((n) => n === me.name && tid === me.team ? `<em>${esc(n)}</em>` : esc(n)).join(" · ")}</span></span></li>`; };
+    return `<li class="tk ${tid === me.team ? "meins" : ""}" style="--tf:${esc(t.farbe)}">${z.pub.wappen?.[tid] && holeBild(z.pub.wappen[tid]) ? `<img class="tlogo twappen" src="${bild[z.pub.wappen[tid]]}" alt="">` : `<span class="tlogo" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}" aria-hidden="true">${esc(kuerzel(t.name))}</span>`}<span class="tinfo"><b>${esc(t.name)}</b><span>${mit.map((n) => n === me.name && tid === me.team ? `<em>${esc(n)}</em>` : esc(n)).join(" · ")}</span></span></li>`; };
   const teams = zeigen && liste.length ? `<ul class="teams" aria-label="Teams">${liste.map(karte).join("")}</ul>` : "";
-  return { key: "foyer" + JSON.stringify([f, me, tm, z.roster]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${f.gruss ? `<p class="gruss">${esc(f.gruss)}</p>` : ""}${teams}</div>${f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : ""}`) };
+  return { key: "foyer" + JSON.stringify([f, me, tm, z.roster, Object.values(z.pub.wappen || {}).map((k) => !!bild[k])]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${f.gruss ? `<p class="gruss">${esc(f.gruss)}</p>` : ""}${teams}</div>${f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : ""}`) };
 }
 /** Teamlogo als Platzhalter wie im Pult: zwei Buchstaben ohne „Team“. */
 const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 2).toUpperCase() || "?";

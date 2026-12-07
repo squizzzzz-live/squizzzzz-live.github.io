@@ -2,12 +2,14 @@
 export const FARBEN = [["#FF0000", "Rot"], ["#0000FF", "Blau"], ["#00FF00", "Grün"], ["#FFFF00", "Gelb"], ["#FF8000", "Orange"], ["#8000FF", "Lila"],
   ["#00FFFF", "Türkis"], ["#FF00FF", "Pink"], ["#804000", "Braun"], ["#000000", "Schwarz"], ["#FFFFFF", "Weiß"], ["#808080", "Grau"]];
 export const DUNKLE_SCHRIFT = new Set(["#00FF00", "#FFFF00", "#FF8000", "#00FFFF", "#FFFFFF", "#808080"]);
-export const GRUSS = "Willkommen zu SQUIZZZzZ! Sucht Euch Euren Namen aus, gleich geht es los.";
+export const GRUSS = "Schön, dass Ihr da seid. Gleich geht es los!";
+/** Früherer Standardgruß: passt nicht mehr, weil das Foyer erst nach der Namenswahl kommt; wird durch den neuen ersetzt. */
+const GRUSS_ALT = "Willkommen zu SQUIZZZzZ! Sucht Euch Euren Namen aus, gleich geht es los.";
 
 /** Spieler-Teil eines Abends, bei alten Abenden leer angelegt. */
 export function spielerVon(abend) {
   const s = abend.spieler || {};
-  return { seq: s.seq || 0, teams: s.teams || [], players: s.players || [], foyer: { gruss: GRUSS, lauftext: "", ...(s.foyer || {}) } };
+  return { seq: s.seq || 0, teams: s.teams || [], players: s.players || [], foyer: { gruss: GRUSS, lauftext: "", ...(s.foyer || {}), ...(s.foyer?.gruss === GRUSS_ALT ? { gruss: GRUSS } : {}) } };
 }
 const name = (s) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
 

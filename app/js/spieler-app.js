@@ -4,10 +4,11 @@ import { kopf } from "./kopf.js?v=202612072227";
 import { setzeOrdner } from "./ordner.js?v=202612072227";
 import * as A from "./abend-werk.js?v=202612072227";
 import * as S from "./spieler-werk.js?v=202612072227";
+import * as H from "./handybilder.js?v=202612072227";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const s = { x: null, liste: null, fehler: "", busy: "", fokus: null };
+const s = { x: null, liste: null, fehler: "", busy: "", fokus: null, bilder: null };
 const sp = () => S.spielerVon(s.x.abend);
 
 // ---------- Speichern: gesammelt kurz nach der letzten Änderung ----------
@@ -53,11 +54,30 @@ function seite(oben) {
     <section class="tgrid" aria-label="Teams">${d.teams.map((t) => karte(d, t)).join("")}<button type="button" class="add" data-a="teamneu">+ Team hinzufügen</button></section>
     <section class="box foyer" aria-label="Foyer"><div class="bhead"><h2>Foyer</h2><span class="small muted">Das zeigen die Handys vor der Show, zwischen den Runden und in der Pause.</span></div>
       <label class="lab">Begrüßungstext<textarea class="inp" rows="2" data-i="gruss">${esc(d.foyer.gruss)}</textarea></label>
-      <label class="lab">Lauftext<input class="inp" data-i="lauftext" value="${esc(d.foyer.lauftext)}" placeholder="z. B. Getränke gibt es an der Bar."></label></section>
+      <label class="lab">Lauftext<input class="inp" data-i="lauftext" value="${esc(d.foyer.lauftext)}" placeholder="z. B. Getränke gibt es an der Bar."></label>
+      <div id="bildinfo">${bildinfo(d)}</div></section>
     <p class="help">Spieler ziehst Du mit der Maus in ein anderes Team. „Fehlt heute“ nimmt einen Spieler aus der Wertung, ohne ihn zu löschen; die Gewichtung rechnet dann mit der kleineren Teamgröße. Am Abend wählen sich die Spieler mit ihrem Namen ein. Kommt jemand unerwartet dazu, legst Du ihn hier an.</p></div>`;
 }
+/** Bilder zwischen den Runden: Event-Ordner wählen, Wappen je Team prüfen, Zahl der Staff- und SQUIZZZzZ-Bilder. */
+function bildinfo(d) {
+  const b = s.bilder; if (!b) return `<p class="small muted">Prüfe Handy-Bilder und Wappen …</p>`;
+  const opt = (v, t) => `<option value="${esc(v)}" ${(d.foyer.ordner || "") === v ? "selected" : ""}>${esc(t)}</option>`;
+  const wahl = `<label class="lab">Event-Ordner für die Teamwappen<select class="inp" data-i="eventordner">${opt("", b.auto ? `Automatisch: ${b.auto}` : "Automatisch: keiner passt zum Namen des Abends")}${b.ordnerListe.map((o) => opt(o, o)).join("")}</select></label>`;
+  const zeilen = d.teams.map((t) => b.wappen[t.id] ? `<li><span class="okt">✓</span> ${esc(t.name)} <span class="small muted">${esc(b.wappen[t.id].split("/").pop())}</span></li>` : `<li><span class="warn">!</span> ${esc(t.name)}: Wappen fehlt${b.ordner ? ` <span class="small muted">(${esc(`${H.EVENTS}/${b.ordner}/Wappen/${t.name}.png`)})</span>` : ""}</li>`).join("");
+  const std = `${b.std.SQUIZZZzZ.length} SQUIZZZzZ- und ${b.std.Staff.length} Staff-Bilder aus „${H.HANDYBILDER.split("/").pop()}“`;
+  return `<div class="lab"><b>Bilder zwischen den Runden</b><span class="small muted">Nach jeder Runde zeigen die Handys reihum diese Bilder. ${esc(std)}.</span></div>${wahl}${!b.ordner ? `<p class="warn">Kein Event-Ordner gefunden. Bitte oben wählen, sonst fehlen die Wappen.</p>` : ""}${d.teams.length ? `<ul class="todo">${zeilen}</ul>` : ""}`;
+}
+let bilderLauf = 0;
+async function ladeBilder() {
+  const n = ++bilderLauf, d = sp();
+  const [ordnerListe, auto, std] = await Promise.all([H.eventOrdner(), H.ordnerFuer(s.x.abend.name, null), H.standardBilder()]);
+  const ordner = d.foyer.ordner || auto, wappen = await H.wappen(ordner, d.teams);
+  if (n !== bilderLauf) return;
+  s.bilder = { ordnerListe, auto, ordner, wappen, std };
+  const el = app.querySelector("#bildinfo"); if (el) el.innerHTML = bildinfo(sp());
+}
 function ueberblick(d) {
-  const da = d.players.filter((p) => !p.fehlt), todo = S.offen(d);
+  const da = d.players.filter((p) => !p.fehlt), todo = [...S.offen(d), ...(s.bilder ? d.teams.filter((t) => !s.bilder.wappen[t.id]).map((t) => `Wappen fehlt: ${t.name}`) : [])];
   const zahlen = [[String(da.length), d.players.length !== da.length ? `Spieler da, ${d.players.length - da.length} fehlt heute` : "Spieler"], [String(d.teams.length), "Teams"]];
   return `<section class="ab4" id="ueberblick" aria-label="Überblick">${zahlen.map(([v, l]) => `<div class="box stat"><b>${v}</b><span>${esc(l)}</span></div>`).join("")}
       <div class="box s2"><h2>Noch zu erledigen</h2>${todo.length ? `<ul class="todo">${todo.map((t) => `<li><span class="warn">! </span>${esc(t)}</li>`).join("")}</ul>` : `<p class="okt">Alles bereit.</p>`}</div></section>`;
@@ -93,8 +113,10 @@ function tippe(ev) {
 }
 function fertig(ev) {
   const i = ev.target.dataset?.i;
-  if (i === "abend") return tue("Öffne …", async () => { await sichern(); s.x = s.liste.find((l) => l.pfad === ev.target.value); A.merke(s.x.pfad); });
+  if (i === "abend") return tue("Öffne …", async () => { await sichern(); s.x = s.liste.find((l) => l.pfad === ev.target.value); A.merke(s.x.pfad); s.bilder = null; ladeBilder(); });
+  if (i === "eventordner") { aendere((d) => { d.foyer.ordner = ev.target.value || ""; }, false); s.bilder = null; zeichne(); ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); }); return; }
   // Nicht alles neu zeichnen: sonst geht der Klick verloren, der das Feld gerade verlassen hat
+  if (i === "tname") ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); });
   if (i === "tname" || i === "pname") { const d = sp(), u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(d); for (const t of d.teams) { const l = app.querySelector(`[data-team="${t.id}"] .tlogo`); if (l) l.innerHTML = kuerzel(t); } }
 }
 let gezogen = null;
@@ -107,6 +129,6 @@ const HOERT = [["click", klick], ["input", tippe], ["change", fertig],
 export function start(el) {
   app = el; for (const [n, f] of HOERT) app.addEventListener(n, f);
   const weg = (ev) => { if (schmutzig) { sichern(); ev.preventDefault(); } }; addEventListener("beforeunload", weg);
-  zeichne(); if (isMac()) tue("Lade …", lade);
+  zeichne(); if (isMac()) tue("Lade …", lade).then(() => s.x && ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); }));
   return () => { sichern(); removeEventListener("beforeunload", weg); for (const [n, f] of HOERT) el.removeEventListener(n, f); app = document.createElement("div"); };
 }

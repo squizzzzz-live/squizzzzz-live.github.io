@@ -27,6 +27,11 @@ schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TES
   { id: 's1', sec: 'finale', type: 'sieger', title: 'Siegerverkündung', sub: '', dur: 5, rahmen: true },
 ] });
 const ABEND = '_App/Abende/Testabend.json';
+// Teamwappen: Event-Ordner im Wegwerf-Ordner (die Mac-Attrappe liest ihn statt des echten „06 Events“); nur Team Orange hat eins
+{ const w = path.join(path.dirname(NEU), '06 Events', '20261231 Testabend', 'Wappen'); fs.mkdirSync(w, { recursive: true });
+  fs.copyFileSync(path.join(NEU, SP, 'Titelbild.png'), path.join(w, 'team orange.png'));
+  // Eigene kleine Handy-Bilder statt der echten: der Datenbank-Nachbau im Browser hat nur rund 5 MB Platz
+  for (const [u, n] of [['SQUIZZZzZ', 'Logo.png'], ['Staff', 'Moderator.png'], ['Staff', 'Technik.png']]) { const d = path.join(path.dirname(NEU), '05 App/10 Grafik/12 Handy-Bilder', u); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(NEU, SP, 'Titelbild.png'), path.join(d, n)); } }
 
 (async () => {
   const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 1440, height: 1000 } }), errs = [];
@@ -54,6 +59,8 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Spieler gespeichert', sp.players.map((p) => `${p.name}:${p.team}${p.fehlt ? '-' : ''}`).join() === 'Anna:t1,Ben:t1,Carla:t2,Dora:t2,Emil:t2-', JSON.stringify(sp.players));
   ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
   await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext');
+  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('team orange.png'), await pult.innerText('#bildinfo'));
+  ok('Neuer Gruß', json(ABEND).spieler?.foyer?.gruss === undefined || !/Namen aus/.test(json(ABEND).spieler.foyer.gruss));
   await shot(pult, '1-spieler');
 
   // 2 Show öffnen: Einlass, Handys wählen sich ein
@@ -67,6 +74,7 @@ const ABEND = '_App/Abende/Testabend.json';
     await h.goto(B + '/app/handy/?g=TEST'); await warte(h, 'Wähl Deinen Namen aus');
     await h.click(`.name:has-text("${n}")`); ok(n + ' im Foyer', await warte(h, `Hallo ${n}!`), await text(h));
   }
+  ok('Foyer zeigt Wappen', await handys.Dora.waitForSelector('.tk img.twappen', { timeout: 15000 }).then(() => true, () => false) && (await handys.Dora.locator('.tk img.twappen').count()) === 1, await text(handys.Dora));
   ok('Foyer zeigt Team und Lauftext', (await text(handys.Dora)).includes('Team Blau') && (await text(handys.Dora)).includes('Testlauftext'));
   await shot(handys.Anna, '2-foyer');
   // Handy nach Entwurf: alle Teams mit Logo und Spielern, eigenes Team zuerst; nichts ragt seitlich heraus
@@ -185,9 +193,11 @@ const ABEND = '_App/Abende/Testabend.json';
   await pult.keyboard.press('r'); await pult.waitForTimeout(150);
 
   // 4 Runde beenden, Siegerverkündung: Orange (Anna 16, Ben 12) = 14; Blau (Carla 21, Dora 8; Emil fehlt) = 14,5
-  await weiter(); ok('Runde beendet', (await text()).includes('Runde beendet') && await warte(handys.Anna, 'Hallo Anna'));
+  await weiter(); ok('Runde beendet', (await text()).includes('Runde beendet') && await handys.Anna.waitForSelector('.sc.dia img', { timeout: 10000 }).then(() => true, () => false), await text(handys.Anna));
+  { const d = (await db()).public.dia || []; ok('Diashow: Standardbilder und Wappen', d.length === 4 && d.some((b) => b.team === 'Team Orange') && !d.some((b) => b.team === 'Team Blau'), JSON.stringify(d));
+    await handys.Anna.waitForTimeout(500); await shot(handys.Anna, '8-diashow'); }
   await weiter(); ok('Sieger im Pult', (await text()).includes('Siegerteam: Team Blau') && (await text()).includes('14,5'), await text());
-  ok('Handys verraten nichts', !(await text(handys.Anna)).includes('Team Blau') || (await text(handys.Anna)).includes('Hallo Anna'));
+  ok('Handys verraten nichts', !/14,5|Sieger/.test(await text(handys.Anna)), await text(handys.Anna));
   await shot(pult, '4-sieger');
   await weiter(); ok('Ende', await warte(handys.Ben, 'Danke fürs Mitspielen'));
 
