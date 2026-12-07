@@ -18,13 +18,15 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   await regie.evaluate(() => localStorage.clear());
   await schreib({ roster: { p1: { name: 'Anna', team: 't1' }, p2: { name: 'Ben', team: 't1' } }, teams: { t1: { name: 'Team Orange', farbe: '#FF8000' } }, claims: {} });
   await pub({ phase: 'foyer', state: null });
-  // Begrüßung beim Öffnen: Linien entstehen, nach 3 s „Willkommen bei SQUIZZZzZ“, nach 6 s die Namenswahl
+  // Begrüßung beim Öffnen: Linien entstehen, nach 5 s „Willkommen bei SQUIZZZzZ“, nach 10 s blendet sie in 4 s zur Namenswahl über
   await h.goto(B + '/app/handy/?g=HAND');
   ok('Begrüßung: Linien zuerst', (await h.locator('#intro canvas').count()) === 1 && !(await h.locator('#intro.text').count()));
-  await h.waitForTimeout(1500); await h.screenshot({ path: `${__dirname}/shots/handy-0a-linien.png` });
-  ok('Begrüßung: dann Willkommen', await h.waitForSelector('#intro.text', { timeout: 3000 }).then(() => true, () => false));
-  await h.waitForTimeout(1200); await h.screenshot({ path: `${__dirname}/shots/handy-0b-willkommen.png` });
-  ok('Begrüßung: danach Namenswahl', await h.waitForSelector('#intro', { state: 'detached', timeout: 4000 }).then(() => true, () => false) && await warte('Wähl Deinen Namen aus'));
+  await h.waitForTimeout(3000); await h.screenshot({ path: `${__dirname}/shots/handy-0a-linien.png` }); ok('Begrüßung: nach 3 s noch Linien', !(await h.locator('#intro.text').count()));
+  ok('Begrüßung: dann Willkommen', await h.waitForSelector('#intro.text', { timeout: 4000 }).then(() => true, () => false));
+  await h.waitForTimeout(1500); await h.screenshot({ path: `${__dirname}/shots/handy-0b-willkommen.png` });
+  { const b = await h.locator('#intro .iw').boundingBox(); ok('Begrüßung: Schriftzug in der Mitte', b && Math.abs(b.y + b.height / 2 - 406) < 30, JSON.stringify(b)); }
+  ok('Begrüßung: danach Namenswahl', await h.waitForSelector('#intro', { state: 'detached', timeout: 9000 }).then(() => true, () => false) && await warte('Wähl Deinen Namen aus'));
+  ok('Namenswahl: misterQ statt Host', (await text()).includes('Sag es misterQ.') && !(await text()).includes('Host'), await text());
   await h.click('.name:has-text("Anna")'); ok('Foyer', await warte('Hallo Anna!'));
 
   // Bildfrage, gesperrt: Titel der Runde und Fragenummer, kein Bild, keine Antworten

@@ -141,3 +141,9 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .stt { margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-style: normal; font-weight: 800; background: var(--f); color: var(--m); white-space: nowrap; } .stt.g { background: rgba(61,220,143,.18); color: var(--g); } .stt.o { background: var(--o); color: var(--bg); }
 .dotmenu nav button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 6px; padding: 12px 14px; border: 0; border-top: 1px solid var(--l); border-radius: 10px; background: transparent; color: var(--w); font: inherit; font-weight: 800; text-align: left; cursor: pointer; } .dotmenu nav button:hover { background: var(--f); } .dotmenu nav button small { font-size: 12px; font-weight: 700; color: var(--m); }
 .dotmenu nav a small { display: block; font-size: 12px; font-weight: 700; color: var(--m); }
+/* Technik */
+.ab2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } @media (max-width: 1100px) { .ab2 { grid-template-columns: 1fr; } }
+.tk { display: flex; flex-direction: column; gap: 14px; }
+.tkliste { display: flex; flex-direction: column; gap: 8px; }
+.tkwahl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 16px; border-radius: 12px; border: 2px solid rgba(255,255,255,.18); background: transparent; color: inherit; text-align: left; cursor: pointer; font-size: 16px; }
+.tkwahl[aria-pressed=true] { border-color: var(--o); background: rgba(255,140,0,.12); } .tkwahl[aria-pressed=true] b::after { content: "  ✓"; color: var(--o); }

@@ -4,9 +4,10 @@ import { kopf, name, BEREICHE } from "./kopf.js?v=202612072310";
 import { start as abend } from "./abend-app.js?v=202612072310";
 import { start as fragen } from "./fragen-app.js?v=202612072310";
 import { start as spieler } from "./spieler-app.js?v=202612072310";
+import { start as technik } from "./technik-app.js?v=202612072310";
 
 const app = document.getElementById("app");
-const FERTIG = { abend, fragen, spieler };
+const FERTIG = { abend, fragen, spieler, technik };
 // Die Show braucht die Datenbank; sie wird erst geladen, wenn man sie öffnet.
 const SPAETER = { show: () => import("./show-app.js?v=202612072310") };
 let aufraeumen = null, jetzt = null;

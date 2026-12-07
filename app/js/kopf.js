@@ -1,5 +1,5 @@
 // Kopf aller Bereiche: Schriftzug nach CD-001 (auf dunklem Grund ganz in Orange) und das Menü mit den drei Strichen.
-export const BEREICHE = [["fragen", "Fragenmanager"], ["abend", "Abend vorbereiten"], ["spieler", "Spieler"], ["show", "Show"]];
+export const BEREICHE = [["fragen", "Fragenmanager"], ["abend", "Abend vorbereiten"], ["spieler", "Spieler"], ["show", "Show"], ["technik", "Technik"]];
 const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>IZ</u><b>ZZzZ</b></span>`;
 export const name = (id) => BEREICHE.find(([k]) => k === id)?.[1] || "";
 export function kopf(id, knoepfe = "", unterWort = "", extra = "") {

@@ -26,9 +26,9 @@ const intro = (() => {
   const el = document.createElement("div"); el.id = "intro"; el.setAttribute("aria-label", "Willkommen bei SQUIZZZzZ");
   el.innerHTML = `<div class="iw"><span class="kick">Willkommen bei</span>${WORT}</div>`;
   document.body.append(el);
-  const r = startRibbons({ height: "100%", aufbau: 2800, ziel: el });
-  const t1 = setTimeout(() => el.classList.add("text"), 3000), t2 = setTimeout(() => ende(), 6000);
-  function ende() { if (el.classList.contains("weg")) return; clearTimeout(t1); clearTimeout(t2); el.classList.add("weg"); setTimeout(() => { r.weg(); el.remove(); }, 600); }
+  const r = startRibbons({ height: "100%", aufbau: 4600, ziel: el });
+  const t1 = setTimeout(() => el.classList.add("text"), 5000), t2 = setTimeout(() => ende(), 10000);
+  function ende() { if (el.classList.contains("weg")) return; clearTimeout(t1); clearTimeout(t2); el.classList.add("weg"); setTimeout(() => { r.weg(); el.remove(); }, 4000); }
   el.addEventListener("click", ende);
   return { ende };
 })();
@@ -52,14 +52,16 @@ onAuthStateChanged(auth, (u) => {
   if (!u) { signInAnonymously(auth).catch((e) => { z.fehler = "Anmeldung fehlgeschlagen (" + (e.code || e.message) + "). Bitte neu laden."; male(); }); return; }
   z.uid = u.uid; code ? verbinde(code) : male();
 });
+// Hängt die Anmeldung (am iPhone schon gesehen), nach 8 s sagen und „Neu laden“ anbieten (APP-008 Nr. 1)
+setTimeout(() => { if (!z.uid) { z.meld = "Die Verbindung hakt gerade."; z.hakt = true; male(); } }, 8000);
 
 function verbinde(c) {
   code = c; try { localStorage.setItem("sqz-live", c); } catch { /* privat */ }
   if (params.get("g") !== c) history.replaceState(null, "", "?g=" + c);
   hoerer.forEach((u) => u()); hoerer = []; z.geladen = false; z.fehler = ""; z.meld = "Verbinde …"; male();
-  clearTimeout(z.warte); z.warte = setTimeout(() => { if (!z.geladen) { z.meld = "Die Verbindung hakt gerade. Bitte kurz warten oder neu laden."; male(); } }, 7000);
+  clearTimeout(z.warte); z.warte = setTimeout(() => { if (!z.geladen) { z.meld = "Die Verbindung hakt gerade."; z.hakt = true; male(); } }, 7000);
   const p = (x) => ref(db, `live/${c}/${x}`);
-  hoerer.push(onValue(p("public"), (s) => { z.geladen = true; z.gibtEs = s.exists(); z.pub = s.val() || {}; z.meld = ""; male(); }, (e) => { z.fehler = "Keine Verbindung zum Spiel (" + (e.code || e.message) + ")."; code = ""; male(); }));
+  hoerer.push(onValue(p("public"), (s) => { z.geladen = true; z.hakt = false; z.gibtEs = s.exists(); z.pub = s.val() || {}; z.meld = ""; male(); }, (e) => { z.fehler = "Keine Verbindung zum Spiel (" + (e.code || e.message) + ")."; code = ""; male(); }));
   hoerer.push(onValue(p("roster"), (s) => { z.roster = s.val() || {}; male(); }, () => {}));
   hoerer.push(onValue(p("teams"), (s) => { z.teams = s.val() || {}; male(); }, () => {}));
   hoerer.push(onValue(p("claims"), (s) => { z.claims = s.val() || {}; male(); }, () => {}));
@@ -82,7 +84,7 @@ function male() {
 function ansicht() {
   const fehler = z.fehler ? `<p class="err" role="alert">${esc(z.fehler)}</p>` : "";
   if (!code || (z.geladen && !z.gibtEs)) return { key: "code" + z.fehler + (z.geladen && !z.gibtEs ? "x" : ""), html: seite(`${WORT}<h1>Mitspielen</h1>${fehler}${z.geladen && !z.gibtEs ? `<p class="err">Zum Code ${esc(code)} gibt es gerade kein Spiel.</p>` : ""}<form id="codeform"><label for="code">Spielcode</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="8" value="${esc(code)}" placeholder="z. B. SMAK"><button class="prim">Los</button></form>`, "mitte") };
-  if (!z.geladen || !z.uid) return { key: "lade" + z.meld + z.fehler, html: seite(`${WORT}${fehler}<p class="muted">${esc(z.meld || "Verbinde …")}</p>`, "mitte") };
+  if (!z.geladen || !z.uid) return { key: "lade" + z.meld + z.fehler + !!z.hakt, html: seite(`${WORT}${fehler}<p class="muted">${esc(z.meld || "Verbinde …")}</p>${z.hakt ? `<p class="small muted">Hilft es nicht, die App ganz schließen und neu öffnen.</p><button type="button" class="prim" data-a="neuladen">Neu laden</button>` : ""}`, "mitte") };
   const pid = ich();
   if (!pid || !z.roster[pid]) { praesenz = false; return namen(fehler); }
   if (!praesenz) { praesenz = true; const r = ref(db, `live/${code}/presence/${z.uid}`); onDisconnect(r).remove(); set(r, true).catch(() => { praesenz = false; }); }
@@ -116,7 +118,7 @@ function namen(fehler) {
   const knopf = ([id, r]) => { const weg = !!z.claims[id]; return `<button type="button" class="name" data-pid="${id}" ${weg ? "disabled" : ""}><span>${esc(r.name)}</span>${weg ? `<small>schon da</small>` : ""}</button>`; };
   const gruppe = (titel, farbe, l) => l.length ? `<section><h2><i style="background:${esc(farbe)}"></i>${esc(titel)}</h2><div class="namen">${l.sort((a, b) => a[1].name.localeCompare(b[1].name, "de")).map(knopf).join("")}</div></section>` : "";
   const html = teams.map(([tid, t]) => gruppe(t.name, t.farbe, Object.entries(z.roster).filter(([, r]) => r.team === tid))).join("") + gruppe("Ohne Team", "#888", ohne);
-  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler]), html: seite(`${WORT}<h1 class="gross">Willkommen!</h1>${fehler}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es dem Host.</p>`) };
+  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler]), html: seite(`${WORT}<h1 class="gross">Willkommen!</h1>${fehler}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es misterQ.</p>`) };
 }
 function foyer(kopfz, me, tm) {
   const f = z.pub.foyer || {}, zeigen = f.teams !== false;
@@ -225,9 +227,10 @@ document.addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
   if (b.dataset.pid) {
     b.disabled = true; z.fehler = "";
-    try { await set(ref(db, `live/${code}/claims/${b.dataset.pid}`), z.uid); } catch { z.fehler = "Dieser Name ist leider schon vergeben. Sag es dem Host."; male(); }
+    try { await set(ref(db, `live/${code}/claims/${b.dataset.pid}`), z.uid); } catch { z.fehler = "Dieser Name ist leider schon vergeben. Sag es misterQ."; male(); }
     return;
   }
+  if (b.dataset.a === "neuladen") { b.disabled = true; b.textContent = "Lädt …"; return neuLaden(); }
   if (b.dataset.wert) return sende(b.dataset.wert);
   if (b.dataset.buzz !== undefined) return buzz();
   if (b.dataset.bildweg !== undefined) return z.pub.q && bildVerlassen(z.pub.q.id);

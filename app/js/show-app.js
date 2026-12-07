@@ -9,6 +9,7 @@ import * as H from "./handybilder.js?v=202612072310";
 import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612072310";
 import * as L from "./live.js?v=202612072310";
 import * as W from "./show-werk.js?v=202612072310";
+import * as T from "./technik-werk.js?v=202612072310";
 import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612072310";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
@@ -130,7 +131,7 @@ function klein(src, max = 900) {
 
 function oeffentlich() {
   const st = s.st, e = eintrag(), b = e?.block, f = frage();
-  const { ordner, wlan, ...foyer } = s.sp.foyer;
+  const { ordner, wlan: _alt, ...foyer } = s.sp.foyer, wlan = T.wlanVon(s.x.abend);
   const pub = { v: 1, abend: s.x.abend.name, foyer, phase: "foyer", state: null };
   if (dia.wappen && Object.keys(dia.wappen).length) pub.wappen = dia.wappen;
   if (st.phase === "aus") pub.phase = "ende";
@@ -212,6 +213,7 @@ function vorbereiten(st) {
 function rf(gut) { const n = gut ? W.richtigGebuzzert(s.st) : W.falschGebuzzert(s.st, [...pidOnline()].map((pid) => s.claims[pid])); if (!n) return; s.hist.push(s.st); s.st = n; zeichne(); veroeffentliche(); }
 function springe(patch) { s.hist.push(s.st); s.st = W.gehe(s.plan, s.st, { ...patch, zu: false, ...(patch.phase === "time" ? { seit: Date.now() } : {}) }); if (s.st.phase !== "time") delete s.st.seit; vorbereiten(s.st); zeichne(); veroeffentliche(); }
 const TUN = {
+  leinwand: () => tue("Öffne die Leinwand …", async () => { await T.oeffneLeinwand(T.geraete().leinwand, s.code); }),
   login: () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => { s.fehler = "Anmeldung fehlgeschlagen: " + (e.code || e.message); zeichne(); }),
   weiter, richtig: () => rf(true), falsch: () => rf(false),
   zurueck: () => { if (!s.hist.length) return; s.st = s.hist.pop(); zeichne(); veroeffentliche(); },
@@ -340,7 +342,7 @@ function seite(oben) {
       <button type="button" class="quiet" data-a="zurueck" ${s.hist.length ? "" : "disabled"}>Zurück</button></div>`;
   const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<button type="button" class="quiet" data-a="frei" data-v="${p.id}" title="Handy freigeben, z. B. bei Handywechsel oder leerem Akku">freigeben</button>` : `<span class="muted small">fehlt noch</span>`}</span>`).join("")}</div>`).join("")}</div></div>
     <div class="qr"><div id="qr" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="small muted">${esc(HANDY_URL.replace("https://", ""))}</span></div></section>` : "";
-  return `<div class="page show">${kopf("show", rechts, "", `<a href="${esc(HANDY_URL.replace("/handy/", "/leinwand/"))}?g=${esc(s.code)}" target="_blank" rel="noopener">Leinwand öffnen<small>im Browser auf dem Beamer, Vollbild mit ⌃⌘F</small></a><button type="button" class="quiet o" data-a="vonvorn">Show von vorn<small>nur für den Testmodus</small></button>`)}${oben}${leiste}
+  return `<div class="page show">${kopf("show", rechts, "", `${T.geraete().leinwand ? `<button type="button" class="quiet o" data-a="leinwand">Leinwand öffnen<small>auf „${esc(T.geraete().leinwand.name)}“, einstellen unter Technik</small></button>` : `<a href="${esc(T.leinwandUrl(s.code))}" target="_blank" rel="noopener">Leinwand öffnen<small>im Browser auf dem Beamer, Vollbild mit ⌃⌘F; besser: Bildschirm unter Technik wählen</small></a>`}<button type="button" class="quiet o" data-a="vonvorn">Show von vorn<small>nur für den Testmodus</small></button>`)}${oben}${leiste}
     <div class="sh"><main><div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span></div>${einlass}${karte}${knoepfe}</main>
     <aside class="box"><div class="handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></div>${rechteListe()}</aside></div>${s.qrGross ? qrGross() : ""}</div>`;
 }
@@ -411,7 +413,13 @@ export function start(el) {
   zeichne();
   const weg = onAuthStateChanged(auth, (u) => {
     const war = s.user?.uid; s.user = u || null; zeichne();
-    if (u?.uid === HOST_UID && war !== HOST_UID && isMac()) tue("Lade die Show …", async () => { await lade(); if (s.x) await verbinde(); });
+    if (u?.uid === HOST_UID && war !== HOST_UID && isMac()) tue("Lade die Show …", async () => { await lade(); if (s.x) { await verbinde(); await technikAn(); } });
   });
   return () => { app.removeEventListener("click", klick); document.removeEventListener("keydown", taste); mo.disconnect(); clearInterval(s.uhr); clearTimeout(zeitTimer); weg(); ab.splice(0).forEach((u) => u()); laufHoerer.forEach((u) => u()); laufHoerer = []; hoertAuf = ""; s.user = undefined; s.st = null; app = document.createElement("div"); };
+}
+
+/** Beim Laden der Show: Lautsprecher einstellen und Leinwand öffnen, wie unter Technik gewählt. */
+async function technikAn() {
+  const f = await T.anwenden(s.code).catch((e) => [String(e.message || e)]);
+  if (f.length) { s.fehler = "Technik: " + f.join(" · ") + ". Bitte unter Technik prüfen."; zeichne(); }
 }

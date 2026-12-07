@@ -94,8 +94,8 @@ body:has(.sc.dia) { background: #000; } body:has(.sc.dia.wappen) { background: v
 .twappen { object-fit: contain; background: transparent; }
 
 /* Begrüßung beim Öffnen: Lichtlinien entstehen, dann „Willkommen bei SQUIZZZzZ“ */
-#intro { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding-top: 30vh; background: var(--bg); transition: opacity .6s; cursor: pointer; }
-#intro .iw { display: flex; flex-direction: column; align-items: center; gap: 14px; opacity: 0; transform: translateY(14px); transition: opacity .9s, transform .9s; }
+#intro { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: center; background: var(--bg); transition: opacity 4s ease-in-out; cursor: pointer; }
+#intro .iw { display: flex; flex-direction: column; align-items: center; gap: 14px; opacity: 0; transform: translateY(14px); transition: opacity 1.2s, transform 1.2s; position: relative; z-index: 1; }
 #intro.text .iw { opacity: 1; transform: none; }
 #intro .kick { font-size: 15px; }
 #intro .word { font-size: 46px; }

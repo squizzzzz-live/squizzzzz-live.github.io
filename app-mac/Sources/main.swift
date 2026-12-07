@@ -12,7 +12,7 @@ import WebKit
 let ALLOWED_HOST = "squizzzzz-live.github.io"
 let START = URL(string: "https://squizzzzz-live.github.io/app/")!
 // Bereiche der Seite, wie im Menü der Seite selbst
-let PAGES = [("Fragenmanager", "fragen"), ("Abend vorbereiten", "abend"), ("Spieler", "spieler"), ("Show", "show")]
+let PAGES = [("Fragenmanager", "fragen"), ("Abend vorbereiten", "abend"), ("Spieler", "spieler"), ("Show", "show"), ("Technik", "technik")]
 let ROOT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop/SQUIZZZzZ", isDirectory: true)
 // Obsidian-Vault in iCloud. Gelesen werden daraus nur die Steckbriefe SQ-0xx-….md direkt in diesem Ordner.
 let VAULT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/iCloud~md~obsidian/Documents/SQUIZZZzZ Operating System", isDirectory: true)
@@ -30,6 +30,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     let store = Store(root: GAMES)
     let storeQueue = DispatchQueue(label: "pult.store", qos: .userInitiated)
     lazy var arthur = Arthur(vault: VAULT, store: store, storeQueue: storeQueue)
+    let leinwand = Leinwand()
 
     /// Führt einen Befehl im Spieleordner aus, immer einen nach dem anderen.
     func onStore(_ replyHandler: @escaping (Any?, String?) -> Void, _ work: @escaping (Store) throws -> Any?) {
@@ -80,7 +81,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -206,6 +207,26 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "arthurStatus":
             guard let name = args["datei"] as? String else { replyHandler(nil, "Auftrag fehlt."); return }
             replyHandler(arthur.status(name), nil)
+
+        // Technik (Technik.swift): Bildschirme, Tonausgänge, Leinwand-Fenster
+        case "screens":
+            replyHandler(Technik.screens(pult: message.webView?.window?.screen), nil)
+
+        case "audioOutputs":
+            replyHandler(Technik.audioOutputs(), nil)
+
+        case "audioSet":
+            guard let uid = args["uid"] as? String else { replyHandler(nil, "Lautsprecher fehlt."); return }
+            do { replyHandler(["name": try Technik.setOutput(uid: uid)], nil) } catch { replyHandler(nil, error.localizedDescription) }
+
+        case "leinwand":
+            if (args["open"] as? Bool) != true { leinwand.close(); replyHandler(["offen": false], nil); return }
+            guard let us = args["url"] as? String, let u = URL(string: us), Leinwand.erlaubt(u) else { replyHandler(nil, "Diese Adresse darf die Leinwand nicht öffnen."); return }
+            let id = (args["id"] as? NSNumber)?.uint32Value
+            guard let scr = Technik.findScreen(id: id, name: args["name"] as? String) else { replyHandler(nil, "Dieser Bildschirm ist gerade nicht angeschlossen."); return }
+            let pult = message.webView?.window?.screen
+            leinwand.open(url: u, on: scr, pult: pult)
+            replyHandler(["offen": true, "name": Technik.screenName(scr), "eigen": scr != pult], nil)
 
         default:
             replyHandler(nil, "Unbekannter Befehl: \(cmd)")

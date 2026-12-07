@@ -58,14 +58,29 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Teams gespeichert', sp.teams.map((t) => t.name).join() === 'Team Orange,Team Blau' && sp.teams[1].farbe === '#0000FF', JSON.stringify(sp.teams));
   ok('Spieler gespeichert', sp.players.map((p) => `${p.name}:${p.team}${p.fehlt ? '-' : ''}`).join() === 'Anna:t1,Ben:t1,Carla:t2,Dora:t2,Emil:t2-', JSON.stringify(sp.players));
   ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
-  await pult.fill('[data-i=wlanname]', 'TestNetz'); await pult.fill('[data-i=wlanpass]', 'ge;heim');
-  await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext' && json(ABEND).spieler.foyer.wlan?.name === 'TestNetz' && json(ABEND).spieler.foyer.wlan?.pass === 'ge;heim', JSON.stringify(json(ABEND).spieler.foyer));
+  await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext', JSON.stringify(json(ABEND).spieler.foyer));
+  ok('WLAN nicht mehr unter Spieler', (await pult.locator('[data-i=wlanname]').count()) === 0 && (await text()).includes('unter Technik'));
   ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('team orange.png'), await pult.innerText('#bildinfo'));
   ok('Neuer Gruß', json(ABEND).spieler?.foyer?.gruss === undefined || !/Namen aus/.test(json(ABEND).spieler.foyer.gruss));
   await shot(pult, '1-spieler');
 
+  // 1b Technik: Bildschirm für die Leinwand, Lautsprecher, WLAN
+  await pult.goto(B + '/app/#technik'); await ruhe(); await pult.waitForSelector('.tkwahl');
+  ok('Technik: Bildschirme und Lautsprecher', (await pult.locator('[data-a=leinwand]').count()) === 2 && (await pult.locator('[data-a=ton]').count()) === 2 && (await text()).includes('Bose Testbox') && (await text()).includes('hier steht das Pult'), await text());
+  ok('Technik: ohne Bildschirm kein Öffnen', await pult.isDisabled('[data-a=lwauf]'));
+  await klick('[data-a=leinwand][data-v="7"]'); await klick('[data-a=ton][data-v=bose]');
+  ok('Technik: Ton umgestellt', M.technik.ton === 'bose' && await warte(pult, 'Ton kommt jetzt aus „Bose Testbox“'), M.technik.ton);
+  ok('Technik: auf diesem Mac gemerkt', await pult.evaluate(() => { const g = JSON.parse(localStorage.getItem('sqz-technik')); return g.leinwand.id === 7 && g.leinwand.name === 'Testbeamer' && g.ton.uid === 'bose'; }));
+  await klick('[data-a=lwauf]'); ok('Technik: Leinwand jetzt öffnen', M.technik.leinwand?.id === 7 && /\/app\/leinwand\/\?g=TEST$/.test(M.technik.leinwand.url) && await warte(pult, 'Leinwand läuft auf „Testbeamer“'), JSON.stringify(M.technik.leinwand));
+  await klick('[data-a=lwzu]'); ok('Technik: Leinwand schließen', M.technik.leinwand === null);
+  await pult.fill('[data-i=wlanname]', 'TestNetz'); await pult.fill('[data-i=wlanpass]', 'ge;heim'); await pult.waitForTimeout(1300);
+  ok('Technik: WLAN im Abend', json(ABEND).technik?.wlan?.name === 'TestNetz' && json(ABEND).technik.wlan.pass === 'ge;heim' && !json(ABEND).spieler.foyer.wlan, JSON.stringify(json(ABEND).technik));
+  await shot(pult, '1b-technik');
+
   // 2 Show öffnen: Einlass, Handys wählen sich ein
   await pult.goto(B + '/app/#show'); await ruhe(); await warte(pult, 'Einlass', 15000);
+  for (let i = 0; i < 50 && M.technik.oeffnungen < 2; i++) await pult.waitForTimeout(100);
+  ok('Show: Technik angewendet', M.technik.ton === 'bose' && M.technik.leinwand?.id === 7 && M.technik.oeffnungen === 2, JSON.stringify(M.technik));
   ok('Show offen', (await text()).includes('Start the Show') && (await text()).includes('Einlass') && (await text()).includes('TEST'), (await text()).slice(0, 600));
   const db = () => pult.evaluate(() => JSON.parse(localStorage.getItem('fakedb') || '{}').live?.TEST || {});
   ok('Roster ohne Fehlende', Object.values((await db()).roster).map((r) => r.name).sort().join() === 'Anna,Ben,Carla,Dora');
