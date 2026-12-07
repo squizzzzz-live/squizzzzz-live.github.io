@@ -1,9 +1,9 @@
 // Leinwand für den Beamer: folgt dem Spielstand wie die Handys (nur lesen).
 // Vor der ersten Runde läuft der Vorfilm als Endlosschleife: Lichtlinien, „Willkommen bei SQUIZZZzZ“, QR-Codes für WLAN und Spiel.
 // Sonst steht das Grundbild: Lichtlinien und Schriftzug, beim Rundenstart der Rundentitel.
-import { auth, db, HANDY_URL } from "./fb.js?v=202612072244";
-import * as L from "./live.js?v=202612072244";
-import { startRibbons } from "../../js/ribbons.js?v=202612072244";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612072310";
+import * as L from "./live.js?v=202612072310";
+import { startRibbons } from "../../js/ribbons.js?v=202612072310";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
