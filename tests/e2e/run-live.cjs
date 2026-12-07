@@ -58,7 +58,8 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Teams gespeichert', sp.teams.map((t) => t.name).join() === 'Team Orange,Team Blau' && sp.teams[1].farbe === '#0000FF', JSON.stringify(sp.teams));
   ok('Spieler gespeichert', sp.players.map((p) => `${p.name}:${p.team}${p.fehlt ? '-' : ''}`).join() === 'Anna:t1,Ben:t1,Carla:t2,Dora:t2,Emil:t2-', JSON.stringify(sp.players));
   ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
-  await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext');
+  await pult.fill('[data-i=wlanname]', 'TestNetz'); await pult.fill('[data-i=wlanpass]', 'ge;heim');
+  await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext' && json(ABEND).spieler.foyer.wlan?.name === 'TestNetz' && json(ABEND).spieler.foyer.wlan?.pass === 'ge;heim', JSON.stringify(json(ABEND).spieler.foyer));
   ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('team orange.png'), await pult.innerText('#bildinfo'));
   ok('Neuer Gruß', json(ABEND).spieler?.foyer?.gruss === undefined || !/Namen aus/.test(json(ABEND).spieler.foyer.gruss));
   await shot(pult, '1-spieler');
@@ -71,10 +72,18 @@ const ABEND = '_App/Abende/Testabend.json';
   const handys = {};
   for (const n of ['Anna', 'Ben', 'Carla', 'Dora']) {
     const h = await ctx.newPage(); await h.setViewportSize({ width: 375, height: 812 }); h.on('pageerror', (e) => errs.push(n + ': ' + e.message)); handys[n] = h;
-    await h.goto(B + '/app/handy/?g=TEST'); await warte(h, 'Wähl Deinen Namen aus');
+    await h.goto(B + '/app/handy/?g=TEST&intro=0'); await warte(h, 'Wähl Deinen Namen aus');
     await h.click(`.name:has-text("${n}")`); ok(n + ' im Foyer', await warte(h, `Hallo ${n}!`), await text(h));
   }
   ok('Foyer zeigt Wappen', await handys.Dora.waitForSelector('.tk img.twappen', { timeout: 15000 }).then(() => true, () => false) && (await handys.Dora.locator('.tk img.twappen').count()) === 1, await text(handys.Dora));
+  // Leinwand: Vorfilm mit Willkommen und QR-Codes für WLAN und Spiel; WLAN-Daten nicht in der Foyer-Angabe der Handys
+  const lw = await ctx.newPage(); await lw.setViewportSize({ width: 1280, height: 720 }); lw.on('pageerror', (e) => errs.push('Leinwand: ' + e.message));
+  await lw.goto(B + '/app/leinwand/?g=TEST');
+  ok('Leinwand: Lichtlinien', (await lw.locator('canvas').count()) === 1);
+  ok('Leinwand: Vorfilm mit zwei QR-Codes', await lw.waitForFunction(() => document.querySelectorAll('.qrbild svg').length === 2 && document.body.innerText.includes('TestNetz'), null, { timeout: 10000 }).then(() => true, () => false), await lw.innerText('body'));
+  { const p = (await db()).public; ok('WLAN nur für die Leinwand', p.leinwand?.wlan?.pass === 'ge;heim' && !p.foyer?.wlan && p.leinwand.vorfilm === true, JSON.stringify(p.leinwand)); }
+  await lw.evaluate(() => document.querySelectorAll('.szene').forEach((e) => e.classList.toggle('an', e.dataset.i === '1'))); await lw.waitForTimeout(1300); await lw.screenshot({ path: `${__dirname}/shots/leinwand-1-qr.png` });
+  await lw.evaluate(() => document.querySelectorAll('.szene').forEach((e) => e.classList.toggle('an', e.dataset.i === '0'))); await lw.waitForTimeout(1300); await lw.screenshot({ path: `${__dirname}/shots/leinwand-0-willkommen.png` });
   ok('Foyer zeigt Team und Lauftext', (await text(handys.Dora)).includes('Team Blau') && (await text(handys.Dora)).includes('Testlauftext'));
   await shot(handys.Anna, '2-foyer');
   // Handy nach Entwurf: alle Teams mit Logo und Spielern, eigenes Team zuerst; nichts ragt seitlich heraus
@@ -101,6 +110,7 @@ const ABEND = '_App/Abende/Testabend.json';
 
   // 3 Film, dann Runde: Titel auf den Handys
   await weiter(); ok('Runde Intro', (await text()).includes('Runde: ' + SP));
+  ok('Leinwand: Rundentitel statt Vorfilm', await lw.waitForFunction((t) => document.body.innerText.includes(t) && !document.querySelector('.qrbild'), SP, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
   ok('Titelbild auf dem Handy', await handys.Anna.waitForSelector('img.tvoll', { timeout: 8000 }).then(() => true, () => false), await text(handys.Anna));
   // Versehentlich gestartet: Runde abbrechen führt zurück in den Block davor, danach startet sie normal
   await klick('[data-a=abbrechen]'); const ab = (await db()).private.stand;

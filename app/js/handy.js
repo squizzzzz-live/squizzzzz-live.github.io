@@ -2,6 +2,7 @@
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
 import { auth, db } from "./fb.js?v=202612072244";
 import * as L from "./live.js?v=202612072244";
+import { startRibbons } from "../../js/ribbons.js?v=202612072244";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -16,6 +17,21 @@ const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>
 function neuLaden(build = String(Date.now())) { const u = new URL(location.href); u.searchParams.set("v", build); location.replace(u.href); }
 const params = new URLSearchParams(location.search);
 let code = L.spielcode(params.get("g")); if (!code) { try { code = L.spielcode(localStorage.getItem("sqz-live")); } catch { /* privat */ } }
+/**
+ * Begrüßung beim Öffnen der App: die Lichtlinien entstehen (3 s), dann „Willkommen bei SQUIZZZzZ“ (3 s),
+ * danach die App. Antippen überspringt; läuft gerade eine Frage, endet sie sofort.
+ */
+const intro = (() => {
+  if (new URLSearchParams(location.search).get("intro") === "0") return { ende() {} };   // Tests ohne Begrüßung
+  const el = document.createElement("div"); el.id = "intro"; el.setAttribute("aria-label", "Willkommen bei SQUIZZZzZ");
+  el.innerHTML = `<div class="iw"><span class="kick">Willkommen bei</span>${WORT}</div>`;
+  document.body.append(el);
+  const r = startRibbons({ height: "100%", aufbau: 2800, ziel: el });
+  const t1 = setTimeout(() => el.classList.add("text"), 3000), t2 = setTimeout(() => ende(), 6000);
+  function ende() { if (el.classList.contains("weg")) return; clearTimeout(t1); clearTimeout(t2); el.classList.add("weg"); setTimeout(() => { r.weg(); el.remove(); }, 600); }
+  el.addEventListener("click", ende);
+  return { ende };
+})();
 const z = { uid: null, geladen: false, gibtEs: false, pub: {}, roster: {}, teams: {}, claims: {}, fehler: "", meld: "", warte: 0 };
 let hoerer = [];
 // je Frage: eigene Antwort, wann sie erschien, Eingabe in Arbeit, Bild
@@ -61,7 +77,7 @@ function male() {
   // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und der Lauftext springt
   if (key !== alt) { el.innerHTML = html; el.dataset.key = key; }
   nach?.();
-  if (z.pub.phase === "frage") $("#neuversion")?.remove();
+  if (z.pub.phase === "frage") { $("#neuversion")?.remove(); intro.ende(); }
 }
 function ansicht() {
   const fehler = z.fehler ? `<p class="err" role="alert">${esc(z.fehler)}</p>` : "";

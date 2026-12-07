@@ -55,6 +55,8 @@ function seite(oben) {
     <section class="box foyer" aria-label="Foyer"><div class="bhead"><h2>Foyer</h2><span class="small muted">Das zeigen die Handys vor der Show, zwischen den Runden und in der Pause.</span></div>
       <label class="lab">Begrüßungstext<textarea class="inp" rows="2" data-i="gruss">${esc(d.foyer.gruss)}</textarea></label>
       <label class="lab">Lauftext<input class="inp" data-i="lauftext" value="${esc(d.foyer.lauftext)}" placeholder="z. B. Getränke gibt es an der Bar."></label>
+      <div class="lab"><b>WLAN für die Leinwand</b><span class="small muted">Die Leinwand zeigt beim Einlass einen QR-Code, mit dem die Handys ins WLAN kommen. Leer lassen, wenn es keinen braucht.</span></div>
+      <div class="row"><label class="lab" style="flex:1">Netzname<input class="inp" data-i="wlanname" value="${esc(d.foyer.wlan?.name)}" autocomplete="off" spellcheck="false"></label><label class="lab" style="flex:1">Passwort<input class="inp" data-i="wlanpass" value="${esc(d.foyer.wlan?.pass)}" autocomplete="off" spellcheck="false"></label></div>
       <div id="bildinfo">${bildinfo(d)}</div></section>
     <p class="help">Spieler ziehst Du mit der Maus in ein anderes Team. „Fehlt heute“ nimmt einen Spieler aus der Wertung, ohne ihn zu löschen; die Gewichtung rechnet dann mit der kleineren Teamgröße. Am Abend wählen sich die Spieler mit ihrem Namen ein. Kommt jemand unerwartet dazu, legst Du ihn hier an.</p></div>`;
 }
@@ -110,6 +112,7 @@ function tippe(ev) {
   if (i === "tname") aendere((d) => S.setzeTeam(d, el.dataset.v, { name: el.value }), false);
   if (i === "pname") aendere((d) => S.setzeSpieler(d, el.dataset.v, { name: el.value }), false);
   if (i === "gruss" || i === "lauftext") aendere((d) => { d.foyer[i] = el.value.trim(); }, false);
+  if (i === "wlanname" || i === "wlanpass") aendere((d) => { d.foyer.wlan = { ...(d.foyer.wlan || {}), [i === "wlanname" ? "name" : "pass"]: el.value }; }, false);
 }
 function fertig(ev) {
   const i = ev.target.dataset?.i;

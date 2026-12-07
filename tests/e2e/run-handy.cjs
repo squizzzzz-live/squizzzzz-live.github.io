@@ -18,7 +18,13 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   await regie.evaluate(() => localStorage.clear());
   await schreib({ roster: { p1: { name: 'Anna', team: 't1' }, p2: { name: 'Ben', team: 't1' } }, teams: { t1: { name: 'Team Orange', farbe: '#FF8000' } }, claims: {} });
   await pub({ phase: 'foyer', state: null });
-  await h.goto(B + '/app/handy/?g=HAND'); await warte('Wähl Deinen Namen aus');
+  // Begrüßung beim Öffnen: Linien entstehen, nach 3 s „Willkommen bei SQUIZZZzZ“, nach 6 s die Namenswahl
+  await h.goto(B + '/app/handy/?g=HAND');
+  ok('Begrüßung: Linien zuerst', (await h.locator('#intro canvas').count()) === 1 && !(await h.locator('#intro.text').count()));
+  await h.waitForTimeout(1500); await h.screenshot({ path: `${__dirname}/shots/handy-0a-linien.png` });
+  ok('Begrüßung: dann Willkommen', await h.waitForSelector('#intro.text', { timeout: 3000 }).then(() => true, () => false));
+  await h.waitForTimeout(1200); await h.screenshot({ path: `${__dirname}/shots/handy-0b-willkommen.png` });
+  ok('Begrüßung: danach Namenswahl', await h.waitForSelector('#intro', { state: 'detached', timeout: 4000 }).then(() => true, () => false) && await warte('Wähl Deinen Namen aus'));
   await h.click('.name:has-text("Anna")'); ok('Foyer', await warte('Hallo Anna!'));
 
   // Bildfrage, gesperrt: Titel der Runde und Fragenummer, kein Bild, keine Antworten

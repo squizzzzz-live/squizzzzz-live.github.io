@@ -92,3 +92,11 @@ body:has(.sc.dia) { background: #000; } body:has(.sc.dia.wappen) { background: v
 .dteam { margin: 0; font-size: 30px; font-weight: 900; text-align: center; }
 .sc.dia .lauf { position: absolute; left: 0; right: 0; bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 .twappen { object-fit: contain; background: transparent; }
+
+/* Begrüßung beim Öffnen: Lichtlinien entstehen, dann „Willkommen bei SQUIZZZzZ“ */
+#intro { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding-top: 30vh; background: var(--bg); transition: opacity .6s; cursor: pointer; }
+#intro .iw { display: flex; flex-direction: column; align-items: center; gap: 14px; opacity: 0; transform: translateY(14px); transition: opacity .9s, transform .9s; }
+#intro.text .iw { opacity: 1; transform: none; }
+#intro .kick { font-size: 15px; }
+#intro .word { font-size: 46px; }
+#intro.weg { opacity: 0; pointer-events: none; }

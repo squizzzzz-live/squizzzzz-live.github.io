@@ -3,21 +3,22 @@
 // 7 leuchtende Linien in SQUIZZZzZ-Orange, oberer Bildbereich (520 px), leicht ansteigend.
 // Nutzung: import { startRibbons } from "../js/ribbons.js"; startRibbons();
 // Rücksicht: „Bewegung reduzieren“ → stehendes Bild; pausiert, wenn der Tab nicht sichtbar ist.
+// Optionen: height (px oder z. B. "100%"), speed, aufbau (ms: die Linien wachsen von links nach rechts), ziel (Element statt body).
 
 export function startRibbons(options = {}) {
-  const opts = { height: 520, speed: 1, ...options };
+  const opts = { height: 520, speed: 1, aufbau: 0, ziel: null, ...options };
 
   const stage = document.createElement("div");
   stage.setAttribute("aria-hidden", "true");
   Object.assign(stage.style, { position: "fixed", inset: "0", zIndex: "-1", pointerEvents: "none" });
   const c = document.createElement("canvas");
-  Object.assign(c.style, { position: "absolute", left: "0", top: "0", width: "100%", height: opts.height + "px", opacity: ".9" });
+  Object.assign(c.style, { position: "absolute", left: "0", top: "0", width: "100%", height: typeof opts.height === "number" ? opts.height + "px" : opts.height, opacity: ".9" });
   stage.appendChild(c);
-  document.body.prepend(stage);
+  (opts.ziel || document.body).prepend(stage);
   const x = c.getContext("2d");
 
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let w, h, dpr, raf = 0, t = 0, last = 0;
+  let w, h, dpr, raf = 0, t = 0, last = 0, seit = 0;
   function size() {
     dpr = Math.min(2, devicePixelRatio || 1);
     w = c.clientWidth; h = c.clientHeight;
@@ -31,9 +32,11 @@ export function startRibbons(options = {}) {
 
   function draw() {
     x.clearRect(0, 0, w, h);
+    // Aufbau: sanft beschleunigt und abgebremst von links bis zum rechten Rand
+    const k = opts.aufbau && !still ? Math.min(1, seit / opts.aufbau) : 1, bis = -20 + (w + 40) * (k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
     for (const l of lines) {
       x.beginPath();
-      for (let px = -20; px <= w + 20; px += 8) {
+      for (let px = -20; px <= bis; px += 8) {
         const py = h * l.y + Math.sin(px * l.f * 2.2 + l.p + t * .00025) * l.a
                  + Math.sin(px * l.f * .9 - t * .00015 + l.p) * l.a * .8 - (px / w) * h * .18;
         px < 0 ? x.moveTo(px, py) : x.lineTo(px, py);
@@ -46,7 +49,7 @@ export function startRibbons(options = {}) {
   }
 
   function frame(now) {
-    t += (last ? now - last : 0) * opts.speed; last = now;
+    const d = last ? now - last : 0; t += d * opts.speed; seit += d; last = now;
     draw();
     raf = requestAnimationFrame(frame);
   }
@@ -58,5 +61,5 @@ export function startRibbons(options = {}) {
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   start();
 
-  return { setSpeed(v) { opts.speed = v; }, start, stop };
+  return { setSpeed(v) { opts.speed = v; }, start, stop, weg() { stop(); stage.remove(); } };
 }

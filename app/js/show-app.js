@@ -130,7 +130,7 @@ function klein(src, max = 900) {
 
 function oeffentlich() {
   const st = s.st, e = eintrag(), b = e?.block, f = frage();
-  const { ordner, ...foyer } = s.sp.foyer;
+  const { ordner, wlan, ...foyer } = s.sp.foyer;
   const pub = { v: 1, abend: s.x.abend.name, foyer, phase: "foyer", state: null };
   if (dia.wappen && Object.keys(dia.wappen).length) pub.wappen = dia.wappen;
   if (st.phase === "aus") pub.phase = "ende";
@@ -147,6 +147,9 @@ function oeffentlich() {
       if (st.phase === "solved") pub.reveal = { loesung: loesung(f), zusatz: f.zusatz || "" };
     }
   }
+  // Leinwand: vor der ersten Runde läuft der Vorfilm (Lichtlinien, Willkommen, QR-Codes für WLAN und Spiel)
+  const gespielt = s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && st.phase !== "intro" && st.phase !== "block")));
+  pub.leinwand = { vorfilm: pub.phase === "foyer" && !gespielt, ...(wlan?.name ? { wlan: { name: wlan.name, pass: wlan.pass || "" } } : {}) };
   // Nach einer gespielten Runde zeigen die Handys im Foyer die Diashow (Staff, SQUIZZZzZ, Wappen)
   if (pub.phase === "foyer" && dia.liste.length && s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && st.phase === "end")))) pub.dia = dia.liste;
   return pub;
@@ -337,7 +340,7 @@ function seite(oben) {
       <button type="button" class="quiet" data-a="zurueck" ${s.hist.length ? "" : "disabled"}>Zurück</button></div>`;
   const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<button type="button" class="quiet" data-a="frei" data-v="${p.id}" title="Handy freigeben, z. B. bei Handywechsel oder leerem Akku">freigeben</button>` : `<span class="muted small">fehlt noch</span>`}</span>`).join("")}</div>`).join("")}</div></div>
     <div class="qr"><div id="qr" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="small muted">${esc(HANDY_URL.replace("https://", ""))}</span></div></section>` : "";
-  return `<div class="page show">${kopf("show", rechts, "", `<button type="button" class="quiet o" data-a="vonvorn">Show von vorn<small>nur für den Testmodus</small></button>`)}${oben}${leiste}
+  return `<div class="page show">${kopf("show", rechts, "", `<a href="${esc(HANDY_URL.replace("/handy/", "/leinwand/"))}?g=${esc(s.code)}" target="_blank" rel="noopener">Leinwand öffnen<small>im Browser auf dem Beamer, Vollbild mit ⌃⌘F</small></a><button type="button" class="quiet o" data-a="vonvorn">Show von vorn<small>nur für den Testmodus</small></button>`)}${oben}${leiste}
     <div class="sh"><main><div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span></div>${einlass}${karte}${knoepfe}</main>
     <aside class="box"><div class="handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></div>${rechteListe()}</aside></div>${s.qrGross ? qrGross() : ""}</div>`;
 }
