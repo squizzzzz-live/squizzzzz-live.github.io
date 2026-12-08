@@ -2,7 +2,7 @@
 // Die Linien laufen als Bündel quer über das Bild, leicht ansteigend (wie die Lichtlinien des Pults).
 // Jede Linie wächst von einem Ende her, lebt eine Weile, zieht sich wieder zurück und verblasst; dann entsteht im Bündel eine neue.
 // Das Bündel schwenkt langsam hin und her und hebt und senkt sich, jede Linie dreht sich zusätzlich ein wenig für sich.
-// Rücksicht: „Bewegung reduzieren“ → stehendes Bild; pausiert, wenn das Fenster nicht sichtbar ist.
+// Genutzt von Leinwand und Handy (Einlass). Rücksicht: „Bewegung reduzieren“ → stehendes Bild; pausiert, wenn das Fenster nicht sichtbar ist.
 
 export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000 } = {}) {
   const c = document.createElement("canvas");
@@ -87,7 +87,10 @@ export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000 } = {})
 
   size(); zeichne();
   addEventListener("resize", () => { size(); zeichne(); });
-  document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
+  document.addEventListener("visibilitychange", () => (document.hidden || !an ? stop() : start()));
   start();
-  return { start, stop };
+  // Ein- und ausblenden (Handy: nur auf dem Einlass-Bildschirm); ausgeblendet ruht die Animation
+  let an = true;
+  function zeige(v) { if (v === an) return; an = v; c.style.display = v ? "" : "none"; v && !document.hidden ? start() : stop(); }
+  return { start, stop, zeige };
 }

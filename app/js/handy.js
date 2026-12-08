@@ -3,6 +3,7 @@
 import { auth, db } from "./fb.js?v=202612082032";
 import * as L from "./live.js?v=202612082032";
 import { startRibbons } from "../../js/ribbons.js?v=202612082032";
+import { startLinien } from "./linien.js?v=202612082032";
 import * as VB from "./vollbild.js?v=202612082032";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
@@ -78,7 +79,7 @@ function male() {
   // Teams und eigener Name stecken in Kopfzeile und Namensliste; kommen sie später an als die Namen, muss neu gemalt werden
   const key = k + "|" + JSON.stringify([z.teams, z.roster[ich()]?.name ?? null]);
   // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und der Lauftext springt
-  if (key !== alt) { el.innerHTML = html; el.dataset.key = key; }
+  if (key !== alt) { el.innerHTML = html; el.dataset.key = key; linien.zeige(k.startsWith("namen")); }
   nach?.();
   if (z.pub.phase === "frage") { $("#neuversion")?.remove(); intro.ende(); }
 }
@@ -114,6 +115,8 @@ function diashow(p) {
   return { key: "dia-" + b.k + "-" + (f.lauftext || ""), html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>${lauf}` : `<img class="tvoll" src="${bild[b.k]}" alt="">${lauf}`, `dia ${b.team ? "wappen" : ""}`) };
 }
 setInterval(() => { if (z.pub?.dia?.length && z.pub.phase === "foyer") male(); }, 1000);
+// Goldene Linien als Bündel hinter dem Einlass (Namenswahl), wie auf der Leinwand
+const linien = startLinien({ anzahl: 6 }); linien.zeige(false);
 // Vollbild-Anleitung: erkennt iPhone oder Android und zeigt nur den passenden Weg. Nicht, wenn die Seite schon als App läuft.
 // iPhone nur vor der Namenswahl: die App vom Home-Bildschirm hat dort eigenen Speicher, der gewählte Name bliebe in Safari.
 const VBG = VB.erkenne();
@@ -128,10 +131,10 @@ function vollbildKarte(ort) {
     + `<p class="small muted">${ios ? "Danach SQUIZZZzZ über das neue Symbol auf dem Home-Bildschirm öffnen und dort Deinen Namen wählen." : "Danach SQUIZZZzZ über das neue Symbol auf dem Startbildschirm öffnen."}</p></section>`;
 }
 function namen(fehler) {
-  const teams = Object.entries(z.teams).sort((a, b) => a[1].name.localeCompare(b[1].name, "de")), ohne = Object.entries(z.roster).filter(([, r]) => !z.teams[r.team]);
   const knopf = ([id, r]) => { const weg = !!z.claims[id]; return `<button type="button" class="name" data-pid="${id}" ${weg ? "disabled" : ""}><span>${esc(r.name)}</span>${weg ? `<small>schon da</small>` : ""}</button>`; };
-  const gruppe = (titel, farbe, l) => l.length ? `<section><h2><i style="background:${esc(farbe)}"></i>${esc(titel)}</h2><div class="namen">${l.sort((a, b) => a[1].name.localeCompare(b[1].name, "de")).map(knopf).join("")}</div></section>` : "";
-  const html = teams.map(([tid, t]) => gruppe(t.name, t.farbe, Object.entries(z.roster).filter(([, r]) => r.team === tid))).join("") + gruppe("Ohne Team", "#888", ohne);
+  // Nur alphabetisch, ohne Teams: so findet man den eigenen Namen am schnellsten
+  const alle = Object.entries(z.roster).sort((a, b) => a[1].name.localeCompare(b[1].name, "de"));
+  const html = alle.length ? `<div class="namen">${alle.map(knopf).join("")}</div>` : "";
   return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler, vbZu]), html: seite(`${WORT}<h1 class="gross">Willkommen!</h1>${fehler}${vollbildKarte("namen")}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es misterQ.</p>`) };
 }
 function foyer(kopfz, me, tm) {

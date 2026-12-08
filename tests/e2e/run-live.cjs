@@ -107,6 +107,7 @@ const ABEND = '_App/Abende/Testabend.json';
   ]) {
     const h = await ctx.newPage(); await h.setViewportSize({ width: 390, height: 844 }); await h.addInitScript((ua) => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), ua); h.on('pageerror', (e) => errs.push(wer + ': ' + e.message));
     await h.goto(B + '/app/handy/?g=TEST&intro=0'); await warte(h, 'Wähl Deinen Namen aus');
+    if (wer === 'ios26') ok('Einlass: Namen nur alphabetisch, Linien sichtbar', JSON.stringify(await h.$$eval('.name span', (l) => l.map((x) => x.textContent))) === JSON.stringify(['Anna', 'Ben', 'Carla', 'Dora']) && (await h.locator('.sc section h2').count()) === 0 && await h.evaluate(() => [...document.querySelectorAll('canvas')].some((c) => c.style.display !== 'none')));
     const t = await h.innerText('.vb').catch(() => '');
     ok(`Vollbild-Anleitung ${wer}`, muss.every((m) => t.includes(m)) && !t.includes(nicht), t);
     await h.screenshot({ path: `${__dirname}/shots/vollbild-${wer}.png`, fullPage: true });
