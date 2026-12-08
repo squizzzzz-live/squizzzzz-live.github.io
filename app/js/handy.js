@@ -1,10 +1,10 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612082243";
-import * as L from "./live.js?v=202612082243";
-import { startRibbons } from "../../js/ribbons.js?v=202612082243";
-import { startLinien } from "./linien.js?v=202612082243";
-import * as VB from "./vollbild.js?v=202612082243";
+import { auth, db } from "./fb.js?v=202612082335";
+import * as L from "./live.js?v=202612082335";
+import { startRibbons } from "../../js/ribbons.js?v=202612082335";
+import { startLinien } from "./linien.js?v=202612082335";
+import * as VB from "./vollbild.js?v=202612082335";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -85,7 +85,12 @@ function male() {
   // Teams und eigener Name stecken in Kopfzeile und Namensliste; kommen sie später an als die Namen, muss neu gemalt werden
   const key = k + "|" + JSON.stringify([z.teams, z.roster[ich()]?.name ?? null]);
   // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und die Ansicht springt
-  if (key !== alt) { el.innerHTML = html; el.dataset.key = key; linien.zeige(k.startsWith("namen") || k.startsWith("foyer")); if (!$("#intro:not(.weg)")) schwebeNamen(); }
+  if (key !== alt) {
+    el.innerHTML = html; el.dataset.key = key; linien.zeige(/^(namen|foyer|willk)/.test(k)); if (!$("#intro:not(.weg)")) schwebeNamen();
+    // Wechsel zwischen Begrüßung und Foyer weich einblenden (nicht bei jeder kleinen Änderung im Foyer)
+    const art = k.match(/^[a-z]+/)?.[0] || "", altArt = (alt || "").match(/^[a-z]+/)?.[0] || "";
+    if (art !== altArt && (art === "willk" || art === "foyer")) el.firstElementChild?.classList.add("sanft");
+  }
   nach?.();
   if (z.pub.phase === "frage") { $("#neuversion")?.remove(); intro.ende(); }
 }
@@ -99,6 +104,8 @@ function ansicht() {
   const p = z.pub, me = z.roster[pid], tm = z.teams[me.team];
   const kopfz = `<header class="hk">${KOPFLOGO}<span class="ichbin"><i style="background:${esc(tm?.farbe || "#888")}"></i>${esc(me.name)}</span></header>`;
   if (p.phase === "frage" && p.q) return frage(kopfz, pid);
+  // Während „Start the Show“ auf der Leinwand läuft: dieselbe Begrüßung wie beim Öffnen der App
+  if (p.willkommen && p.phase === "foyer") return { key: "willk", html: seite(`<div class="willk"><span class="kick">Willkommen bei</span>${MARKE}</div>`, "willkseite") };
   if (p.phase === "titel") { const tb = titelbild(p); return { key: "titel" + p.runde?.titel + (tb ? "-bild" : ""), html: tb ? seite(`<img class="tvoll" src="${tb}" alt="${esc(p.runde?.titel)}">`, "titelvoll") : seite(`${kopfz}<div class="mitte"><span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p></div>`) }; }
   if (p.phase === "ende") return { key: "ende", html: seite(`${kopfz}<div class="mitte"><h1 class="gross">Danke fürs Mitspielen!</h1><p class="muted">Bis zum nächsten SQUIZZZzZ.</p></div>`) };
   if (p.dia?.length) { const d = diashow(p); if (d) return d; }
@@ -163,7 +170,7 @@ function foyer(kopfz, me, tm) {
   const karte = ([tid, t]) => { const mit = Object.values(z.roster).filter((r) => r.team === tid).map((r) => r.name).sort((a, b) => a.localeCompare(b, "de"));
     return `<li class="tk ${tid === me.team ? "meins" : ""}" style="--tf:${esc(t.farbe)}">${z.pub.wappen?.[tid] && holeBild(z.pub.wappen[tid]) ? `<img class="tlogo twappen" src="${bild[z.pub.wappen[tid]]}" alt="">` : `<span class="tlogo" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}" aria-hidden="true">${esc(kuerzel(t.name))}</span>`}<span class="tinfo"><b>${esc(t.name)}</b><span>${mit.map((n) => n === me.name && tid === me.team ? `<em>${esc(n)}</em>` : esc(n)).join(" · ")}</span></span></li>`; };
   const teams = zeigen && liste.length ? `<ul class="teams" aria-label="Teams">${liste.map(karte).join("")}</ul>` : "";
-  return { key: "foyer" + JSON.stringify([f, me, tm, einlass, z.roster, Object.values(z.pub.wappen || {}).map((k) => !!bild[k]), vbZu]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${einlass ? `<button type="button" class="nichtich" data-a="nichtich">Nicht ${esc(me.name)}? Namen wieder freigeben</button>` : ""}${teams}${vollbildKarte("foyer")}</div>`) };
+  return { key: "foyer" + JSON.stringify([f, me, tm, einlass, z.roster, Object.values(z.pub.wappen || {}).map((k) => !!bild[k]), vbZu]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${einlass ? `<button type="button" class="nichtich" data-a="nichtich">Nicht ${esc(me.name)}? Namen wieder freigeben</button>` : ""}${teams}${vollbildKarte("foyer")}</div>`, "foyerseite") };
 }
 /** Teamlogo als Platzhalter wie im Pult: zwei Buchstaben ohne „Team“. */
 const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 2).toUpperCase() || "?";

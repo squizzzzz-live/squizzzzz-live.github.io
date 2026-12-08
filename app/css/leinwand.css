@@ -65,3 +65,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); fo
 .lwappen { width: 14vw; height: 14vw; object-fit: contain; }
 .lkurz { display: grid; place-items: center; width: 11vw; height: 11vw; margin: 1.5vw 0; border-radius: 50%; font-size: 4.4vw; font-weight: 900; box-shadow: 0 0 0 .4vw var(--bg), 0 0 0 .7vw var(--tf); }
 .lteams b { font-size: 2.2vw; font-weight: 900; text-align: center; }
+/* Film über allem: weich ein- und ausblenden, Bild ganz zeigen (schwarze Ränder, wenn das Format nicht passt) */
+#film { position: fixed; inset: 0; z-index: 5; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.6s ease-in-out; }
+#film.an { opacity: 1; }
+#film video { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* Grundbild: Wappen etwas größer, ohne Überschrift */
+.wappen .lteams { gap: 4vw; } .wappen .lwappen { width: 16vw; height: 16vw; }

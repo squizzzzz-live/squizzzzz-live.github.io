@@ -21,6 +21,7 @@ const mac = async ({ cmd, args: a }) => {
   if (cmd === 'screens') return [{ id: 2, name: 'Testmonitor', haupt: true, pult: true, breite: 3440, hoehe: 1440 }, { id: 7, name: 'Testbeamer', haupt: false, pult: false, breite: 1920, hoehe: 1080 }];
   if (cmd === 'audioOutputs') return [{ uid: 'eingebaut', name: 'Mac-Lautsprecher', art: 'eingebaut', aktiv: technik.ton !== 'bose' }, { uid: 'bose', name: 'Bose Testbox', art: 'Bluetooth', aktiv: technik.ton === 'bose' }, { uid: 'virt', name: 'Virtuell', art: 'virtuell', aktiv: false }];
   if (cmd === 'audioSet') { if (!['eingebaut', 'bose'].includes(a.uid)) throw new Error('nicht verbunden'); technik.ton = a.uid; return { name: a.uid }; }
+  if (cmd === 'leinwandFilm') { if (!technik.leinwand) throw new Error('Die Leinwand ist nicht offen.'); (technik.filme = technik.filme || []).push(a); return { ok: true }; }
   if (cmd === 'leinwand') { technik.leinwand = a.open ? a : null; technik.oeffnungen += a.open ? 1 : 0; if (a.open && !/^https:\/\/squizzzzz-live\.github\.io\/app\/leinwand\/\?g=/.test(a.url)) throw new Error('Adresse'); return a.open ? { offen: true, name: a.id === 7 ? 'Testbeamer' : 'Testmonitor', eigen: a.id === 7 } : { offen: false }; }
   if (cmd === 'sqNotes') return { notes: fs.readdirSync(VAULT).filter((f) => /^SQ-0\d\d-.*\.md$/.test(f)).map((name) => ({ name, text: fs.readFileSync(path.join(VAULT, name), 'utf8') })), pending: [] };
   if (cmd === 'read') return fs.readFileSync(echt(a.path), a.base64 ? 'base64' : 'utf8');

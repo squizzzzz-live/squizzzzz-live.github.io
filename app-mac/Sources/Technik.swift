@@ -108,9 +108,11 @@ enum Technik {
 /// Zweites Fenster mit der Leinwand-Seite. Auf einem eigenen Bildschirm randlos und bildschirmfüllend,
 /// auf dem Bildschirm des Pults als normales Fenster (zum Ausprobieren, sonst verdeckt es das Pult).
 /// Eigener, flüchtiger Datenspeicher: Die Leinwand meldet sich anonym an und darf die Anmeldung des Pults nicht ersetzen.
-final class Leinwand: NSObject, WKNavigationDelegate {
+final class Leinwand: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     var window: NSWindow?
     var web: WKWebView?
+    /// Meldungen der Leinwand an das Pult (z. B. „Film zu Ende“). Setzt die Brücke.
+    var melde: (([String: Any]) -> Void)?
 
     static func erlaubt(_ u: URL) -> Bool {
         u.scheme == "https" && u.host == ALLOWED_HOST && (u.path == "/app/leinwand" || u.path.hasPrefix("/app/leinwand/"))  // URL.path lässt den Schrägstrich am Ende weg
@@ -121,6 +123,9 @@ final class Leinwand: NSObject, WKNavigationDelegate {
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .nonPersistent()
         cfg.mediaTypesRequiringUserActionForPlayback = []
+        // Filme vom Mac (nur unter ~/Desktop/SQUIZZZzZ) und eine Rückmeldung an das Pult
+        cfg.setURLSchemeHandler(MediaHandler(root: ROOT, host: ALLOWED_HOST), forURLScheme: MediaHandler.scheme)
+        cfg.userContentController.add(SchwacherHandler(self), name: "sqzlw")
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.navigationDelegate = self
         if #available(macOS 13.3, *) { w.isInspectable = true }
@@ -147,8 +152,22 @@ final class Leinwand: NSObject, WKNavigationDelegate {
     var offen: Bool { window?.isVisible == true }
 
     func close() {
+        web?.configuration.userContentController.removeScriptMessageHandler(forName: "sqzlw")
         window?.orderOut(nil); window?.close()
         window = nil; web = nil
+    }
+
+    /// Befehl an die Leinwand-Seite, z. B. Film abspielen oder stoppen. Die Seite stellt window.sqzLeinwand bereit.
+    func sende(_ befehl: [String: Any]) -> Bool {
+        guard let web, let data = try? JSONSerialization.data(withJSONObject: befehl), let json = String(data: data, encoding: .utf8) else { return false }
+        web.evaluateJavaScript("window.sqzLeinwand && window.sqzLeinwand(\(json))", completionHandler: nil)
+        return true
+    }
+
+    /// Nur Meldungen der Leinwand-Seite selbst (Hauptrahmen, erlaubte Adresse) gehen ans Pult.
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let u = message.webView?.url, Leinwand.erlaubt(u), let d = message.body as? [String: Any] else { return }
+        melde?(d)
     }
 
     // Nur die Leinwand-Seite und Firebase; alles andere wird nicht geöffnet.
@@ -159,4 +178,11 @@ final class Leinwand: NSObject, WKNavigationDelegate {
             || h.hasSuffix(".gstatic.com") || h.hasSuffix(".firebaseio.com") || h.hasSuffix(".firebasedatabase.app") || h.hasSuffix(".firebaseapp.com")
         decisionHandler(ok ? .allow : .cancel)
     }
+}
+
+/// Hält die Leinwand nur schwach, damit WebKit sie nicht festhält (sonst bliebe das Fenster nach dem Schließen im Speicher).
+final class SchwacherHandler: NSObject, WKScriptMessageHandler {
+    weak var ziel: WKScriptMessageHandler?
+    init(_ ziel: WKScriptMessageHandler) { self.ziel = ziel }
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) { ziel?.userContentController(ucc, didReceive: message) }
 }

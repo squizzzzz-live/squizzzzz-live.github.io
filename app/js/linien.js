@@ -91,6 +91,12 @@ export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000 } = {})
   start();
   // Ein- und ausblenden (Handy: nur auf dem Einlass-Bildschirm); ausgeblendet ruht die Animation
   let an = true;
-  function zeige(v) { if (v === an) return; an = v; c.style.display = v ? "" : "none"; v && !document.hidden ? start() : stop(); }
+  // Weich ein- und ausblenden; ausgeblendet ruht das Zeichnen
+  c.style.transition = "opacity 2.4s ease-in-out";
+  function zeige(v) {
+    if (v === an) return; an = v;
+    if (v) { c.style.display = ""; requestAnimationFrame(() => { if (an) c.style.opacity = "1"; }); if (!document.hidden) start(); }
+    else { c.style.opacity = "0"; setTimeout(() => { if (!an) { c.style.display = "none"; stop(); } }, 2500); }
+  }
   return { start, stop, zeige };
 }

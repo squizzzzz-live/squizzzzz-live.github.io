@@ -226,7 +226,22 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let scr = Technik.findScreen(id: id, name: args["name"] as? String) else { replyHandler(nil, "Dieser Bildschirm ist gerade nicht angeschlossen."); return }
             let pult = message.webView?.window?.screen
             leinwand.open(url: u, on: scr, pult: pult)
+            // Meldungen der Leinwand (Film zu Ende, Film läuft nicht) kommen im Pult als Ereignis „sqz-leinwand“ an
+            weak var pultWeb = message.webView
+            leinwand.melde = { d in
+                guard let data = try? JSONSerialization.data(withJSONObject: d), let json = String(data: data, encoding: .utf8) else { return }
+                pultWeb?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('sqz-leinwand', { detail: \(json) }))", completionHandler: nil)
+            }
             replyHandler(["offen": true, "name": Technik.screenName(scr), "eigen": scr != pult], nil)
+
+        case "leinwandFilm":
+            // Film auf der Leinwand abspielen ({ pfad }) oder beenden ({ aus: true }). Der Pfad muss unter SQUIZZZzZ liegen.
+            guard leinwand.offen else { replyHandler(nil, "Die Leinwand ist nicht offen."); return }
+            if (args["aus"] as? Bool) == true { _ = leinwand.sende(["aus": true]); replyHandler(["ok": true], nil); return }
+            guard let p = args["pfad"] as? String, resolve(p) != nil else { replyHandler(nil, "Film nicht gefunden."); return }
+            var befehl: [String: Any] = ["pfad": p]
+            if let id = args["id"] as? String { befehl["id"] = id }
+            replyHandler(["ok": leinwand.sende(befehl)], nil)
 
         default:
             replyHandler(nil, "Unbekannter Befehl: \(cmd)")

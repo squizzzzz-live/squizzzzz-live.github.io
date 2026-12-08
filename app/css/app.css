@@ -153,3 +153,7 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .tfuss { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .tweg { display: inline-flex; align-items: center; gap: 6px; color: #FFB4B4; } .tweg:hover { color: #FF8A8A; }
 .pfad { font-weight: 800; color: var(--t, #F4F5FF); white-space: nowrap; } .pfad i { font-style: normal; padding: 1px 7px; border-radius: 6px; background: rgba(255,178,85,.18); color: #FFB255; }
+/* Show: Titel über beiden Spalten, damit der erste Kasten links und „Auf den Handys“ rechts oben bündig stehen.
+   Rechts zwei getrennte Kästen: 1 „Auf den Handys“, 2 Teams/Spieler mit Punkten bzw. Reihenfolge des Buzzerns. */
+.sh aside.rsp { padding: 0; gap: 16px; } .rsp > .box { padding: 22px 24px; border-radius: 20px; display: flex; flex-direction: column; gap: 14px; }
+.rsp > .box.handy { padding-bottom: 22px; border-bottom: 0; gap: 4px; }

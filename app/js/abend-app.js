@@ -1,10 +1,10 @@
 // Bereich „Abend vorbereiten“ nach dem abgestimmten Entwurf. Rechnen und Speichern: abend-werk.js.
-import { isMac, mac, mediaUrl } from "./mac.js?v=202612082243";
-import { kopf } from "./kopf.js?v=202612082243";
-import { setzeOrdner } from "./ordner.js?v=202612082243";
-import { waehleDatei } from "./dateiwahl.js?v=202612082243";
-import * as H from "./handybilder.js?v=202612082243";
-import * as A from "./abend-werk.js?v=202612082243";
+import { isMac, mac, mediaUrl } from "./mac.js?v=202612082335";
+import { kopf } from "./kopf.js?v=202612082335";
+import { setzeOrdner } from "./ordner.js?v=202612082335";
+import { waehleDatei } from "./dateiwahl.js?v=202612082335";
+import * as H from "./handybilder.js?v=202612082335";
+import * as A from "./abend-werk.js?v=202612082335";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -50,7 +50,11 @@ async function lade() {
   else if (!s.alle && r.liste.length) s.x = A.waehle(r.liste);
   await filme();
 }
-async function filme() { s.da = s.x ? await A.vorhandeneFilme(s.x.abend.blocks) : null; }
+async function filme() {
+  s.da = s.x ? await A.vorhandeneFilme(s.x.abend.blocks) : null;
+  // Filme, die schon zugeordnet sind, aber noch keine genaue Länge haben: einmal nachlesen
+  for (const b of s.x?.abend.blocks || []) if (b.type === "film" && b.datei && !b.sek && !b.vorfilm && s.da?.has(b.datei)) laenge(b.datei).then((sek) => { if (sek && blk(b.id)?.datei === b.datei && !blk(b.id).sek) { setze(b.id, { dur: sek / 60, sek: Math.round(sek) }); } });
+}
 
 // ---------- Zeichnen ----------
 function zeichne() {
@@ -66,7 +70,7 @@ function auswahl(oben) {
 }
 function seite(oben) {
   const a = s.x.abend, z = A.zeitplan(a), todos = a.blocks.map((b) => [b, warn(b)]).filter(([, w]) => w), res = a.blocks.filter((b) => b.type === "runde" && b.reserve).length;
-  const std = z.gesamt >= 60 ? `ca. ${Math.floor(z.gesamt / 60)} h ${z.gesamt % 60 ? (z.gesamt % 60) + " min" : ""}` : `ca. ${z.gesamt} min`;
+  const gm = rund(z.gesamt), std = gm >= 60 ? `ca. ${Math.floor(gm / 60)} h ${gm % 60 ? (gm % 60) + " min" : ""}` : `ca. ${gm} min`;
   const name = `<input class="abname" id="abname" aria-label="Name des Abends" value="${esc(a.name)}">`;
   const rechts = `<span class="small muted" id="stand" role="status"></span><button type="button" class="quiet c" data-a="alle">Alle Abende</button><span class="code"><span>Spielcode</span><b>${esc(a.code)}</b></span>`;
   return `<div class="page ab">${kopf("abend", rechts, name)}${oben}
@@ -80,17 +84,20 @@ function meilen(a, z) {
   const teil = (l) => { const r = nr(l); return `${r.length} ${r.length === 1 ? "Runde" : "Runden"}${r.length ? ": " + r.map((b) => b.title).join(", ") : ""}`; };
   const h1 = live(["h1"]), p = live(["pause"]), h2 = A.inSec(a.blocks, "h2").concat(A.inSec(a.blocks, "finale"));
   return punkt(A.hhmm(a.doors), "Beginn der Veranstaltung", "Einlass, Leinwand-Schleife läuft", "#FFB255", "doors") + punkt(A.hhmm(a.start), "Beginn des Spiels", "", "#FF8E00", "start")
-    + (h1.length ? punkt(uhr(z.at[A.inSec(a.blocks, "h1")[0].id]), "Erste Hälfte", teil(h1), "#FF8E00") : "") + (p.length ? punkt(uhr(z.at[A.inSec(a.blocks, "pause")[0].id]), "Pause", `ca. ${z.secMin.pause} min`, "rgba(244,245,255,.5)") : "")
+    + (h1.length ? punkt(uhr(z.at[A.inSec(a.blocks, "h1")[0].id]), "Erste Hälfte", teil(h1), "#FF8E00") : "") + (p.length ? punkt(uhr(z.at[A.inSec(a.blocks, "pause")[0].id]), "Pause", `ca. ${rund(z.secMin.pause)} min`, "rgba(244,245,255,.5)") : "")
     + (h2.length ? punkt(uhr(z.at[h2[0].id]), "Zweite Hälfte", teil(h2), "#FF8E00") : "") + punkt(uhr(z.gesamt), "Ende (ca.)", "", "#3DDC8F");
 }
 function abschnitt(sec, a, z) {
   const l = A.inSec(a.blocks, sec.key), nR = l.filter((b) => b.type === "runde").length, ziel = s.mode === "katalog" && s.target === sec.key;
-  const info = sec.key === "reserve" ? "nicht im Zeitplan, bei Bedarf einschieben" : `${nR ? `${nR} ${nR === 1 ? "Runde" : "Runden"}, ` : ""}ca. ${z.secMin[sec.key]} min`;
+  const info = sec.key === "reserve" ? "nicht im Zeitplan, bei Bedarf einschieben" : `${nR ? `${nR} ${nR === 1 ? "Runde" : "Runden"}, ` : ""}ca. ${rund(z.secMin[sec.key])} min`;
   return `<section class="sec"><div class="sech"><h2>${sec.title}</h2><span class="small muted">${info}</span></div>${l.map((b) => zeile(b, a, z)).join("")}
     <button type="button" class="add ${ziel ? "an" : ""}" data-a="${sec.rahmen ? "neuerFilm" : "katalog"}" data-v="${sec.key}" data-ende="${sec.key}">${PLUS}${sec.rahmen ? "Film oder Moderation einfügen" : "Runde hinzufügen"}</button></section>`;
 }
 const unter = (b) => (b.type === "runde" ? [b.deck, b.mech + (b.arten ? ", " + b.arten : ""), b.medien && b.medien !== "keine" ? b.medien : "", b.fragen > 1 ? b.fragen + " Fragen" : "", b.fixed || ""].filter(Boolean).join(" · ") : b.sub);
-const dauer = (b, a) => (b.vorfilm ? "bis " + A.hhmm(a.start) : b.reserve ? `ca. ${b.dur} min` : `${b.dur} min`);
+/** Filmlänge genau, aus der Datei gelesen: „1:47 min“. */
+const mmss = (sek) => `${Math.floor(sek / 60)}:${String(Math.round(sek % 60)).padStart(2, "0")} min`;
+const rund = (m) => Math.round(m);
+const dauer = (b, a) => (b.vorfilm ? "bis " + A.hhmm(a.start) : b.sek ? mmss(b.sek) : b.reserve ? `ca. ${b.dur} min` : `${b.dur} min`);
 function zeile(b, a, z) {
   const w = warn(b), sel = s.sel === b.id && s.mode === "detail";
   const uhr = b.vorfilm ? A.hhmm(a.doors) : !b.dur || b.reserve ? "" : A.hhmm(a.start + z.at[b.id]);
@@ -112,9 +119,9 @@ function detail(b) {
       ${key ? val("Punkte für richtig", "4 Punkte") + (b.mech === "Keypad" ? val("Speed-Bonus", "4 Punkte") : "") + val("Antwortzeit (Countdown)", "20 s") : val("Punkte für richtig", "4 Punkte") + val("Sperre bei falsch", "Spieler, diese und nächste Frage") + val("Clip beim Buzz", b.medien === "keine" ? "kein Clip" : "pausiert, falsch läuft weiter")}</div>`;
   } else {
     kind = (b.vorfilm ? "EINLASS" : { film: "FILM", mod: "MODERATION", pause: "PAUSE", sieger: "SIEGERVERKÜNDUNG" }[b.type]) + (b.rahmen ? " · RAHMEN" : "");
-    facts = f("Dauer", b.vorfilm ? "vor Beginn" : `ca. ${b.dur} min`) + f("Leinwand", b.type === "mod" ? "Grundbild" : b.type === "pause" ? "Countdown auf dem Loop" : b.type === "sieger" ? "Siegerfilm des Teams, danach Vorhang zu mit Schlusstext" : b.vorfilm ? "Einlass-Schleife: Willkommen, Teams, QR-Codes, Vollbild, Handy bereit?" : "Film, danach automatisch Grundbild") + f("Handys", b.type === "pause" ? "Countdown, Wappen und Staff" : b.type === "sieger" ? "Siegerwappen ab Timecode, sonst nach dem Film" : b.vorfilm ? "Foyer" : "Wappen und Staff im Wechsel")
+    facts = f("Dauer", b.vorfilm ? "vor Beginn" : b.sek ? mmss(b.sek) : `ca. ${b.dur} min`) + f("Leinwand", b.type === "mod" ? "Grundbild" : b.type === "pause" ? "Countdown auf dem Loop" : b.type === "sieger" ? "Siegerfilm des Teams, danach Vorhang zu mit Schlusstext" : b.vorfilm ? "Einlass-Schleife: Willkommen, Teams, QR-Codes, Vollbild, Handy bereit?" : "Film, danach automatisch Grundbild") + f("Handys", b.type === "pause" ? "Countdown, Wappen und Staff" : b.type === "sieger" ? "Siegerwappen ab Timecode, sonst nach dem Film" : b.vorfilm ? "Foyer" : "Wappen und Staff im Wechsel")
       + (b.type === "film" ? f("Film", b.datei ? esc(b.datei.split("/").pop()) : "noch nicht zugeordnet", b.datei ? "" : "w") : "") + hin;
-    if (b.custom) extra += `<div class="feld"><div class="chips">${[["film", "Film"], ["mod", "Moderation"]].map(([k, l]) => `<button type="button" class="chip2" data-a="art" data-v="${k}" aria-pressed="${b.type === k}">${l}</button>`).join("")}</div>${feld("title", "Titel", b.title)}${feld("sub", "Beschreibung", b.sub)}${feld("dur", "Dauer in Minuten", b.dur, "number", 'min="0" step="1"')}</div>`;
+    if (b.custom) extra += `<div class="feld"><div class="chips">${[["film", "Film"], ["mod", "Moderation"]].map(([k, l]) => `<button type="button" class="chip2" data-a="art" data-v="${k}" aria-pressed="${b.type === k}">${l}</button>`).join("")}</div>${feld("title", "Titel", b.title)}${feld("sub", "Beschreibung", b.sub)}${b.sek ? "" : feld("dur", "Dauer in Minuten", b.dur, "number", 'min="0" step="1"')}</div>`;
     if (b.type === "film" && !b.vorfilm) extra += `<div class="row"><button type="button" class="quiet rim" data-a="film">${b.datei ? "Anderer Film" : "Film zuordnen"}</button>${b.datei && s.da?.has(b.datei) ? `<button type="button" class="quiet rim" data-a="ansehen">Ansehen</button>` : ""}</div>${s.ansehen === b.id ? `<video class="vor" controls autoplay playsinline src="${esc(mediaUrl(b.datei))}"></video>` : ""}`;
     if (b.type === "sieger") extra += `<div class="feld"><label for="schluss">Schlusstext auf der Leinwand</label><textarea id="schluss" rows="3" data-f="schluss">${esc(b.schluss)}</textarea>${feld("wappen", "Text unter dem Siegerwappen (Handys)", b.wappen)}${feld("timecode", "Siegerwappen auf den Handys ab Timecode", b.timecode, "text", 'placeholder="leer = nach dem Film"')}</div>`;
     if (b.type === "pause") extra += `<div class="feld">${feld("dur", "Countdown in Minuten", b.dur, "number", 'min="0" step="1"')}</div>`;
@@ -154,7 +161,7 @@ const X = {
   film: async () => {
     const id = s.sel, b = blk(id), p = await waehleDatei({ titel: "Film wählen: " + b.title, start: b.datei ? b.datei.split("/").slice(0, -1).join("/") : await filmStart(), re: A.VIDEO }); if (!p || !blk(id)) return;
     s.ansehen = null; setze(id, { datei: p }); await filme(); zeichne();
-    const sek = await laenge(p); if (sek && blk(id)?.datei === p && !blk(id).vorfilm) setze(id, { dur: Math.max(1, Math.ceil(sek / 60)) });
+    const sek = await laenge(p); if (sek && blk(id)?.datei === p && !blk(id).vorfilm) setze(id, { dur: sek / 60, sek: Math.round(sek) });
   },
 };
 /** Länge eines Films in Sekunden, null wenn nicht lesbar. */
@@ -166,7 +173,7 @@ function tippen(ev) {
   const t = ev.target;
   if (t.id === "spielsuche") { s.q = t.value; app.querySelector("#katliste").innerHTML = katListe(); return; }
   if (t.id === "abname" && t.value.trim()) { s.x.abend.name = t.value.trim(); geaendert(false); return; }
-  if (t.dataset.f && blk(s.sel)) { if (t.dataset.f === "dur") { const v = parseInt(t.value, 10); setze(s.sel, { dur: Number.isFinite(v) && v > 0 ? Math.min(v, 600) : 0 }, false); } else setze(s.sel, { [t.dataset.f]: t.value }, false); }
+  if (t.dataset.f && blk(s.sel)) { if (t.dataset.f === "dur") { const v = parseInt(t.value, 10); setze(s.sel, { dur: Number.isFinite(v) && v > 0 ? Math.min(v, 600) : 0, sek: undefined }, false); } else setze(s.sel, { [t.dataset.f]: t.value }, false); }
 }
 function fertig(ev) {
   const t = ev.target;

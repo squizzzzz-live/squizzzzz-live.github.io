@@ -1,10 +1,12 @@
 // Leinwand für den Beamer: folgt dem Spielstand wie die Handys (nur lesen).
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
-// Sonst steht das Grundbild: Logo, beim Rundenstart der Rundentitel. Dahinter immer die bewegten Linien.
-import { auth, db, HANDY_URL } from "./fb.js?v=202612082243";
-import * as L from "./live.js?v=202612082243";
-import { startLinien } from "./linien.js?v=202612082243";
-import * as VB from "./vollbild.js?v=202612082243";
+// Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
+// Filme spielt die Leinwand auf Zuruf des Pults über die Mac-App (siehe unten).
+import { auth, db, HANDY_URL } from "./fb.js?v=202612082335";
+import * as L from "./live.js?v=202612082335";
+import { startLinien } from "./linien.js?v=202612082335";
+import { startFunkeln } from "./funkeln.js?v=202612082335";
+import * as VB from "./vollbild.js?v=202612082335";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -26,23 +28,49 @@ function holeBild(k) { if (bild[k] === undefined) { bild[k] = null; get(ref(db, 
 const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 2).toUpperCase() || "?";
 const dunkel = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "")); if (!m) return true; const n = parseInt(m[1], 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 140; };
 
-startLinien();
+const linien = startLinien(), funkeln = startFunkeln();
+
+// ---------- Filme (nur in der Mac-App) ----------
+// Das Pult schickt über die Mac-App { pfad, id } oder { aus: true }. Die Leinwand blendet weich zum ersten Bild, spielt den Film
+// und meldet „ende“ (oder „fehler“) zurück; das Pult geht dann von selbst weiter. Der Pfad steht nie in der Datenbank:
+// sonst könnte ein Handy vorher lesen, wie der Siegerfilm heißt.
+const mediaUrl = (p) => "sqz-media://datei/" + p.split("/").map(encodeURIComponent).join("/");
+const melde = (d) => { try { window.webkit?.messageHandlers?.sqzlw?.postMessage(d); } catch { /* kein Mac */ } };
+const filmEbene = document.createElement("div"); filmEbene.id = "film";
+const video = document.createElement("video"); video.playsInline = true; video.preload = "auto"; filmEbene.append(video); document.body.append(filmEbene);
+let filmId = null, filmStart = 0;
+function filmAus() {
+  filmId = null; clearTimeout(filmStart); filmEbene.classList.remove("an"); video.pause();
+  setTimeout(() => { if (!filmEbene.classList.contains("an")) { video.removeAttribute("src"); video.load(); } }, 1900);
+}
+video.addEventListener("ended", () => { const id = filmId; if (!id) return; melde({ art: "ende", id }); filmAus(); });
+video.addEventListener("error", () => { const id = filmId; if (!id) return; melde({ art: "fehler", id, text: "Die Datei lässt sich nicht abspielen." }); filmAus(); });
+window.sqzLeinwand = (b) => {
+  if (!b || b.aus) return filmAus();
+  filmId = b.id || String(Date.now()); clearTimeout(filmStart);
+  video.src = mediaUrl(b.pfad); video.currentTime = 0;
+  // Erst das erste Bild weich einblenden, dann abspielen
+  video.addEventListener("loadeddata", function los() {
+    video.removeEventListener("loadeddata", los); if (!filmId) return;
+    filmEbene.classList.add("an");
+    filmStart = setTimeout(() => video.play().then(() => melde({ art: "laeuft", id: filmId })).catch((e) => { melde({ art: "fehler", id: filmId, text: String(e?.message || e) }); filmAus(); }), 1700);
+  });
+  video.load();
+};
 
 /** WLAN-QR nach dem üblichen Schema WIFI:T:WPA;S:…;P:…;; (Sonderzeichen mit \ geschützt). */
 const wifi = (w) => { const e = (t) => String(t).replace(/([\;,:"])/g, "\\$1"); return `WIFI:T:${w.pass ? "WPA" : "nopass"};S:${e(w.name)};${w.pass ? `P:${e(w.pass)};` : ""};`; };
 function qr(text) { if (!globalThis.qrcode) return ""; const q = globalThis.qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
 
 // Einlass-Schleife: Szenen im Wechsel (Dauer in ms). Takt aus der Uhrzeit, damit Neuladen nichts verschiebt.
-const DAUER = { willkommen: 9000, teams: 12000, wlan: 12000, spiel: 15000, vollbild: 20000, handy: 11000, q: 7000 };
+const DAUER = { grund: 16000, wappen: 11000, titel: 1, willkommen: 9000, teams: 12000, wlan: 12000, spiel: 15000, vollbild: 20000, handy: 11000, q: 7000 };
 function szeneJetzt(namen) { const runde = namen.reduce((a, n) => a + DAUER[n], 0); let t = Date.now() % runde; for (const [i, n] of namen.entries()) { if (t < DAUER[n]) return i; t -= DAUER[n]; } return 0; }
 
 function vorfilm() {
   const w = pub.leinwand?.wlan, spiel = `${HANDY_URL}?g=${code}`;
   const sz = [["willkommen", `<span class="kick">Willkommen bei</span>${LOGO}${pub.abend ? `<span class="unter">${esc(pub.abend)}</span>` : ""}`]];
   // Die Teams des Abends: Wappen (oder Kürzel in Teamfarbe) und Name, ohne Spielernamen
-  const tl = Object.entries(teams).sort((a, b) => a[1].name.localeCompare(b[1].name, "de"));
-  if (tl.length) sz.push(["teams", `<span class="kick">Die Teams des Abends</span><ul class="lteams" style="--n:${Math.min(tl.length, 4)}">${tl.map(([tid, t]) => { const k = pub.wappen?.[tid], b = k && holeBild(k);
-    return `<li style="--tf:${esc(t.farbe)}">${b ? `<img class="lwappen" src="${b}" alt="">` : `<span class="lkurz" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}">${esc(kuerzel(t.name))}</span>`}<b>${esc(t.name)}</b></li>`; }).join("")}</ul>`]);
+  if (Object.keys(teams).length) sz.push(["teams", `<span class="kick">Die Teams des Abends</span>${teamReihe()}`]);
   if (w?.name) sz.push(["wlan", `<span class="kick">Ins WLAN</span><span class="icon">${ICON.wlan}</span><div class="qrbild">${qr(wifi(w))}</div>`]);
   sz.push(["spiel", `<span class="kick">Mitspielen</span><span class="icon">${ICON.spiel}</span><div class="qrbild">${qr(spiel)}</div><p class="zeile"><span>${esc(HANDY_URL.replace("https://", ""))}</span><span>Spielcode <b class="code">${esc(code)}</b></span></p>`]);
   const spalte = (icon, wer, browser, weg, zusatz = "") => `<div class="vbk"><h2><span class="vbwer">${VB.ICON[icon]}</span>${wer}<small>${browser}</small></h2>${VB.schritte(weg)}${zusatz}</div>`;
@@ -52,13 +80,23 @@ function vorfilm() {
   sz.push(["q", Q]);
   return sz;
 }
+/** Teams mit Wappen (oder Kürzel in Teamfarbe) und Name. */
+function teamReihe() {
+  const tl = Object.entries(teams).sort((a, b) => a[1].name.localeCompare(b[1].name, "de"));
+  return `<ul class="lteams" style="--n:${Math.min(tl.length, 4)}">${tl.map(([tid, t]) => { const k = pub.wappen?.[tid], b = k && holeBild(k);
+    return `<li style="--tf:${esc(t.farbe)}">${b ? `<img class="lwappen" src="${b}" alt="">` : `<span class="lkurz" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}">${esc(kuerzel(t.name))}</span>`}<b>${esc(t.name)}</b></li>`; }).join("")}</ul>`;
+}
+/** Grundbild: funkelnder Hintergrund, darauf das Logo und im langsamen Wechsel alle Wappen zusammen. Beim Rundenstart der Titel. */
 function grundbild() {
   if (pub.phase === "titel" && pub.runde?.titel) return [["titel", `<span class="kick">Gleich kommt</span><span class="titel">${esc(pub.runde.titel)}</span>`]];
-  return [["grund", LOGO]];
+  const sz = [["grund", LOGO]];
+  if (Object.keys(teams).length) sz.push(["wappen", teamReihe()]);
+  return sz;
 }
 function male() {
   if (!code) { if (!lw.querySelector(".start")) lw.innerHTML = `<div class="start"><form>${WORT}<label>Spielcode <input name="g" autocomplete="off" autocapitalize="characters" maxlength="8"></label><button>Leinwand starten</button></form></div>`; return; }
-  const vf = !pub.phase || pub.leinwand?.vorfilm, sz = vf ? vorfilm() : grundbild(), an = vf ? szeneJetzt(sz.map(([n]) => n)) : 0;
+  const vf = !pub.phase || pub.leinwand?.vorfilm, sz = vf ? vorfilm() : grundbild(), an = szeneJetzt(sz.map(([n]) => n));
+  linien.zeige(!!vf); funkeln.zeige(!vf);
   const key = JSON.stringify([vf, sz]);
   if (key !== gemalt) { gemalt = key; lw.innerHTML = sz.map(([n, h], i) => `<section class="szene ${n}" data-i="${i}">${h}</section>`).join(""); }
   for (const el of lw.querySelectorAll(".szene")) el.classList.toggle("an", +el.dataset.i === an);

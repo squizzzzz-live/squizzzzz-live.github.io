@@ -125,3 +125,10 @@ body:has(.sc.dia) { background: #000; } body:has(.sc.dia.wappen) { background: v
 .vb-text small { display: block; margin-top: 2px; font-size: 13px; color: var(--m); }
 .vbauf { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 2px solid rgba(255,178,85,.5); border-radius: 16px; background: var(--c); font-weight: 800; text-align: left; cursor: pointer; }
 .foyer .vb, .foyer .vbauf { margin-top: 8px; }
+/* „Willkommen bei SQUIZZZzZ“ während des Anfangsfilms: wie die Begrüßung beim Öffnen, mittig */
+.willkseite { justify-content: center; align-items: center; }
+.willk { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.willk .kick { font-size: 15px; } .willk .logo { width: min(82vw, 420px); }
+.sc.sanft { animation: sanft 1.6s ease-in-out both; }
+@keyframes sanft { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sc.sanft { animation: none; } }

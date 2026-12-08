@@ -1,8 +1,8 @@
 // Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_App/Abende“.
-import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612082243";
-import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612082243";
-import { alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612082243";
-import { NEU } from "./ordner.js?v=202612082243";
+import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612082335";
+import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612082335";
+import { alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612082335";
+import { NEU } from "./ordner.js?v=202612082335";
 
 export const FORMAT = 1;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;
@@ -127,7 +127,7 @@ export async function vorhandeneFilme(blocks) {
 }
 
 // ---------- Zeitplan ----------
-export const hhmm = (m) => { const x = ((m % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0"); };
+export const hhmm = (m) => { const x = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0"); };
 export const ausUhr = (v) => { const m = /^(\d{1,2}):(\d{2})/.exec(v || ""); return m ? +m[1] * 60 + +m[2] : null; };
 export const inSec = (blocks, key) => (key === "reserve" ? blocks.filter((b) => b.reserve) : blocks.filter((b) => b.sec === key && !b.reserve));
 

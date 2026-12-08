@@ -22,7 +22,8 @@ schreib(`${SP}/_App/squizzzzz.json`, { format: 1, name: SP, steckbrief: null, ti
 fs.writeFileSync(path.join(NEU, SP, 'Titelbild.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP438eAFWEXHbQSAAfRY0FEGaCvAAAAAElFTkSuQmCC', 'base64'));
 fs.writeFileSync((fs.mkdirSync(path.join(NEU, SP, 'Medien'), { recursive: true }), path.join(NEU, SP, 'Medien', 'F0004 Bild.png')), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP438eAFWEXHbQSAAfRY0FEGaCvAAAAAElFTkSuQmCC', 'base64'));
 schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TEST', doors: 1080, start: 1102, seq: 3, angelegt: '2026-12-01T10:00:00.000Z', geaendert: '2026-12-01T10:00:00.000Z', blocks: [
-  { id: 'f1', sec: 'start', type: 'film', title: 'Start the Show', sub: 'Anfangstrailer', dur: 3, rahmen: true },
+  { id: 'f0', sec: 'start', type: 'film', title: 'Einlass', sub: 'Leinwand-Schleife bis zum Start', dur: 0, rahmen: true, vorfilm: true },
+  { id: 'f1', sec: 'start', type: 'film', title: 'Start the Show', sub: 'Anfangstrailer', dur: 3, rahmen: true, datei: '01 Trailer/12 Intermezzo/Sparkling Blue Background.mp4' },
   { id: 'r1', sec: 'h1', type: 'runde', game: 'X:' + SP, deckKey: 'b:' + DECK, title: SP, deck: 'Deck 1', mech: 'Keypad', dur: 10 },
   { id: 's1', sec: 'finale', type: 'sieger', title: 'Siegerverkündung', sub: '', dur: 5, rahmen: true },
 ] });
@@ -106,7 +107,7 @@ const ABEND = '_App/Abende/Testabend.json';
   // Leinwand: Vorfilm mit Willkommen und QR-Codes für WLAN und Spiel; WLAN-Daten nicht in der Foyer-Angabe der Handys
   const lw = await ctx.newPage(); await lw.setViewportSize({ width: 1280, height: 720 }); lw.on('pageerror', (e) => errs.push('Leinwand: ' + e.message));
   await lw.goto(B + '/app/leinwand/?g=TEST');
-  ok('Leinwand: Lichtlinien', (await lw.locator('canvas').count()) === 1);
+  ok('Leinwand: Lichtlinien und Funkeln', (await lw.locator('canvas').count()) === 2);
   ok('Leinwand: Vorfilm mit zwei QR-Codes, WLAN ohne Name und Passwort', await lw.waitForFunction(() => document.querySelectorAll('.qrbild svg').length === 2 && document.querySelector('.szene.wlan .qrbild') && !document.body.innerText.includes('TestNetz') && !document.body.innerText.includes('ge;heim'), null, { timeout: 10000 }).then(() => true, () => false), await lw.innerText('body'));
   ok('Leinwand: fünf Szenen mit Logo, Spielcode, Vollbild-Anleitung und Q', (await lw.locator('.szene').count()) === 7 && (await lw.innerText('.szene.teams')).includes('Team Blau') && !(await lw.innerText('.szene.teams')).includes('Anna') && (await lw.innerText('.szene.handy')).includes('Akku geladen?') && (await lw.innerText('.szene.handy')).includes('Namensliste') && (await lw.innerText('.szene.vollbild')).includes('Zu Home-Bildschirm hinzufügen') && (await lw.innerText('.szene.vollbild')).includes('Installieren und Verknüpfung erstellen') && (await lw.locator('.szene .logo').count()) === 1 && (await lw.locator('.szene.q .goldq').count()) === 1 && (await lw.innerText('.szene.spiel')).includes('TEST') && !(await lw.innerText('.szene.spiel')).includes('Zum Spiel'));
   { const p = (await db()).public; ok('WLAN nur für die Leinwand', p.leinwand?.wlan?.pass === 'ge;heim' && !p.foyer?.wlan && p.leinwand.vorfilm === true, JSON.stringify(p.leinwand)); }
@@ -158,13 +159,23 @@ const ABEND = '_App/Abende/Testabend.json';
   const tippe = async (n, sel) => { await handys[n].click(sel); await handys[n].waitForTimeout(80); };
 
   // 3 Film, dann Runde: Titel auf den Handys
-  await weiter(); ok('Runde Intro', (await text()).includes('Runde: ' + SP));
+  ok('Pult: rechts zwei Kästen, oben bündig mit links', (await pult.locator('aside.rsp > .box.handy').count()) === 1 && (await pult.locator('aside.rsp > .box.liste').count()) === 1 && await pult.evaluate(() => Math.abs(document.querySelector('aside.rsp').getBoundingClientRect().top - document.querySelector('.sh main > :first-child').getBoundingClientRect().top) < 2));
+  // Start the Show: Leinwand spielt den Film (über die Mac-App), Handys zeigen „Willkommen bei“, nach dem Film geht es von selbst weiter
+  M.technik.filme = [];
+  await weiter(); ok('Start the Show: Film an die Leinwand', await pult.waitForFunction(() => true).then(() => M.technik.filme.length === 1 && M.technik.filme[0].pfad.endsWith('Sparkling Blue Background.mp4')), JSON.stringify(M.technik.filme));
+  ok('Start the Show: Handys zeigen Willkommen', await handys.Anna.waitForSelector('.willkseite', { timeout: 8000 }).then(() => true, () => false) && (await db()).public.willkommen === true && (await db()).public.leinwand.vorfilm === false, await text(handys.Anna));
+  ok('Start the Show: Leinwand ohne Einlass-Schleife', await lw.waitForFunction(() => !document.querySelector('.qrbild') && document.querySelector('.szene.grund'), null, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
+  await shot(handys.Anna, '2d-willkommen');
+  await pult.evaluate((id) => dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })), M.technik.filme[0].id); await pult.waitForTimeout(400);
+  ok('Nach dem Film von selbst weiter', (await db()).private.stand.bi === 2 && (await db()).private.stand.phase === 'intro', JSON.stringify((await db()).private.stand));
+  ok('Handys zurück aus der Begrüßung', await handys.Anna.waitForFunction(() => !document.querySelector('.willkseite'), null, { timeout: 8000 }).then(() => true, () => false));
+  ok('Runde Intro', (await text()).includes('Runde: ' + SP));
   ok('Leinwand: Rundentitel statt Vorfilm', await lw.waitForFunction((t) => document.body.innerText.includes(t) && !document.querySelector('.qrbild'), SP, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
   ok('Titelbild auf dem Handy', await handys.Anna.waitForSelector('img.tvoll', { timeout: 8000 }).then(() => true, () => false), await text(handys.Anna));
   // Versehentlich gestartet: Runde abbrechen führt zurück in den Block davor, danach startet sie normal
   await klick('[data-a=abbrechen]'); const ab = (await db()).private.stand;
-  ok('Runde abbrechen', ab.bi === 0 && (await db()).public.phase === 'foyer' && (await text()).includes('Start the Show'), JSON.stringify(ab));
-  await weiter(); ok('Runde wieder gestartet', (await db()).private.stand.phase === 'intro' && (await db()).private.stand.bi === 1);
+  ok('Runde abbrechen', ab.bi === 1 && (await db()).public.phase === 'foyer' && (await text()).includes('Start the Show'), JSON.stringify(ab));
+  await weiter(); { const st = (await db()).private.stand; ok('Runde wieder gestartet', st.phase === 'intro' && st.bi === 2 && M.technik.filme.filter((f) => f.pfad).length === 1, JSON.stringify({ st, filme: M.technik.filme })); }
   // F1 Multiple Choice: Anna und Ben richtig (B), Carla falsch, Dora antwortet nicht
   await weiter(); ok('Frage zeigen', (await text()).includes('Wartet auf Freigabe') && await warte(handys.Anna, 'noch gesperrt') && await handys.Anna.isDisabled('[data-wert=B]'));
   ok('Lösung nur im Pult', (await text()).toLowerCase().includes('lösung, nur im pult') && !(await text(handys.Anna)).toLowerCase().includes('lösung'));
