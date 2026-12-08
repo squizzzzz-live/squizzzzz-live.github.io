@@ -1,13 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612082035";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612082035";
-import { kopf } from "./kopf.js?v=202612082035";
-import { findeRunden } from "./fragen-ablage.js?v=202612082035";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612082035";
-import { setzeOrdner } from "./ordner.js?v=202612082035";
-import { waehleDatei } from "./dateiwahl.js?v=202612082035";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612082035";
-import * as W from "./fragen-werk.js?v=202612082035";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612082041";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612082041";
+import { kopf } from "./kopf.js?v=202612082041";
+import { findeRunden } from "./fragen-ablage.js?v=202612082041";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612082041";
+import { setzeOrdner } from "./ordner.js?v=202612082041";
+import { waehleDatei } from "./dateiwahl.js?v=202612082041";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612082041";
+import * as W from "./fragen-werk.js?v=202612082041";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
