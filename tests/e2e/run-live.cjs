@@ -28,7 +28,7 @@ schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TES
 ] });
 const ABEND = '_App/Abende/Testabend.json';
 // Teamwappen: Event-Ordner im Wegwerf-Ordner (die Mac-Attrappe liest ihn statt des echten „06 Events“); nur Team Orange hat eins
-{ const w = path.join(path.dirname(NEU), '06 Events', '20261231 Testabend', 'Wappen'); fs.mkdirSync(w, { recursive: true });
+{ const w = path.join(path.dirname(NEU), '06 Events', '20261231 Testabend', '23 Teams', 'Wappen'); fs.mkdirSync(w, { recursive: true });
   fs.copyFileSync(path.join(NEU, SP, 'Titelbild.png'), path.join(w, 'team orange.png'));
   // Eigene kleine Handy-Bilder statt der echten: der Datenbank-Nachbau im Browser hat nur rund 5 MB Platz
   for (const [u, n] of [['SQUIZZZzZ', 'Logo.png'], ['Staff', 'Moderator.png'], ['Staff', 'Technik.png']]) { const d = path.join(path.dirname(NEU), '05 App/10 Grafik/12 Handy-Bilder', u); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(NEU, SP, 'Titelbild.png'), path.join(d, n)); } }
@@ -60,7 +60,7 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
   await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext', JSON.stringify(json(ABEND).spieler.foyer));
   ok('WLAN nicht mehr unter Spieler', (await pult.locator('[data-i=wlanname]').count()) === 0 && (await text()).includes('unter Technik'));
-  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('team orange.png'), await pult.innerText('#bildinfo'));
+  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#bildinfo')).includes('23 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('team orange.png'), await pult.innerText('#bildinfo'));
   ok('Neuer Gruß', json(ABEND).spieler?.foyer?.gruss === undefined || !/Namen aus/.test(json(ABEND).spieler.foyer.gruss));
   await shot(pult, '1-spieler');
 

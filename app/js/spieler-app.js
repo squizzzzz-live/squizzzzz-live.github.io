@@ -64,7 +64,7 @@ function bildinfo(d) {
   const b = s.bilder; if (!b) return `<p class="small muted">Prüfe Handy-Bilder und Wappen …</p>`;
   const opt = (v, t) => `<option value="${esc(v)}" ${(d.foyer.ordner || "") === v ? "selected" : ""}>${esc(t)}</option>`;
   const wahl = `<label class="lab">Event-Ordner für die Teamwappen<select class="inp" data-i="eventordner">${opt("", b.auto ? `Automatisch: ${b.auto}` : "Automatisch: keiner passt zum Namen des Abends")}${b.ordnerListe.map((o) => opt(o, o)).join("")}</select></label>`;
-  const zeilen = d.teams.map((t) => b.wappen[t.id] ? `<li><span class="okt">✓</span> ${esc(t.name)} <span class="small muted">${esc(b.wappen[t.id].split("/").pop())}</span></li>` : `<li><span class="warn">!</span> ${esc(t.name)}: Wappen fehlt${b.ordner ? ` <span class="small muted">(${esc(`${H.EVENTS}/${b.ordner}/Wappen/${t.name}.png`)})</span>` : ""}</li>`).join("");
+  const zeilen = d.teams.map((t) => b.wappen[t.id] ? `<li><span class="okt">✓</span> ${esc(t.name)} <span class="small muted">${esc(b.wappen[t.id].split("/").pop())}</span></li>` : `<li><span class="warn">!</span> ${esc(t.name)}: Wappen fehlt${b.ordner ? ` <span class="small muted">(${esc(`${b.wdir}/${t.name}.png`)})</span>` : ""}</li>`).join("");
   const std = `${b.std.SQUIZZZzZ.length} SQUIZZZzZ- und ${b.std.Staff.length} Staff-Bilder aus „${H.HANDYBILDER.split("/").pop()}“`;
   return `<div class="lab"><b>Bilder zwischen den Runden</b><span class="small muted">Nach jeder Runde zeigen die Handys reihum diese Bilder. ${esc(std)}.</span></div>${wahl}${!b.ordner ? `<p class="warn">Kein Event-Ordner gefunden. Bitte oben wählen, sonst fehlen die Wappen.</p>` : ""}${d.teams.length ? `<ul class="todo">${zeilen}</ul>` : ""}`;
 }
@@ -74,7 +74,7 @@ async function ladeBilder() {
   const [ordnerListe, auto, std] = await Promise.all([H.eventOrdner(), H.ordnerFuer(s.x.abend.name, null), H.standardBilder()]);
   const ordner = d.foyer.ordner || auto, wappen = await H.wappen(ordner, d.teams);
   if (n !== bilderLauf) return;
-  s.bilder = { ordnerListe, auto, ordner, wappen, std };
+  s.bilder = { ordnerListe, auto, ordner, wappen, std, wdir: ordner ? await H.wappenOrdner(ordner) : null };
   const el = app.querySelector("#bildinfo"); if (el) el.innerHTML = bildinfo(sp());
 }
 function ueberblick(d) {

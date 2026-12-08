@@ -1,5 +1,5 @@
 // Bilder, die die Handys zwischen den Runden zeigen: Staff- und SQUIZZZzZ-Bilder (für alle Abende gleich)
-// und die Teamwappen des Abends aus „06 Events/<Abend>/Wappen/<Teamname>.png“. Gelesen wird über die Mac-App.
+// und die Teamwappen des Abends aus „06 Events/<Abend>/23 Teams/Wappen/<Teamname>.png“ (Nummer egal; alte Abende: „… App und Teams/Wappen“ oder „<Abend>/Wappen“). Gelesen wird über die Mac-App.
 import { listDir } from "./mac.js?v=202612082046";
 
 export const HANDYBILDER = "05 App/10 Grafik/12 Handy-Bilder";
@@ -18,11 +18,20 @@ export async function ordnerFuer(abendName, gewaehlt) {
   return (await eventOrdner()).find((o) => norm(o) === n) || null;
 }
 
+/** Ordner der Wappen: „<Nr> Teams/Wappen“ im Event-Ordner (auch „<Nr> App und Teams“), sonst ein altes „Wappen“ direkt darin.
+ *  Gibt es beides nicht, der vorgesehene Ort „23 Teams/Wappen“ (für den Hinweis im Pult). */
+export async function wappenOrdner(ordner) {
+  const inhalt = (await liste(`${EVENTS}/${ordner}`)).filter((x) => x.dir).map((x) => x.name);
+  const teams = inhalt.filter((n) => /^\d+\s.*\bteams$/i.test(n.normalize("NFC"))).sort();
+  if (teams.length) return `${EVENTS}/${ordner}/${teams[0]}/Wappen`;
+  return inhalt.includes("Wappen") ? `${EVENTS}/${ordner}/Wappen` : `${EVENTS}/${ordner}/23 Teams/Wappen`;
+}
 /** Wappen je Team: { teamId: Pfad | null }. Dateiname = Teamname (Groß/klein, Leer- und Sonderzeichen egal). */
 export async function wappen(ordner, teams) {
-  const da = ordner ? (await liste(`${EVENTS}/${ordner}/Wappen`)).filter((x) => !x.dir && BILD.test(x.name)) : [];
+  const dir = ordner ? await wappenOrdner(ordner) : null;
+  const da = dir ? (await liste(dir)).filter((x) => !x.dir && BILD.test(x.name)) : [];
   const out = {};
-  for (const t of teams) { const f = da.find((x) => norm(x.name.replace(BILD, "")) === norm(t.name)); out[t.id] = f ? `${EVENTS}/${ordner}/Wappen/${f.name}` : null; }
+  for (const t of teams) { const f = da.find((x) => norm(x.name.replace(BILD, "")) === norm(t.name)); out[t.id] = f ? `${dir}/${f.name}` : null; }
   return out;
 }
 
