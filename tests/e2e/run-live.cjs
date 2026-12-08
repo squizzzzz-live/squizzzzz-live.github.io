@@ -60,7 +60,13 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
   await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext', JSON.stringify(json(ABEND).spieler.foyer));
   ok('WLAN nicht mehr unter Spieler', (await pult.locator('[data-i=wlanname]').count()) === 0 && (await text()).includes('unter Technik'));
-  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#bildinfo')).includes('23 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('team orange.png'), await pult.innerText('#bildinfo'));
+  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#ueberblick')).includes('23 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && !(await pult.innerText('#bildinfo')).includes('Wappen fehlt') && (await pult.locator('[data-a=wappenneu]').count()) === 1, await pult.innerText('#bildinfo'));
+  ok('Noch zu erledigen nur einmal', (await text()).split('Wappen fehlt: Team Blau').length === 2, await text());
+  // Team mit Spielern entfernen: Spieler wandern ins kleinste Team
+  await klick('[data-a=teamneu]'); const T3 = await pult.evaluate(() => [...document.querySelectorAll('.tkarte')].pop().dataset.team);
+  const FRITZ = await neu(T3, 'Fritz'); await klick(`[data-a=teamweg][data-v=${T3}]`); await pult.waitForTimeout(1300);
+  sp = json(ABEND).spieler; ok('Team mit Spielern entfernt', sp.teams.length === 2 && sp.players.find((p) => p.id === FRITZ)?.team === 't1', JSON.stringify(sp));
+  await klick(`[data-a=pweg][data-v=${FRITZ}]`); await pult.waitForTimeout(1300); ok('Testspieler wieder weg', json(ABEND).spieler.players.length === 5);
   ok('Neuer Gruß', json(ABEND).spieler?.foyer?.gruss === undefined || !/Namen aus/.test(json(ABEND).spieler.foyer.gruss));
   await shot(pult, '1-spieler');
 

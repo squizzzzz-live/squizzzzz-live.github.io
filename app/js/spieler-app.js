@@ -1,10 +1,10 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac } from "./mac.js?v=202612082055";
-import { kopf } from "./kopf.js?v=202612082055";
-import { setzeOrdner } from "./ordner.js?v=202612082055";
-import * as A from "./abend-werk.js?v=202612082055";
-import * as S from "./spieler-werk.js?v=202612082055";
-import * as H from "./handybilder.js?v=202612082055";
+import { isMac, mac } from "./mac.js?v=202612082105";
+import { kopf } from "./kopf.js?v=202612082105";
+import { setzeOrdner } from "./ordner.js?v=202612082105";
+import * as A from "./abend-werk.js?v=202612082105";
+import * as S from "./spieler-werk.js?v=202612082105";
+import * as H from "./handybilder.js?v=202612082105";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -64,9 +64,8 @@ function bildinfo(d) {
   const b = s.bilder; if (!b) return `<p class="small muted">Prüfe Handy-Bilder und Wappen …</p>`;
   const opt = (v, t) => `<option value="${esc(v)}" ${(d.foyer.ordner || "") === v ? "selected" : ""}>${esc(t)}</option>`;
   const wahl = `<label class="lab">Event-Ordner für die Teamwappen<select class="inp" data-i="eventordner">${opt("", b.auto ? `Automatisch: ${b.auto}` : "Automatisch: keiner passt zum Namen des Abends")}${b.ordnerListe.map((o) => opt(o, o)).join("")}</select></label>`;
-  const zeilen = d.teams.map((t) => b.wappen[t.id] ? `<li><span class="okt">✓</span> ${esc(t.name)} <span class="small muted">${esc(b.wappen[t.id].split("/").pop())}</span></li>` : `<li><span class="warn">!</span> ${esc(t.name)}: Wappen fehlt${b.ordner ? ` <span class="small muted">(${esc(`${b.wdir}/${t.name}.png`)})</span>` : ""}</li>`).join("");
   const std = `${b.std.SQUIZZZzZ.length} SQUIZZZzZ- und ${b.std.Staff.length} Staff-Bilder aus „${H.HANDYBILDER.split("/").pop()}“`;
-  return `<div class="lab"><b>Bilder zwischen den Runden</b><span class="small muted">Nach jeder Runde zeigen die Handys reihum diese Bilder. ${esc(std)}.</span></div>${wahl}${!b.ordner ? `<p class="warn">Kein Event-Ordner gefunden. Bitte oben wählen, sonst fehlen die Wappen.</p>` : ""}${d.teams.length ? `<ul class="todo">${zeilen}</ul>` : ""}`;
+  return `<div class="lab"><b>Bilder zwischen den Runden</b><span class="small muted">Nach jeder Runde zeigen die Handys reihum diese Bilder. ${esc(std)}.</span></div>${wahl}${!b.ordner ? `<p class="warn">Kein Event-Ordner gefunden. Bitte oben wählen, sonst fehlen die Wappen.</p>` : `<p class="small muted">Wappen liegen in „${esc(b.wdir)}“, Dateiname wie der Teamname. Das Pult schaut nach, sobald Du ins Fenster zurückkommst.</p>`}<div class="row"><button type="button" class="quiet o" data-a="wappenneu">Wappen neu prüfen</button></div>`;
 }
 let bilderLauf = 0;
 async function ladeBilder() {
@@ -78,7 +77,7 @@ async function ladeBilder() {
   const el = app.querySelector("#bildinfo"); if (el) el.innerHTML = bildinfo(sp());
 }
 function ueberblick(d) {
-  const da = d.players.filter((p) => !p.fehlt), todo = [...S.offen(d), ...(s.bilder ? d.teams.filter((t) => !s.bilder.wappen[t.id]).map((t) => `Wappen fehlt: ${t.name}`) : [])];
+  const da = d.players.filter((p) => !p.fehlt), todo = [...S.offen(d), ...(s.bilder ? d.teams.filter((t) => !s.bilder.wappen[t.id]).map((t) => `Wappen fehlt: ${t.name}${s.bilder.wdir ? ` (${s.bilder.wdir.split("/").slice(-2).join("/")}/${t.name}.png)` : ""}`) : [])];
   const zahlen = [[String(da.length), d.players.length !== da.length ? `Spieler da, ${d.players.length - da.length} fehlt heute` : "Spieler"], [String(d.teams.length), "Teams"]];
   return `<section class="ab4" id="ueberblick" aria-label="Überblick">${zahlen.map(([v, l]) => `<div class="box stat"><b>${v}</b><span>${esc(l)}</span></div>`).join("")}
       <div class="box s2"><h2>Noch zu erledigen</h2>${todo.length ? `<ul class="todo">${todo.map((t) => `<li><span class="warn">! </span>${esc(t)}</li>`).join("")}</ul>` : `<p class="okt">Alles bereit.</p>`}</div></section>`;
@@ -89,7 +88,7 @@ function karte(d, t) {
   const init = kuerzel(t), schrift = S.DUNKLE_SCHRIFT.has(t.farbe) ? "#060945" : "#F4F5FF";
   const zahl = alle.length === da.length ? `${alle.length} Spieler, Wertung mit ${da.length}` : `${alle.length} Spieler, ${alle.length - da.length} fehlt heute, Wertung mit ${da.length}`;
   return `<div class="tkarte" data-team="${t.id}" style="border-top-color:${rand}">
-    <div class="trow"><span class="tlogo" style="background:${t.farbe};color:${schrift}" aria-hidden="true">${init}</span><input class="inp tname" data-i="tname" data-v="${t.id}" value="${esc(t.name)}" aria-label="Teamname">${alle.length ? "" : `<button type="button" class="zu" data-a="teamweg" data-v="${t.id}" aria-label="Team entfernen">✕</button>`}</div>
+    <div class="trow"><span class="tlogo" style="background:${t.farbe};color:${schrift}" aria-hidden="true">${init}</span><input class="inp tname" data-i="tname" data-v="${t.id}" value="${esc(t.name)}" aria-label="Teamname"><button type="button" class="zu" data-a="teamweg" data-v="${t.id}" aria-label="Team ${esc(t.name)} entfernen" title="Team entfernen">✕</button></div>
     <div class="swatches" role="group" aria-label="Teamfarbe">${S.FARBEN.map(([c, n]) => `<button type="button" class="sw" data-a="farbe" data-v="${t.id}" data-c="${c}" aria-label="Teamfarbe ${n}" aria-pressed="${t.farbe === c}" style="background:${c}"></button>`).join("")}</div>
     <span class="small muted">${zahl}</span>
     <ul class="spl">${alle.map((p) => `<li class="spz ${p.fehlt ? "fehlt" : ""}" draggable="true" data-p="${p.id}"><span class="griff" aria-hidden="true">⠿</span><input class="inp" data-i="pname" data-v="${p.id}" value="${esc(p.name)}" placeholder="Name" aria-label="Name"><button type="button" class="chip2" data-a="fehlt" data-v="${p.id}" aria-pressed="${!!p.fehlt}">fehlt heute</button><button type="button" class="zu" data-a="pweg" data-v="${p.id}" aria-label="${esc(p.name || "Spieler")} entfernen">✕</button></li>`).join("")}</ul>
@@ -99,7 +98,14 @@ function karte(d, t) {
 // ---------- Bedienen ----------
 const TUN = {
   teamneu: () => aendere((d) => { const id = S.neuesTeam(d); s.fokus = `[data-i=tname][data-v=${id}]`; }),
-  teamweg: (v) => aendere((d) => { S.entferneTeam(d, v); }),
+  teamweg: (v) => {
+    const d0 = sp(), t = d0.teams.find((x) => x.id === v), n = d0.players.filter((p) => p.team === v).length;
+    if (n && d0.teams.length < 2) { s.fehler = "Das letzte Team kann nicht entfernt werden, solange es Spieler hat."; return zeichne(); }
+    if (!confirm(n ? `Team „${t.name}“ entfernen?\n\nSeine ${n} Spieler werden gleichmäßig auf die anderen Teams verteilt. Danach kannst Du sie noch mit der Maus umsetzen.` : `Team „${t.name}“ entfernen?`)) return;
+    aendere((d) => { S.entferneTeam(d, v); });
+    ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); });
+  },
+  wappenneu: () => { s.bilder = null; const el = app.querySelector("#bildinfo"); if (el) el.innerHTML = bildinfo(sp()); ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); }); },
   farbe: (v, b) => aendere((d) => S.setzeTeam(d, v, { farbe: b.dataset.c })),
   pneu: (v) => aendere((d) => { const id = S.neuerSpieler(d, v); s.fokus = `[data-i=pname][data-v=${id}]`; }),
   fehlt: (v) => aendere((d) => { const p = d.players.find((x) => x.id === v); S.setzeSpieler(d, v, { fehlt: !p.fehlt }); }),
@@ -130,6 +136,8 @@ const HOERT = [["click", klick], ["input", tippe], ["change", fertig],
 export function start(el) {
   app = el; for (const [n, f] of HOERT) app.addEventListener(n, f);
   const weg = (ev) => { if (schmutzig) { sichern(); ev.preventDefault(); } }; addEventListener("beforeunload", weg);
+  // Zurück aus dem Finder: Wappen neu prüfen, damit gerade abgelegte Bilder sofort zählen
+  const wieder = () => { if (s.x && s.bilder) TUN.wappenneu(); }; addEventListener("focus", wieder);
   zeichne(); if (isMac()) tue("Lade …", lade).then(() => s.x && ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); }));
-  return () => { sichern(); removeEventListener("beforeunload", weg); for (const [n, f] of HOERT) el.removeEventListener(n, f); app = document.createElement("div"); };
+  return () => { sichern(); removeEventListener("beforeunload", weg); removeEventListener("focus", wieder); for (const [n, f] of HOERT) el.removeEventListener(n, f); app = document.createElement("div"); };
 }

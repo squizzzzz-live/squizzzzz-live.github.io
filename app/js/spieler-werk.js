@@ -23,8 +23,20 @@ export function neuerSpieler(sp, team, n = "") {
 export const setzeTeam = (sp, id, patch) => { sp.teams = sp.teams.map((t) => (t.id === id ? { ...t, ...patch, ...(patch.name !== undefined ? { name: name(patch.name) } : {}) } : t)); };
 export const setzeSpieler = (sp, id, patch) => { sp.players = sp.players.map((p) => (p.id === id ? { ...p, ...patch, ...(patch.name !== undefined ? { name: name(patch.name) } : {}) } : p)); };
 export const entferneSpieler = (sp, id) => { sp.players = sp.players.filter((p) => p.id !== id); };
-/** Nur leere Teams lassen sich entfernen. */
-export function entferneTeam(sp, id) { if (sp.players.some((p) => p.team === id)) return false; sp.teams = sp.teams.filter((t) => t.id !== id); return true; }
+/**
+ * Team entfernen. Hat es Spieler, werden sie auf die übrigen Teams verteilt: jeder kommt ins Team, das gerade am kleinsten ist
+ * (gezählt werden die Spieler, die heute da sind). Ergebnis: { verteilt: [[Spielername, Teamname]] } oder false, wenn es kein anderes Team gibt.
+ */
+export function entferneTeam(sp, id) {
+  const weg = sp.players.filter((p) => p.team === id), rest = sp.teams.filter((t) => t.id !== id);
+  if (weg.length && !rest.length) return false;
+  const groesse = (tid) => sp.players.filter((p) => p.team === tid && !p.fehlt).length, verteilt = [];
+  for (const p of [...weg].sort((a, b) => a.fehlt - b.fehlt)) {
+    const ziel = [...rest].sort((a, b) => groesse(a.id) - groesse(b.id))[0];
+    p.team = ziel.id; verteilt.push([p.name, ziel.name]);
+  }
+  sp.teams = rest; return { verteilt };
+}
 
 /** Was vor dem Abend noch fehlt. */
 export function offen(sp) {
