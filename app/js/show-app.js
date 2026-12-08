@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Noch ohne QLab, Filme, Töne, Leinwand, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612082109";
-import { kopf } from "./kopf.js?v=202612082109";
-import { setzeOrdner } from "./ordner.js?v=202612082109";
-import * as A from "./abend-werk.js?v=202612082109";
-import * as S from "./spieler-werk.js?v=202612082109";
-import * as H from "./handybilder.js?v=202612082109";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612082109";
-import * as L from "./live.js?v=202612082109";
-import * as W from "./show-werk.js?v=202612082109";
-import * as T from "./technik-werk.js?v=202612082109";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612082109";
+import { isMac, mac, readBlob } from "./mac.js?v=202612082115";
+import { kopf } from "./kopf.js?v=202612082115";
+import { setzeOrdner } from "./ordner.js?v=202612082115";
+import * as A from "./abend-werk.js?v=202612082115";
+import * as S from "./spieler-werk.js?v=202612082115";
+import * as H from "./handybilder.js?v=202612082115";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612082115";
+import * as L from "./live.js?v=202612082115";
+import * as W from "./show-werk.js?v=202612082115";
+import * as T from "./technik-werk.js?v=202612082115";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612082115";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -124,9 +124,29 @@ async function diaHoch() {
     } catch { /* Bild nicht lesbar: auslassen */ }
   }
 }
-/** Bild für die Handys verkleinern: höchstens 900 px (Titelbild 1600 px, weil es den ganzen Bildschirm füllt), JPEG. */
+/**
+ * Bild für die Handys verkleinern: höchstens 900 px (Titelbild 1600 px, weil es den ganzen Bildschirm füllt), JPEG.
+ * Hat das Bild durchsichtige Stellen (Wappen, Logos als PNG), bleibt es PNG und damit durchsichtig; JPEG kennt keine
+ * Durchsichtigkeit und füllt sie schwarz. Damit die Datei klein bleibt, dann höchstens 600 px.
+ */
 function klein(src, max = 900) {
-  return new Promise((ok) => { if (!src) return ok(null); const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", 0.8)); }; im.onerror = () => ok(null); im.src = src; });
+  return new Promise((ok) => {
+    if (!src) return ok(null);
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+      const masse = (m) => { const k = Math.min(1, m / Math.max(im.width, im.height)); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); g.clearRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); };
+      masse(max);
+      if (durchsichtig(g, c.width, c.height)) { if (max > 600) masse(600); return ok(c.toDataURL("image/png")); }
+      ok(c.toDataURL("image/jpeg", 0.8));
+    };
+    im.onerror = () => ok(null); im.src = src;
+  });
+}
+/** Gibt es im Bild Pixel, die nicht ganz deckend sind? */
+function durchsichtig(g, w, h) {
+  try { const d = g.getImageData(0, 0, w, h).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return true; } catch { /* nicht lesbar */ }
+  return false;
 }
 
 function oeffentlich() {

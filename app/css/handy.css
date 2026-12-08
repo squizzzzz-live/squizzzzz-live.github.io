@@ -93,7 +93,7 @@ body:has(.sc.dia) { background: #000; } body:has(.sc.dia.wappen) { background: v
 .dwappen { display: block; width: 100%; max-height: 62dvh; object-fit: contain; }
 .dteam { margin: 0; font-size: 30px; font-weight: 900; text-align: center; }
 .sc.dia .lauf { position: absolute; left: 0; right: 0; bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
-.twappen { object-fit: contain; background: transparent; }
+.twappen { object-fit: contain; background: transparent; box-shadow: none; border-radius: 0; }
 
 /* Begrüßung beim Öffnen: Lichtlinien entstehen, dann „Willkommen bei SQUIZZZzZ“ */
 #intro { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: center; background: var(--bg); transition: opacity 4s ease-in-out; cursor: pointer; }

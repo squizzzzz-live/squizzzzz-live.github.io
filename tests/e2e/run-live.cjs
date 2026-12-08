@@ -29,7 +29,12 @@ schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TES
 const ABEND = '_App/Abende/Testabend.json';
 // Teamwappen: Event-Ordner im Wegwerf-Ordner (die Mac-Attrappe liest ihn statt des echten „06 Events“); nur Team Orange hat eins
 { const w = path.join(path.dirname(NEU), '06 Events', '20261231 Testabend', '23 Teams', 'Wappen'); fs.mkdirSync(w, { recursive: true });
-  fs.copyFileSync(path.join(NEU, SP, 'Titelbild.png'), path.join(w, 'team orange.png'));
+  // Wappen als PNG mit durchsichtigem Rand (64 × 64, orange Scheibe in der Mitte): muss auf Handy und Leinwand durchsichtig bleiben
+  { const zl = require('zlib'), N = 64, roh = Buffer.alloc(N * (N * 4 + 1)); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = y * (N * 4 + 1) + 1 + x * 4, drin = (x - 32) ** 2 + (y - 32) ** 2 < 400; roh[o] = 255; roh[o + 1] = 142; roh[o + 2] = 0; roh[o + 3] = drin ? 255 : 0; }
+    const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; };
+    const stk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]), c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+    const ih = Buffer.alloc(13); ih.writeUInt32BE(N, 0); ih.writeUInt32BE(N, 4); ih[8] = 8; ih[9] = 6;
+    fs.writeFileSync(path.join(w, 'team orange.png'), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), stk('IHDR', ih), stk('IDAT', zl.deflateSync(roh)), stk('IEND', Buffer.alloc(0))])); }
   // Eigene kleine Handy-Bilder statt der echten: der Datenbank-Nachbau im Browser hat nur rund 5 MB Platz
   for (const [u, n] of [['SQUIZZZzZ', 'Logo.png'], ['Staff', 'Moderator.png'], ['Staff', 'Technik.png']]) { const d = path.join(path.dirname(NEU), '05 App/10 Grafik/12 Handy-Bilder', u); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(NEU, SP, 'Titelbild.png'), path.join(d, n)); } }
 
@@ -97,6 +102,7 @@ const ABEND = '_App/Abende/Testabend.json';
     await h.click(`.name:has-text("${n}")`); ok(n + ' im Foyer', await warte(h, `Hallo ${n}!`), await text(h));
   }
   ok('Foyer zeigt Wappen', await handys.Dora.waitForSelector('.tk img.twappen', { timeout: 15000 }).then(() => true, () => false) && (await handys.Dora.locator('.tk img.twappen').count()) === 1, await text(handys.Dora));
+  ok('Wappen bleibt durchsichtig', await handys.Dora.evaluate(() => new Promise((ok) => { const im = document.querySelector('.tk img.twappen'); const f = () => { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); ok(im.src.startsWith('data:image/png') && g.getImageData(1, 1, 1, 1).data[3] === 0 && g.getImageData(32, 32, 1, 1).data[3] === 255); }; im.complete ? f() : (im.onload = f); })));
   // Leinwand: Vorfilm mit Willkommen und QR-Codes für WLAN und Spiel; WLAN-Daten nicht in der Foyer-Angabe der Handys
   const lw = await ctx.newPage(); await lw.setViewportSize({ width: 1280, height: 720 }); lw.on('pageerror', (e) => errs.push('Leinwand: ' + e.message));
   await lw.goto(B + '/app/leinwand/?g=TEST');

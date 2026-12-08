@@ -1,16 +1,16 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612082109";
-import * as L from "./live.js?v=202612082109";
-import { startRibbons } from "../../js/ribbons.js?v=202612082109";
-import { startLinien } from "./linien.js?v=202612082109";
-import * as VB from "./vollbild.js?v=202612082109";
+import { auth, db } from "./fb.js?v=202612082115";
+import * as L from "./live.js?v=202612082115";
+import { startRibbons } from "../../js/ribbons.js?v=202612082115";
+import { startLinien } from "./linien.js?v=202612082115";
+import * as VB from "./vollbild.js?v=202612082115";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const MARKE = `<span class="marke"><img class="logo" src="../img/brand-logo.png" alt="SQUIZZZzZ"></span>`;
+const MARKE = `<span class="marke"><img class="logo" src="../img/brand-logo-handy.png" alt="SQUIZZZzZ"></span>`;
 const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>IZ</u><b>ZZzZ</b></span>`;
 // Neu laden: holt Seite und Version frisch vom Server (die App auf dem Home-Bildschirm hat keinen Neu-laden-Knopf)
 /**
@@ -21,8 +21,9 @@ function neuLaden(build = String(Date.now())) { const u = new URL(location.href)
 const params = new URLSearchParams(location.search);
 let code = L.spielcode(params.get("g")); if (!code) { try { code = L.spielcode(localStorage.getItem("sqz-live")); } catch { /* privat */ } }
 /**
- * Begrüßung beim Öffnen der App: die Lichtlinien entstehen (3 s), dann „Willkommen bei SQUIZZZzZ“ (3 s),
- * danach die App. Antippen überspringt; läuft gerade eine Frage, endet sie sofort.
+ * Begrüßung beim Öffnen der App: die Lichtlinien entstehen (5 s), dann „Willkommen bei“ mit dem Logo (5 s),
+ * danach die App. Das Logo erscheint erst, wenn es ganz geladen ist (sonst baut es sich bei langsamem Netz zeilenweise
+ * auf und die Begrüßung ist vorbei, bevor man es sieht); nach 15 s geht es auf jeden Fall weiter. Antippen überspringt; läuft gerade eine Frage, endet sie sofort.
  */
 const intro = (() => {
   if (new URLSearchParams(location.search).get("intro") === "0") return { ende() {} };   // Tests ohne Begrüßung
@@ -30,7 +31,10 @@ const intro = (() => {
   el.innerHTML = `<div class="iw"><span class="kick">Willkommen bei</span>${MARKE}</div>`;
   document.body.append(el);
   const r = startRibbons({ height: "100%", aufbau: 4600, ziel: el });
-  const t1 = setTimeout(() => el.classList.add("text"), 5000), t2 = setTimeout(() => ende(), 10000);
+  const img = el.querySelector("img"), geladen = new Promise((ok) => { if (img.complete && img.naturalWidth) ok(); else { img.onload = () => ok(); img.onerror = () => ok(); } }).then(() => img.decode?.().catch(() => {}));
+  let t2 = setTimeout(() => ende(), 15000), los = false;
+  const t1 = setTimeout(() => geladen.then(zeige), 5000);
+  function zeige() { if (los || el.classList.contains("weg")) return; los = true; el.classList.add("text"); clearTimeout(t2); t2 = setTimeout(() => ende(), 5000); }
   function ende() { if (el.classList.contains("weg")) return; clearTimeout(t1); clearTimeout(t2); el.classList.add("weg"); setTimeout(() => { r.weg(); el.remove(); }, 4000); }
   el.addEventListener("click", ende);
   return { ende };
