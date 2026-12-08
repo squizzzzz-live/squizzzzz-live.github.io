@@ -1,10 +1,10 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612082138";
-import * as L from "./live.js?v=202612082138";
-import { startRibbons } from "../../js/ribbons.js?v=202612082138";
-import { startLinien } from "./linien.js?v=202612082138";
-import * as VB from "./vollbild.js?v=202612082138";
+import { auth, db } from "./fb.js?v=202612082144";
+import * as L from "./live.js?v=202612082144";
+import { startRibbons } from "../../js/ribbons.js?v=202612082144";
+import { startLinien } from "./linien.js?v=202612082144";
+import * as VB from "./vollbild.js?v=202612082144";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -83,7 +83,7 @@ function male() {
   const { key: k, html, nach } = ansicht();
   // Teams und eigener Name stecken in Kopfzeile und Namensliste; kommen sie später an als die Namen, muss neu gemalt werden
   const key = k + "|" + JSON.stringify([z.teams, z.roster[ich()]?.name ?? null]);
-  // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und der Lauftext springt
+  // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und die Ansicht springt
   if (key !== alt) { el.innerHTML = html; el.dataset.key = key; linien.zeige(k.startsWith("namen")); }
   nach?.();
   if (z.pub.phase === "frage") { $("#neuversion")?.remove(); intro.ende(); }
@@ -115,9 +115,8 @@ function holeBild(k) {
 const DIA_TAKT = 7000;
 function diashow(p) {
   const da = p.dia.filter((b) => holeBild(b.k)); if (!da.length) return null;
-  const b = da[Math.floor(Date.now() / DIA_TAKT) % da.length], f = p.foyer || {};
-  const lauf = f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : "";
-  return { key: "dia-" + b.k + "-" + (f.lauftext || ""), html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>${lauf}` : `<img class="tvoll" src="${bild[b.k]}" alt="">${lauf}`, `dia ${b.team ? "wappen" : ""}`) };
+  const b = da[Math.floor(Date.now() / DIA_TAKT) % da.length];
+  return { key: "dia-" + b.k, html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>` : `<img class="tvoll" src="${bild[b.k]}" alt="">`, `dia ${b.team ? "wappen" : ""}`) };
 }
 setInterval(() => { if (z.pub?.dia?.length && z.pub.phase === "foyer") male(); }, 1000);
 // Goldene Linien als Bündel hinter dem Einlass (Namenswahl), wie auf der Leinwand
@@ -148,7 +147,7 @@ function foyer(kopfz, me, tm) {
   const karte = ([tid, t]) => { const mit = Object.values(z.roster).filter((r) => r.team === tid).map((r) => r.name).sort((a, b) => a.localeCompare(b, "de"));
     return `<li class="tk ${tid === me.team ? "meins" : ""}" style="--tf:${esc(t.farbe)}">${z.pub.wappen?.[tid] && holeBild(z.pub.wappen[tid]) ? `<img class="tlogo twappen" src="${bild[z.pub.wappen[tid]]}" alt="">` : `<span class="tlogo" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}" aria-hidden="true">${esc(kuerzel(t.name))}</span>`}<span class="tinfo"><b>${esc(t.name)}</b><span>${mit.map((n) => n === me.name && tid === me.team ? `<em>${esc(n)}</em>` : esc(n)).join(" · ")}</span></span></li>`; };
   const teams = zeigen && liste.length ? `<ul class="teams" aria-label="Teams">${liste.map(karte).join("")}</ul>` : "";
-  return { key: "foyer" + JSON.stringify([f, me, tm, z.roster, Object.values(z.pub.wappen || {}).map((k) => !!bild[k]), vbZu]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${f.gruss ? `<p class="gruss">${esc(f.gruss)}</p>` : ""}${teams}${vollbildKarte("foyer")}</div>${f.lauftext ? `<div class="lauf" aria-label="${esc(f.lauftext)}"><span style="--dauer:${Math.max(12, f.lauftext.length * 0.28)}s">${esc(f.lauftext)}</span></div>` : ""}`) };
+  return { key: "foyer" + JSON.stringify([f, me, tm, z.roster, Object.values(z.pub.wappen || {}).map((k) => !!bild[k]), vbZu]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${teams}${vollbildKarte("foyer")}</div>`) };
 }
 /** Teamlogo als Platzhalter wie im Pult: zwei Buchstaben ohne „Team“. */
 const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 2).toUpperCase() || "?";

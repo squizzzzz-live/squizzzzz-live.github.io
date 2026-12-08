@@ -1,10 +1,10 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac } from "./mac.js?v=202612082138";
-import { kopf } from "./kopf.js?v=202612082138";
-import { setzeOrdner } from "./ordner.js?v=202612082138";
-import * as A from "./abend-werk.js?v=202612082138";
-import * as S from "./spieler-werk.js?v=202612082138";
-import * as H from "./handybilder.js?v=202612082138";
+import { isMac, mac } from "./mac.js?v=202612082144";
+import { kopf } from "./kopf.js?v=202612082144";
+import { setzeOrdner } from "./ordner.js?v=202612082144";
+import * as A from "./abend-werk.js?v=202612082144";
+import * as S from "./spieler-werk.js?v=202612082144";
+import * as H from "./handybilder.js?v=202612082144";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -53,8 +53,6 @@ function seite(oben) {
     ${ueberblick(d)}
     <section class="tgrid" aria-label="Teams">${d.teams.map((t) => karte(d, t)).join("")}<button type="button" class="add" data-a="teamneu">+ Team hinzufügen</button></section>
     <section class="box foyer" aria-label="Foyer"><div class="bhead"><h2>Foyer</h2><span class="small muted">Das zeigen die Handys vor der Show, zwischen den Runden und in der Pause.</span></div>
-      <label class="lab">Begrüßungstext<textarea class="inp" rows="2" data-i="gruss">${esc(d.foyer.gruss)}</textarea></label>
-      <label class="lab">Lauftext<input class="inp" data-i="lauftext" value="${esc(d.foyer.lauftext)}" placeholder="z. B. Getränke gibt es an der Bar."></label>
       <p class="small muted">Das WLAN für den QR-Code auf der Leinwand trägst Du unter <a href="#technik" style="color:var(--w)">Technik</a> ein.</p>
       <div id="bildinfo">${bildinfo(d)}</div></section>
     <p class="help">Spieler ziehst Du mit der Maus in ein anderes Team. „Fehlt heute“ nimmt einen Spieler aus der Wertung, ohne ihn zu löschen; die Gewichtung rechnet dann mit der kleineren Teamgröße. Am Abend wählen sich die Spieler mit ihrem Namen ein. Kommt jemand unerwartet dazu, legst Du ihn hier an.</p></div>`;
@@ -117,7 +115,6 @@ function tippe(ev) {
   const el = ev.target, i = el.dataset?.i; if (!i || !s.x) return;
   if (i === "tname") aendere((d) => S.setzeTeam(d, el.dataset.v, { name: el.value }), false);
   if (i === "pname") aendere((d) => S.setzeSpieler(d, el.dataset.v, { name: el.value }), false);
-  if (i === "gruss" || i === "lauftext") aendere((d) => { d.foyer[i] = el.value.trim(); }, false);
 }
 function fertig(ev) {
   const i = ev.target.dataset?.i;

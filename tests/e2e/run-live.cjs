@@ -63,7 +63,7 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Teams gespeichert', sp.teams.map((t) => t.name).join() === 'Team Orange,Team Blau' && sp.teams[1].farbe === '#0000FF', JSON.stringify(sp.teams));
   ok('Spieler gespeichert', sp.players.map((p) => `${p.name}:${p.team}${p.fehlt ? '-' : ''}`).join() === 'Anna:t1,Ben:t1,Carla:t2,Dora:t2,Emil:t2-', JSON.stringify(sp.players));
   ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
-  await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext', JSON.stringify(json(ABEND).spieler.foyer));
+  ok('Kein Begrüßungstext und kein Lauftext mehr', (await pult.locator('[data-i=gruss], [data-i=lauftext]').count()) === 0);
   ok('WLAN nicht mehr unter Spieler', (await pult.locator('[data-i=wlanname]').count()) === 0 && (await text()).includes('unter Technik'));
   ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#ueberblick')).includes('23 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && !(await pult.innerText('#bildinfo')).includes('Wappen fehlt') && (await pult.locator('#ueberblick [data-a=wappenneu]').count()) === 1 && (await pult.locator('#bildinfo [data-a=wappenneu]').count()) === 0, await pult.innerText('#bildinfo'));
   ok('Noch zu erledigen nur einmal', (await text()).split('Wappen fehlt: Team Blau').length === 2, await text());
@@ -72,7 +72,7 @@ const ABEND = '_App/Abende/Testabend.json';
   const FRITZ = await neu(T3, 'Fritz'); await klick(`[data-a=teamweg][data-v=${T3}]`); await pult.waitForTimeout(1300);
   sp = json(ABEND).spieler; ok('Team mit Spielern entfernt', sp.teams.length === 2 && sp.players.find((p) => p.id === FRITZ)?.team === 't1', JSON.stringify(sp));
   await klick(`[data-a=pweg][data-v=${FRITZ}]`); await pult.waitForTimeout(1300); ok('Testspieler wieder weg', json(ABEND).spieler.players.length === 5);
-  ok('Neuer Gruß', json(ABEND).spieler?.foyer?.gruss === undefined || !/Namen aus/.test(json(ABEND).spieler.foyer.gruss));
+  ok('Abend ohne Gruß und Lauftext', json(ABEND).spieler?.foyer?.gruss === undefined && json(ABEND).spieler?.foyer?.lauftext === undefined, JSON.stringify(json(ABEND).spieler?.foyer));
   await shot(pult, '1-spieler');
 
   // 1b Technik: Bildschirm für die Leinwand, Lautsprecher, WLAN
@@ -126,7 +126,7 @@ const ABEND = '_App/Abende/Testabend.json';
     await h.click('[data-a=vbzu]'); ok(`Vollbild-Anleitung ${wer} zuklappbar`, (await h.locator('.vb').count()) === 0 && (await h.locator('[data-a=vbauf]').count()) === 1);
     await h.close();
   }
-  ok('Foyer zeigt Team und Lauftext', (await text(handys.Dora)).includes('Team Blau') && (await text(handys.Dora)).includes('Testlauftext'));
+  ok('Foyer zeigt Team, ohne Gruß und Lauftext', (await text(handys.Dora)).includes('Team Blau') && (await handys.Dora.locator('.gruss, .lauf').count()) === 0);
   await shot(handys.Anna, '2-foyer');
   // Handy nach Entwurf: alle Teams mit Logo und Spielern, eigenes Team zuerst; nichts ragt seitlich heraus
   ok('Foyer zeigt alle Teams', (await handys.Anna.locator('.tk').count()) === 2 && (await handys.Anna.innerText('.tk.meins')).includes('Team Orange') && (await text(handys.Anna)).includes('Carla'), await text(handys.Anna));

@@ -1,10 +1,10 @@
 // Leinwand für den Beamer: folgt dem Spielstand wie die Handys (nur lesen).
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: Logo, beim Rundenstart der Rundentitel. Dahinter immer die bewegten Linien.
-import { auth, db, HANDY_URL } from "./fb.js?v=202612082138";
-import * as L from "./live.js?v=202612082138";
-import { startLinien } from "./linien.js?v=202612082138";
-import * as VB from "./vollbild.js?v=202612082138";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612082144";
+import * as L from "./live.js?v=202612082144";
+import { startLinien } from "./linien.js?v=202612082144";
+import * as VB from "./vollbild.js?v=202612082144";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
