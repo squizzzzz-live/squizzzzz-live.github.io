@@ -1,18 +1,18 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612082240";
-import * as L from "./live.js?v=202612082240";
-import { startRibbons } from "../../js/ribbons.js?v=202612082240";
-import { startLinien } from "./linien.js?v=202612082240";
-import * as VB from "./vollbild.js?v=202612082240";
+import { auth, db } from "./fb.js?v=202612082243";
+import * as L from "./live.js?v=202612082243";
+import { startRibbons } from "../../js/ribbons.js?v=202612082243";
+import { startLinien } from "./linien.js?v=202612082243";
+import * as VB from "./vollbild.js?v=202612082243";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const MARKE = `<span class="marke"><img class="logo" src="../img/brand-logo-handy.png" alt="SQUIZZZzZ"></span>`;
+const MARKE = `<span class="marke"><img class="logo" src="../img/logo.png" alt="SQUIZZZzZ"></span>`;
 // Kopfzeile: dasselbe Handy-Logo wie in der Begrüßung (schon geladen, kostet nichts extra), nur klein
-const KOPFLOGO = `<span class="word marke klein"><img class="klogo" src="../img/brand-logo-handy.png" alt="SQUIZZZzZ"></span>`;
+const KOPFLOGO = `<span class="word marke klein"><img class="klogo" src="../img/logo.png" alt="SQUIZZZzZ"></span>`;
 // Neu laden: holt Seite und Version frisch vom Server (die App auf dem Home-Bildschirm hat keinen Neu-laden-Knopf)
 /**
  * Neue Version laden. Ein bloßes reload() liefert in der Home-Bildschirm-App auf dem iPhone oft die alte Seite aus dem

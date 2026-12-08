@@ -1,15 +1,15 @@
 // Neue Plattform: wählt den Bereich nach der Adresse (#fragen …) und meldet neue Versionen.
 // Nutzt nichts aus der alten App (/host/); beide laufen getrennt nebeneinander.
-import { kopf, name, BEREICHE } from "./kopf.js?v=202612082240";
-import { start as abend } from "./abend-app.js?v=202612082240";
-import { start as fragen } from "./fragen-app.js?v=202612082240";
-import { start as spieler } from "./spieler-app.js?v=202612082240";
-import { start as technik } from "./technik-app.js?v=202612082240";
+import { kopf, name, BEREICHE } from "./kopf.js?v=202612082243";
+import { start as abend } from "./abend-app.js?v=202612082243";
+import { start as fragen } from "./fragen-app.js?v=202612082243";
+import { start as spieler } from "./spieler-app.js?v=202612082243";
+import { start as technik } from "./technik-app.js?v=202612082243";
 
 const app = document.getElementById("app");
 const FERTIG = { abend, fragen, spieler, technik };
 // Die Show braucht die Datenbank; sie wird erst geladen, wenn man sie öffnet.
-const SPAETER = { show: () => import("./show-app.js?v=202612082240") };
+const SPAETER = { show: () => import("./show-app.js?v=202612082243") };
 let aufraeumen = null, jetzt = null;
 
 function zeige() {

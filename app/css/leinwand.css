@@ -11,7 +11,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); fo
 /* Goldenes Leuchten hinter dem Logo als weicher Verlauf. Kein filter: drop-shadow, denn den schneidet WebKit beim ersten
    Einblenden (Szene mit opacity und transform) am Rand der Ebene ab, dann sieht man ein Rechteck mit harter Kante. */
 .marke { position: relative; display: inline-block; isolation: isolate; }
-.marke::before { content: ""; position: absolute; inset: -55% -14%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(255,178,85,.40), rgba(255,178,85,.16) 50%, rgba(255,178,85,0) 100%); }
+.marke::before { content: ""; position: absolute; inset: -60% -26%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(255,178,85,.52), rgba(255,178,85,.42) 45%, rgba(255,178,85,.18) 75%, rgba(255,178,85,0) 100%); }
 .logo { display: block; width: 62vw; height: auto; }
 .grund .logo { width: 56vw; }
 .qm::before { inset: -30%; }

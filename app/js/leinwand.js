@@ -1,15 +1,15 @@
 // Leinwand für den Beamer: folgt dem Spielstand wie die Handys (nur lesen).
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: Logo, beim Rundenstart der Rundentitel. Dahinter immer die bewegten Linien.
-import { auth, db, HANDY_URL } from "./fb.js?v=202612082240";
-import * as L from "./live.js?v=202612082240";
-import { startLinien } from "./linien.js?v=202612082240";
-import * as VB from "./vollbild.js?v=202612082240";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612082243";
+import * as L from "./live.js?v=202612082243";
+import { startLinien } from "./linien.js?v=202612082243";
+import * as VB from "./vollbild.js?v=202612082243";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>IZ</u><b>ZZzZ</b></span>`;
-const LOGO = `<span class="marke"><img class="logo" src="../img/brand-logo.png" alt="SQUIZZZzZ"></span>`, Q = `<span class="marke qm"><img class="goldq" src="../img/q-gold.png" alt=""></span>`;
+const LOGO = `<span class="marke"><img class="logo" src="../img/logo.png" alt="SQUIZZZzZ"></span>`, Q = `<span class="marke qm"><img class="goldq" src="../img/q-gold.png" alt=""></span>`;
 const HB = {
   ton: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>`,
   akku: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/><rect x="5" y="9.5" width="10" height="5" rx="1" fill="currentColor" stroke="none"/></svg>`,

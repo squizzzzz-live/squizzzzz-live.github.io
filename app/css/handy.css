@@ -26,7 +26,6 @@ p { margin: 0; line-height: 1.45; }
 .mitte { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; }
 .hk { display: flex; align-items: center; gap: 12px; } .hk .word { font-size: 22px; }
 .hk .marke.klein { margin: 0; } .hk .klogo { display: block; width: 150px; height: auto; }
-.marke.klein::before { inset: -70% -12%; background: radial-gradient(closest-side, rgba(255,178,85,.55), rgba(255,178,85,.22) 55%, rgba(255,178,85,0) 100%); }
 .ichbin { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--c); font-weight: 800; font-size: 15px; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ichbin i, section h2 i { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; }
 .err { padding: 12px 14px; border-radius: 14px; background: rgba(255,107,107,.16); border: 2px solid var(--r); font-weight: 800; }
@@ -109,7 +108,7 @@ body:has(.sc.dia) { background: #000; } body:has(.sc.dia.wappen) { background: v
 #intro .logo { width: min(82vw, 420px); }
 /* SQUIZZZzZ-Logo mit goldenem Leuchten als weicher Verlauf (kein drop-shadow, der beim Einblenden als Rechteck abgeschnitten wird) */
 .marke { position: relative; display: block; width: fit-content; margin: 0 auto; isolation: isolate; }
-.marke::before { content: ""; position: absolute; inset: -60% -16%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(255,178,85,.40), rgba(255,178,85,.16) 50%, rgba(255,178,85,0) 100%); }
+.marke::before { content: ""; position: absolute; inset: -60% -26%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(255,178,85,.52), rgba(255,178,85,.42) 45%, rgba(255,178,85,.18) 75%, rgba(255,178,85,0) 100%); }
 .marke .logo { display: block; width: min(64vw, 300px); height: auto; }
 #intro.weg { opacity: 0; pointer-events: none; }
 /* Vollbild-Anleitung (vollbild.js): Karte mit Gerät, Schritten und Symbolen; zugeklappt nur ein Knopf */
