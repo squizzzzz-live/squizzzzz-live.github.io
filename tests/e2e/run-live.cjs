@@ -28,7 +28,7 @@ schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TES
 ] });
 const ABEND = '_App/Abende/Testabend.json';
 // Teamwappen: Event-Ordner im Wegwerf-Ordner (die Mac-Attrappe liest ihn statt des echten „06 Events“); nur Team Orange hat eins
-{ const w = path.join(path.dirname(NEU), '06 Events', '20261231 Testabend', '23 Teams', 'Wappen'); fs.mkdirSync(w, { recursive: true });
+{ const w = path.join(path.dirname(NEU), '06 Events', '20261231 Testabend', '30 Show', '31 Teams', 'Wappen'); fs.mkdirSync(w, { recursive: true });
   // Wappen als PNG mit durchsichtigem Rand (64 × 64, orange Scheibe in der Mitte): muss auf Handy und Leinwand durchsichtig bleiben
   { const zl = require('zlib'), N = 64, roh = Buffer.alloc(N * (N * 4 + 1)); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = y * (N * 4 + 1) + 1 + x * 4, drin = (x - 32) ** 2 + (y - 32) ** 2 < 400; roh[o] = 255; roh[o + 1] = 142; roh[o + 2] = 0; roh[o + 3] = drin ? 255 : 0; }
     const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; };
@@ -65,7 +65,7 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
   ok('Kein Begrüßungstext und kein Lauftext mehr', (await pult.locator('[data-i=gruss], [data-i=lauftext]').count()) === 0);
   ok('WLAN nicht mehr unter Spieler', (await pult.locator('[data-i=wlanname]').count()) === 0 && !(await text()).includes('unter Technik'));
-  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#ueberblick')).includes('23 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('06 / Abend / 23 Teams / Wappen') && !(await pult.innerText('#bildinfo')).includes('Bilder zwischen den Runden') && !(await pult.innerText('#bildinfo')).includes('Wappen fehlt') && (await pult.locator('#ueberblick [data-a=wappenneu]').count()) === 1 && (await pult.locator('#bildinfo [data-a=wappenneu]').count()) === 0, await pult.innerText('#bildinfo'));
+  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#ueberblick')).includes('30 Show/31 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('06 / Abend / 30 Show / 31 Teams / Wappen') && !(await pult.innerText('#bildinfo')).includes('Bilder zwischen den Runden') && !(await pult.innerText('#bildinfo')).includes('Wappen fehlt') && (await pult.locator('#ueberblick [data-a=wappenneu]').count()) === 1 && (await pult.locator('#bildinfo [data-a=wappenneu]').count()) === 0, await pult.innerText('#bildinfo'));
   ok('Noch zu erledigen nur einmal', (await text()).split('Wappen fehlt: Team Blau').length === 2, await text());
   // Team mit Spielern entfernen: Spieler wandern ins kleinste Team
   await klick('[data-a=teamneu]'); const T3 = await pult.evaluate(() => [...document.querySelectorAll('.tkarte')].pop().dataset.team);

@@ -1,9 +1,10 @@
 // Bereich „Abend vorbereiten“ nach dem abgestimmten Entwurf. Rechnen und Speichern: abend-werk.js.
-import { isMac, mac, mediaUrl } from "./mac.js?v=202612082213";
-import { kopf } from "./kopf.js?v=202612082213";
-import { setzeOrdner } from "./ordner.js?v=202612082213";
-import { waehleDatei } from "./dateiwahl.js?v=202612082213";
-import * as A from "./abend-werk.js?v=202612082213";
+import { isMac, mac, mediaUrl } from "./mac.js?v=202612082240";
+import { kopf } from "./kopf.js?v=202612082240";
+import { setzeOrdner } from "./ordner.js?v=202612082240";
+import { waehleDatei } from "./dateiwahl.js?v=202612082240";
+import * as H from "./handybilder.js?v=202612082240";
+import * as A from "./abend-werk.js?v=202612082240";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -15,6 +16,8 @@ const ICON = {
 };
 const svg = (p, n = 22, w = 2) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const OK = svg('<path d="M5 12l5 5 9-10"/>', 18, 2.5), WARN = svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>', 18, 2.5), PLUS = svg('<path d="M12 5v14M5 12h14"/>', 18, 2.5);
+/** Neue Filme sucht man zuerst im Show-Ordner des Abends: 06 Events/<Abend>/30 Show/32 Filme. */
+async function filmStart() { try { return await H.filmStart(await H.ordnerFuer(s.x.abend.name, s.x.abend.spieler?.foyer?.ordner)); } catch { return "01 Trailer"; } }
 const blk = (id) => s.x?.abend.blocks.find((b) => b.id === id);
 const warn = (b) => A.warnung(b, s.kat, s.da);
 
@@ -149,7 +152,7 @@ const X = {
   weg: () => { const l = s.x.abend.blocks, i = l.findIndex((b) => b.id === s.sel); s.x.abend.blocks = l.filter((b) => b.id !== s.sel); s.sel = s.x.abend.blocks[Math.min(i, l.length - 2)]?.id || null; geaendert(); },
   ansehen: () => { s.ansehen = s.ansehen === s.sel ? null : s.sel; zeichne(); },
   film: async () => {
-    const id = s.sel, b = blk(id), p = await waehleDatei({ titel: "Film wählen: " + b.title, start: b.datei ? b.datei.split("/").slice(0, -1).join("/") : "01 Trailer", re: A.VIDEO }); if (!p || !blk(id)) return;
+    const id = s.sel, b = blk(id), p = await waehleDatei({ titel: "Film wählen: " + b.title, start: b.datei ? b.datei.split("/").slice(0, -1).join("/") : await filmStart(), re: A.VIDEO }); if (!p || !blk(id)) return;
     s.ansehen = null; setze(id, { datei: p }); await filme(); zeichne();
     const sek = await laenge(p); if (sek && blk(id)?.datei === p && !blk(id).vorfilm) setze(id, { dur: Math.max(1, Math.ceil(sek / 60)) });
   },

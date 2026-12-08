@@ -1,6 +1,6 @@
 // Bilder, die die Handys zwischen den Runden zeigen: Staff- und SQUIZZZzZ-Bilder (für alle Abende gleich)
-// und die Teamwappen des Abends aus „06 Events/<Abend>/23 Teams/Wappen/<Teamname>.png“ (Nummer egal; alte Abende: „… App und Teams/Wappen“ oder „<Abend>/Wappen“). Gelesen wird über die Mac-App.
-import { listDir } from "./mac.js?v=202612082213";
+// und die Teamwappen des Abends aus „06 Events/<Abend>/30 Show/31 Teams/Wappen/<Teamname>.png“ (Nummern egal; ältere Abende siehe wappenOrdner). Gelesen wird über die Mac-App.
+import { listDir } from "./mac.js?v=202612082240";
 
 export const HANDYBILDER = "05 App/10 Grafik/12 Handy-Bilder";
 export const EVENTS = "06 Events";
@@ -18,13 +18,39 @@ export async function ordnerFuer(abendName, gewaehlt) {
   return (await eventOrdner()).find((o) => norm(o) === n) || null;
 }
 
-/** Ordner der Wappen: „<Nr> Teams/Wappen“ im Event-Ordner (auch „<Nr> App und Teams“), sonst ein altes „Wappen“ direkt darin.
- *  Gibt es beides nicht, der vorgesehene Ort „23 Teams/Wappen“ (für den Hinweis im Pult). */
+/**
+ * Alles, was an einem Abend auf Leinwand und Handys läuft, liegt in einem Ordner (Martin, 08.12.2026):
+ *   06 Events/<Abend>/30 Show/31 Teams/Wappen   Wappen, Dateiname = Teamname
+ *                              31 Teams/Namensaufsteller
+ *                     30 Show/32 Filme          Start the Show, Lissi, Pause, Sieger …
+ *                     30 Show/33 Ergebnisse     was die App nach dem Abend ablegt
+ * Die Nummern sind egal, es zählt das Wort („30 Die Show“ geht auch).
+ */
+const dirs = async (pfad) => (await liste(pfad)).filter((x) => x.dir).map((x) => x.name.normalize("NFC"));
+const mitWort = (namen, wort) => namen.filter((n) => new RegExp(`^\\d+\\s.*\\b${wort}$`, "i").test(n)).sort()[0];
+/** Show-Ordner des Abends: { pfad, da }. Fehlt er, der vorgesehene „30 Show“. */
+export async function showOrdner(ordner) {
+  const n = mitWort(await dirs(`${EVENTS}/${ordner}`), "show");
+  return { pfad: `${EVENTS}/${ordner}/${n || "30 Show"}`, da: !!n };
+}
+/** Unterordner im Show-Ordner („31 Teams“, „32 Filme“, „33 Ergebnisse“): { pfad, da }. */
+export async function showTeil(ordner, wort, vorgabe) {
+  const sh = await showOrdner(ordner), n = sh.da ? mitWort(await dirs(sh.pfad), wort) : null;
+  return { pfad: `${sh.pfad}/${n || vorgabe}`, da: !!n };
+}
+/** Ordner der Wappen: „30 Show/31 Teams/Wappen“. Ältere Abende: „<Nr> Teams/Wappen“ bzw. „<Nr> App und Teams/Wappen“
+ *  direkt im Event-Ordner, oder ein „Wappen“ direkt darin. Gibt es nichts davon, der vorgesehene neue Ort (für den Hinweis im Pult). */
 export async function wappenOrdner(ordner) {
-  const inhalt = (await liste(`${EVENTS}/${ordner}`)).filter((x) => x.dir).map((x) => x.name);
-  const teams = inhalt.filter((n) => /^\d+\s.*\bteams$/i.test(n.normalize("NFC"))).sort();
-  if (teams.length) return `${EVENTS}/${ordner}/${teams[0]}/Wappen`;
-  return inhalt.includes("Wappen") ? `${EVENTS}/${ordner}/Wappen` : `${EVENTS}/${ordner}/23 Teams/Wappen`;
+  const t = await showTeil(ordner, "teams", "31 Teams"); if (t.da) return `${t.pfad}/Wappen`;
+  const inhalt = await dirs(`${EVENTS}/${ordner}`), alt = mitWort(inhalt, "teams");
+  if (alt) return `${EVENTS}/${ordner}/${alt}/Wappen`;
+  return inhalt.includes("Wappen") ? `${EVENTS}/${ordner}/Wappen` : t.pfad + "/Wappen";
+}
+/** Wo die Dateiwahl für Filme startet: „30 Show/32 Filme“, sonst so weit davon, wie es ihn gibt; ohne Event-Ordner „01 Trailer“. */
+export async function filmStart(ordner) {
+  if (!ordner) return "01 Trailer";
+  const f = await showTeil(ordner, "filme", "32 Filme"); if (f.da) return f.pfad;
+  const sh = await showOrdner(ordner); return sh.da ? sh.pfad : `${EVENTS}/${ordner}`;
 }
 /** Wappen je Team: { teamId: Pfad | null }. Dateiname = Teamname (Groß/klein, Leer- und Sonderzeichen egal). */
 export async function wappen(ordner, teams) {

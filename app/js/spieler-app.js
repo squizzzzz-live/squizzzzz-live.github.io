@@ -1,10 +1,10 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac } from "./mac.js?v=202612082213";
-import { kopf } from "./kopf.js?v=202612082213";
-import { setzeOrdner } from "./ordner.js?v=202612082213";
-import * as A from "./abend-werk.js?v=202612082213";
-import * as S from "./spieler-werk.js?v=202612082213";
-import * as H from "./handybilder.js?v=202612082213";
+import { isMac, mac } from "./mac.js?v=202612082240";
+import { kopf } from "./kopf.js?v=202612082240";
+import { setzeOrdner } from "./ordner.js?v=202612082240";
+import * as A from "./abend-werk.js?v=202612082240";
+import * as S from "./spieler-werk.js?v=202612082240";
+import * as H from "./handybilder.js?v=202612082240";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -63,7 +63,7 @@ function bildinfo(d) {
   const wahl = `<label class="lab">Event-Ordner für die Teamwappen<select class="inp" data-i="eventordner">${opt("", b.auto ? `Automatisch: ${b.auto}` : "Automatisch: keiner passt zum Namen des Abends")}${b.ordnerListe.map((o) => opt(o, o)).join("")}</select></label>`;
   return `${wahl}${!b.ordner ? `<p class="warn">Kein Event-Ordner gefunden. Bitte oben wählen, sonst fehlen die Wappen.</p>` : `<p class="small muted">Wappen liegen in ${wappenPfad(b)}, Dateiname wie der Teamname.</p>`}`;
 }
-/** Ablageort kurz: 06 / ‹Abend› / 23 Teams / Wappen (der Abend-Ordner steht schon in der Auswahl darüber). */
+/** Ablageort kurz: 06 / ‹Abend› / 30 Show / 31 Teams / Wappen (der Abend-Ordner steht schon in der Auswahl darüber). */
 function wappenPfad(b) {
   const teile = b.wdir.split("/"), i = teile.indexOf(b.ordner.split("/").pop());
   const rest = i >= 0 ? teile.slice(i + 1) : [teile.pop()];
@@ -80,7 +80,7 @@ async function ladeBilder() {
 }
 function ueberblick(d) {
   const fehlen = s.bilder && d.teams.some((t) => !s.bilder.wappen[t.id]);
-  const da = d.players.filter((p) => !p.fehlt), todo = [...S.offen(d), ...(s.bilder ? d.teams.filter((t) => !s.bilder.wappen[t.id]).map((t) => `Wappen fehlt: ${t.name}${s.bilder.wdir ? ` (${s.bilder.wdir.split("/").slice(-2).join("/")}/${t.name}.png)` : ""}`) : [])];
+  const da = d.players.filter((p) => !p.fehlt), todo = [...S.offen(d), ...(s.bilder ? d.teams.filter((t) => !s.bilder.wappen[t.id]).map((t) => `Wappen fehlt: ${t.name}${s.bilder.wdir ? ` (${s.bilder.wdir.split("/").slice(-3).join("/")}/${t.name}.png)` : ""}`) : [])];
   const zahlen = [[String(da.length), d.players.length !== da.length ? `Spieler da, ${d.players.length - da.length} fehlt heute` : "Spieler"], [String(d.teams.length), "Teams"]];
   return `<section class="ab4" id="ueberblick" aria-label="Überblick">${zahlen.map(([v, l]) => `<div class="box stat"><b>${v}</b><span>${esc(l)}</span></div>`).join("")}
       <div class="box s2"><h2>Noch zu erledigen</h2>${todo.length ? `<ul class="todo">${todo.map((t) => `<li><span class="warn">! </span>${esc(t)}</li>`).join("")}</ul>` : `<p class="okt">Alles bereit.</p>`}${fehlen ? `<button type="button" class="quiet o" data-a="wappenneu">Wappen neu prüfen</button>` : ""}</div></section>`;
