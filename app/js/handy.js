@@ -1,15 +1,16 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612082105";
-import * as L from "./live.js?v=202612082105";
-import { startRibbons } from "../../js/ribbons.js?v=202612082105";
-import { startLinien } from "./linien.js?v=202612082105";
-import * as VB from "./vollbild.js?v=202612082105";
+import { auth, db } from "./fb.js?v=202612082109";
+import * as L from "./live.js?v=202612082109";
+import { startRibbons } from "../../js/ribbons.js?v=202612082109";
+import { startLinien } from "./linien.js?v=202612082109";
+import * as VB from "./vollbild.js?v=202612082109";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const MARKE = `<span class="marke"><img class="logo" src="../img/brand-logo.png" alt="SQUIZZZzZ"></span>`;
 const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>IZ</u><b>ZZzZ</b></span>`;
 // Neu laden: holt Seite und Version frisch vom Server (die App auf dem Home-Bildschirm hat keinen Neu-laden-Knopf)
 /**
@@ -26,7 +27,7 @@ let code = L.spielcode(params.get("g")); if (!code) { try { code = L.spielcode(l
 const intro = (() => {
   if (new URLSearchParams(location.search).get("intro") === "0") return { ende() {} };   // Tests ohne Begrüßung
   const el = document.createElement("div"); el.id = "intro"; el.setAttribute("aria-label", "Willkommen bei SQUIZZZzZ");
-  el.innerHTML = `<div class="iw"><span class="kick">Willkommen bei</span>${WORT}</div>`;
+  el.innerHTML = `<div class="iw"><span class="kick">Willkommen bei</span>${MARKE}</div>`;
   document.body.append(el);
   const r = startRibbons({ height: "100%", aufbau: 4600, ziel: el });
   const t1 = setTimeout(() => el.classList.add("text"), 5000), t2 = setTimeout(() => ende(), 10000);
@@ -85,8 +86,8 @@ function male() {
 }
 function ansicht() {
   const fehler = z.fehler ? `<p class="err" role="alert">${esc(z.fehler)}</p>` : "";
-  if (!code || (z.geladen && !z.gibtEs)) return { key: "code" + z.fehler + (z.geladen && !z.gibtEs ? "x" : ""), html: seite(`${WORT}<h1>Mitspielen</h1>${fehler}${z.geladen && !z.gibtEs ? `<p class="err">Zum Code ${esc(code)} gibt es gerade kein Spiel.</p>` : ""}<form id="codeform"><label for="code">Spielcode</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="8" value="${esc(code)}" placeholder="z. B. SMAK"><button class="prim">Los</button></form>`, "mitte") };
-  if (!z.geladen || !z.uid) return { key: "lade" + z.meld + z.fehler + !!z.hakt, html: seite(`${WORT}${fehler}<p class="muted">${esc(z.meld || "Verbinde …")}</p>${z.hakt ? `<p class="small muted">Hilft es nicht, die App ganz schließen und neu öffnen.</p><button type="button" class="prim" data-a="neuladen">Neu laden</button>` : ""}`, "mitte") };
+  if (!code || (z.geladen && !z.gibtEs)) return { key: "code" + z.fehler + (z.geladen && !z.gibtEs ? "x" : ""), html: seite(`${MARKE}<h1>Mitspielen</h1>${fehler}${z.geladen && !z.gibtEs ? `<p class="err">Zum Code ${esc(code)} gibt es gerade kein Spiel.</p>` : ""}<form id="codeform"><label for="code">Spielcode</label><input id="code" autocomplete="off" autocapitalize="characters" maxlength="8" value="${esc(code)}" placeholder="z. B. SMAK"><button class="prim">Los</button></form>`, "mitte") };
+  if (!z.geladen || !z.uid) return { key: "lade" + z.meld + z.fehler + !!z.hakt, html: seite(`${MARKE}${fehler}<p class="muted">${esc(z.meld || "Verbinde …")}</p>${z.hakt ? `<p class="small muted">Hilft es nicht, die App ganz schließen und neu öffnen.</p><button type="button" class="prim" data-a="neuladen">Neu laden</button>` : ""}`, "mitte") };
   const pid = ich();
   if (!pid || !z.roster[pid]) { praesenz = false; return namen(fehler); }
   if (!praesenz) { praesenz = true; const r = ref(db, `live/${code}/presence/${z.uid}`); onDisconnect(r).remove(); set(r, true).catch(() => { praesenz = false; }); }
@@ -135,7 +136,7 @@ function namen(fehler) {
   // Nur alphabetisch, ohne Teams: so findet man den eigenen Namen am schnellsten
   const alle = Object.entries(z.roster).sort((a, b) => a[1].name.localeCompare(b[1].name, "de"));
   const html = alle.length ? `<div class="namen">${alle.map(knopf).join("")}</div>` : "";
-  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler, vbZu]), html: seite(`${WORT}<h1 class="gross">Willkommen!</h1>${fehler}${vollbildKarte("namen")}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es misterQ.</p>`) };
+  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler, vbZu]), html: seite(`${MARKE}<h1 class="gross">Willkommen!</h1>${fehler}${vollbildKarte("namen")}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es misterQ.</p>`) };
 }
 function foyer(kopfz, me, tm) {
   const f = z.pub.foyer || {}, zeigen = f.teams !== false;

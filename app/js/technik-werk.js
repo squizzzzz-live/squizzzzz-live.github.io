@@ -1,7 +1,7 @@
 // Technik: Leinwand-Bildschirm und Lautsprecher gehören zu diesem Mac (gespeichert im Pult),
 // das WLAN zum Abend (Abend-Datei unter „technik.wlan“; früher „spieler.foyer.wlan“).
-import { mac } from "./mac.js?v=202612082105";
-import { HANDY_URL } from "./fb.js?v=202612082105";
+import { mac } from "./mac.js?v=202612082109";
+import { HANDY_URL } from "./fb.js?v=202612082109";
 
 const KEY = "sqz-technik";
 export const leinwandUrl = (code) => HANDY_URL.replace("/handy/", "/leinwand/") + "?g=" + encodeURIComponent(code || "");

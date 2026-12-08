@@ -8,9 +8,14 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); fo
 .szene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vw; padding: 4vw; text-align: center; opacity: 0; transform: scale(.97); transition: opacity 2s cubic-bezier(.45,0,.55,1), transform 2s cubic-bezier(.45,0,.55,1); }
 .szene.an { opacity: 1; transform: none; transition: opacity 2.6s cubic-bezier(.45,0,.55,1) 1.4s, transform 6s cubic-bezier(.2,.6,.3,1) 1.4s; }
 @media (prefers-reduced-motion: reduce) { .szene, .szene.an { transform: none; } }
-.logo { width: 62vw; height: auto; filter: drop-shadow(0 0 2.2vw rgba(255,178,85,.35)); }
+/* Goldenes Leuchten hinter dem Logo als weicher Verlauf. Kein filter: drop-shadow, denn den schneidet WebKit beim ersten
+   Einblenden (Szene mit opacity und transform) am Rand der Ebene ab, dann sieht man ein Rechteck mit harter Kante. */
+.marke { position: relative; display: inline-block; isolation: isolate; }
+.marke::before { content: ""; position: absolute; inset: -55% -14%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(255,178,85,.40), rgba(255,178,85,.16) 50%, rgba(255,178,85,0) 100%); }
+.logo { display: block; width: 62vw; height: auto; }
 .grund .logo { width: 56vw; }
-.goldq { width: 28vw; height: auto; filter: drop-shadow(0 0 3vw rgba(255,178,85,.45)); animation: schwebe 7s ease-in-out infinite; }
+.qm::before { inset: -30%; }
+.goldq { width: 28vw; height: auto; display: block; animation: schwebe 7s ease-in-out infinite; }
 @keyframes schwebe { 0%, 100% { transform: translateY(-.6vw) rotate(-2deg); } 50% { transform: translateY(.6vw) rotate(2deg); } }
 .icon { display: grid; place-items: center; width: 4.6vw; height: 4.6vw; border-radius: 1.2vw; background: var(--o); color: var(--bg); }
 .icon svg { width: 62%; height: 62%; }

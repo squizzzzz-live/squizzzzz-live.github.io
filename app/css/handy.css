@@ -100,7 +100,11 @@ body:has(.sc.dia) { background: #000; } body:has(.sc.dia.wappen) { background: v
 #intro .iw { display: flex; flex-direction: column; align-items: center; gap: 14px; opacity: 0; transform: translateY(14px); transition: opacity 1.2s, transform 1.2s; position: relative; z-index: 1; }
 #intro.text .iw { opacity: 1; transform: none; }
 #intro .kick { font-size: 15px; }
-#intro .word { font-size: 46px; }
+#intro .logo { width: min(82vw, 420px); }
+/* SQUIZZZzZ-Logo mit goldenem Leuchten als weicher Verlauf (kein drop-shadow, der beim Einblenden als Rechteck abgeschnitten wird) */
+.marke { position: relative; display: block; width: fit-content; margin: 0 auto; isolation: isolate; }
+.marke::before { content: ""; position: absolute; inset: -60% -16%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(255,178,85,.40), rgba(255,178,85,.16) 50%, rgba(255,178,85,0) 100%); }
+.marke .logo { display: block; width: min(64vw, 300px); height: auto; }
 #intro.weg { opacity: 0; pointer-events: none; }
 /* Vollbild-Anleitung (vollbild.js): Karte mit Gerät, Schritten und Symbolen; zugeklappt nur ein Knopf */
 .vb { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: var(--c); border: 2px solid rgba(255,178,85,.5); text-align: left; }
