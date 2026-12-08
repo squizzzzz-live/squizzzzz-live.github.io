@@ -1,12 +1,12 @@
 // Leinwand für den Beamer: folgt dem Spielstand wie die Handys (nur lesen).
-// Vor der ersten Runde läuft der Vorfilm als Endlosschleife: Willkommen mit Logo, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
+// Vor der ersten Runde läuft der Vorfilm als Endlosschleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: Logo, beim Rundenstart der Rundentitel. Dahinter immer die bewegten Linien.
 import { auth, db, HANDY_URL } from "./fb.js?v=202612082035";
 import * as L from "./live.js?v=202612082035";
 import { startLinien } from "./linien.js?v=202612082035";
 import * as VB from "./vollbild.js?v=202612082035";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>IZ</u><b>ZZzZ</b></span>`;
 const LOGO = `<img class="logo" src="../img/brand-logo.png" alt="SQUIZZZzZ">`, Q = `<img class="goldq" src="../img/q-gold.png" alt="">`;
@@ -19,7 +19,12 @@ const ICON = { spiel: `<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fi
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const lw = document.getElementById("lw");
 const code = L.spielcode(new URLSearchParams(location.search).get("g"));
-let pub = {}, gemalt = "";
+let pub = {}, teams = {}, gemalt = "";
+const bild = {};
+/** Wappen aus live/<code>/bilder/<k> einmal holen; null, solange es lädt. */
+function holeBild(k) { if (bild[k] === undefined) { bild[k] = null; get(ref(db, `live/${code}/bilder/${k}`)).then((s) => { bild[k] = s.val() || false; male(); }).catch(() => { bild[k] = false; }); } return bild[k] || null; }
+const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 2).toUpperCase() || "?";
+const dunkel = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "")); if (!m) return true; const n = parseInt(m[1], 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 140; };
 
 startLinien();
 
@@ -28,12 +33,16 @@ const wifi = (w) => { const e = (t) => String(t).replace(/([\;,:"])/g, "\\$1"); 
 function qr(text) { if (!globalThis.qrcode) return ""; const q = globalThis.qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
 
 // Vorfilm: Szenen im Wechsel (Dauer in ms). Takt aus der Uhrzeit, damit Neuladen nichts verschiebt.
-const DAUER = { willkommen: 9000, wlan: 12000, spiel: 15000, vollbild: 20000, handy: 11000, q: 7000 };
+const DAUER = { willkommen: 9000, teams: 12000, wlan: 12000, spiel: 15000, vollbild: 20000, handy: 11000, q: 7000 };
 function szeneJetzt(namen) { const runde = namen.reduce((a, n) => a + DAUER[n], 0); let t = Date.now() % runde; for (const [i, n] of namen.entries()) { if (t < DAUER[n]) return i; t -= DAUER[n]; } return 0; }
 
 function vorfilm() {
   const w = pub.leinwand?.wlan, spiel = `${HANDY_URL}?g=${code}`;
   const sz = [["willkommen", `<span class="kick">Willkommen bei</span>${LOGO}${pub.abend ? `<span class="unter">${esc(pub.abend)}</span>` : ""}`]];
+  // Die Teams des Abends: Wappen (oder Kürzel in Teamfarbe) und Name, ohne Spielernamen
+  const tl = Object.entries(teams).sort((a, b) => a[1].name.localeCompare(b[1].name, "de"));
+  if (tl.length) sz.push(["teams", `<span class="kick">Die Teams des Abends</span><ul class="lteams" style="--n:${Math.min(tl.length, 4)}">${tl.map(([tid, t]) => { const k = pub.wappen?.[tid], b = k && holeBild(k);
+    return `<li style="--tf:${esc(t.farbe)}">${b ? `<img class="lwappen" src="${b}" alt="">` : `<span class="lkurz" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}">${esc(kuerzel(t.name))}</span>`}<b>${esc(t.name)}</b></li>`; }).join("")}</ul>`]);
   if (w?.name) sz.push(["wlan", `<span class="kick">Ins WLAN</span><span class="icon">${ICON.wlan}</span><div class="qrbild">${qr(wifi(w))}</div>`]);
   sz.push(["spiel", `<span class="kick">Mitspielen</span><span class="icon">${ICON.spiel}</span><div class="qrbild">${qr(spiel)}</div><p class="zeile"><span>${esc(HANDY_URL.replace("https://", ""))}</span><span>Spielcode <b class="code">${esc(code)}</b></span></p>`]);
   const spalte = (icon, wer, browser, weg, zusatz = "") => `<div class="vbk"><h2><span class="vbwer">${VB.ICON[icon]}</span>${wer}<small>${browser}</small></h2>${VB.schritte(weg)}${zusatz}</div>`;
@@ -59,5 +68,6 @@ setInterval(male, 500);
 if (code) onAuthStateChanged(auth, (u) => {
   if (!u) { signInAnonymously(auth).catch(() => {}); return; }
   onValue(ref(db, `live/${code}/public`), (s) => { pub = s.val() || {}; male(); });
+  onValue(ref(db, `live/${code}/teams`), (s) => { teams = s.val() || {}; male(); }, () => {});
 });
 male();

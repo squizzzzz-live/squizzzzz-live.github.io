@@ -54,3 +54,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); fo
 .hbi { display: grid; place-items: center; flex: none; width: 6vw; height: 6vw; border-radius: 1.6vw; background: var(--o); color: var(--bg); }
 .hbi svg { width: 64%; height: 64%; }
 .hbname { margin: 2vw 0 0; font-size: 2.2vw; font-weight: 700; color: var(--t); text-shadow: 0 0 1vw var(--bg), 0 0 .4vw var(--bg); }
+/* Die Teams des Abends: Wappen groß, darunter der Name; bis vier je Reihe */
+.lteams { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--n), 18vw); gap: 2.5vw 4vw; justify-content: center; }
+.lteams li { display: flex; flex-direction: column; align-items: center; gap: 1vw; }
+.lwappen { width: 14vw; height: 14vw; object-fit: contain; filter: drop-shadow(0 0 1.6vw rgba(0,0,0,.5)); }
+.lkurz { display: grid; place-items: center; width: 11vw; height: 11vw; margin: 1.5vw 0; border-radius: 50%; font-size: 4.4vw; font-weight: 900; box-shadow: 0 0 0 .4vw var(--bg), 0 0 0 .7vw var(--tf); }
+.lteams b { font-size: 2.2vw; font-weight: 900; text-align: center; }
