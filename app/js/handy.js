@@ -1,10 +1,10 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612082144";
-import * as L from "./live.js?v=202612082144";
-import { startRibbons } from "../../js/ribbons.js?v=202612082144";
-import { startLinien } from "./linien.js?v=202612082144";
-import * as VB from "./vollbild.js?v=202612082144";
+import { auth, db } from "./fb.js?v=202612082157";
+import * as L from "./live.js?v=202612082157";
+import { startRibbons } from "../../js/ribbons.js?v=202612082157";
+import { startLinien } from "./linien.js?v=202612082157";
+import * as VB from "./vollbild.js?v=202612082157";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -35,7 +35,7 @@ const intro = (() => {
   let t2 = setTimeout(() => ende(), 15000), los = false;
   const t1 = setTimeout(() => geladen.then(zeige), 5000);
   function zeige() { if (los || el.classList.contains("weg")) return; los = true; el.classList.add("text"); clearTimeout(t2); t2 = setTimeout(() => ende(), 5000); }
-  function ende() { if (el.classList.contains("weg")) return; clearTimeout(t1); clearTimeout(t2); el.classList.add("weg"); setTimeout(() => { r.weg(); el.remove(); }, 4000); }
+  function ende() { if (el.classList.contains("weg")) return; clearTimeout(t1); clearTimeout(t2); el.classList.add("weg"); setTimeout(schwebeNamen, 900); setTimeout(() => { r.weg(); el.remove(); }, 4000); }
   el.addEventListener("click", ende);
   return { ende };
 })();
@@ -84,7 +84,7 @@ function male() {
   // Teams und eigener Name stecken in Kopfzeile und Namensliste; kommen sie später an als die Namen, muss neu gemalt werden
   const key = k + "|" + JSON.stringify([z.teams, z.roster[ich()]?.name ?? null]);
   // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und die Ansicht springt
-  if (key !== alt) { el.innerHTML = html; el.dataset.key = key; linien.zeige(k.startsWith("namen")); }
+  if (key !== alt) { el.innerHTML = html; el.dataset.key = key; linien.zeige(k.startsWith("namen")); if (!$("#intro:not(.weg)")) schwebeNamen(); }
   nach?.();
   if (z.pub.phase === "frage") { $("#neuversion")?.remove(); intro.ende(); }
 }
@@ -134,12 +134,25 @@ function vollbildKarte(ort) {
     + `<p>Ich habe erkannt, dass Du ${ios ? "ein iPhone" : "ein Android-Handy"} hast. So spielst Du im Vollbild, ohne Browserleiste:</p>${fremd}${VB.schritte(VBG.weg)}`
     + `<p class="small muted">${ios ? "Danach SQUIZZZzZ über das neue Symbol auf dem Home-Bildschirm öffnen und dort Deinen Namen wählen." : "Danach SQUIZZZzZ über das neue Symbol auf dem Startbildschirm öffnen."}</p></section>`;
 }
+/**
+ * Namensliste schwebt einmal sanft herein (von links, gestaffelt, weich abgebremst), sobald sie zum ersten Mal zu sehen ist:
+ * gleich beim Aufbau oder, solange die Begrüßung läuft, wenn sie ausblendet. Nur transform und opacity, das schafft jedes Handy
+ * ohne Ruckeln. Spätere Änderungen (jemand wählt seinen Namen) malen ohne Bewegung neu.
+ */
+let namenAb = 0;
+function schwebeNamen() {
+  const n = $("#screen .namen"); if (!n) return;
+  // Wird die Liste während der Bewegung neu gemalt (etwa weil die Teams nachkommen), läuft sie an derselben Stelle weiter
+  if (!namenAb) namenAb = performance.now();
+  const t = performance.now() - namenAb; if (t > 2200) return;
+  n.style.setProperty("--t", Math.round(t) + "ms"); [...n.children].forEach((b, i) => b.style.setProperty("--i", Math.min(i, 14))); n.classList.add("rein");
+}
 function namen(fehler) {
   const knopf = ([id, r]) => { const weg = !!z.claims[id]; return `<button type="button" class="name" data-pid="${id}" ${weg ? "disabled" : ""}><span>${esc(r.name)}</span>${weg ? `<small>schon da</small>` : ""}</button>`; };
   // Nur alphabetisch, ohne Teams: so findet man den eigenen Namen am schnellsten
   const alle = Object.entries(z.roster).sort((a, b) => a[1].name.localeCompare(b[1].name, "de"));
   const html = alle.length ? `<div class="namen">${alle.map(knopf).join("")}</div>` : "";
-  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler, vbZu]), html: seite(`${MARKE}<h1 class="gross">Willkommen!</h1>${fehler}${vollbildKarte("namen")}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es misterQ.</p>`) };
+  return { key: "namen" + JSON.stringify([z.roster, z.claims, z.fehler, vbZu]), html: seite(`${MARKE}<h1 class="gross">Willkommen!</h1>${fehler}${vollbildKarte("namen")}<p class="muted">Wähl Deinen Namen aus.</p>${html || `<p class="muted">Noch keine Namen eingetragen.</p>`}<p class="small muted">Fehlt Dein Name oder ist er schon vergeben? Sag es misterQ.</p>`, "namenseite") };
 }
 function foyer(kopfz, me, tm) {
   const f = z.pub.foyer || {}, zeigen = f.teams !== false;

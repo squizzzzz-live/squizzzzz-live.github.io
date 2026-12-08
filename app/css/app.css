@@ -152,3 +152,4 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 /* Teamkarte unten: Spieler hinzufügen links, Team löschen rechts (rötlich, damit man es nicht mit Spieler-✕ verwechselt) */
 .tfuss { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .tweg { display: inline-flex; align-items: center; gap: 6px; color: #FFB4B4; } .tweg:hover { color: #FF8A8A; }
+.pfad { font-weight: 800; color: var(--t, #F4F5FF); white-space: nowrap; } .pfad i { font-style: normal; padding: 1px 7px; border-radius: 6px; background: rgba(255,178,85,.18); color: #FFB255; }

@@ -64,8 +64,8 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Spieler gespeichert', sp.players.map((p) => `${p.name}:${p.team}${p.fehlt ? '-' : ''}`).join() === 'Anna:t1,Ben:t1,Carla:t2,Dora:t2,Emil:t2-', JSON.stringify(sp.players));
   ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
   ok('Kein Begrüßungstext und kein Lauftext mehr', (await pult.locator('[data-i=gruss], [data-i=lauftext]').count()) === 0);
-  ok('WLAN nicht mehr unter Spieler', (await pult.locator('[data-i=wlanname]').count()) === 0 && (await text()).includes('unter Technik'));
-  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#ueberblick')).includes('23 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && !(await pult.innerText('#bildinfo')).includes('Wappen fehlt') && (await pult.locator('#ueberblick [data-a=wappenneu]').count()) === 1 && (await pult.locator('#bildinfo [data-a=wappenneu]').count()) === 0, await pult.innerText('#bildinfo'));
+  ok('WLAN nicht mehr unter Spieler', (await pult.locator('[data-i=wlanname]').count()) === 0 && !(await text()).includes('unter Technik'));
+  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#ueberblick')).includes('23 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('06 / Abend / 23 Teams / Wappen') && !(await pult.innerText('#bildinfo')).includes('Bilder zwischen den Runden') && !(await pult.innerText('#bildinfo')).includes('Wappen fehlt') && (await pult.locator('#ueberblick [data-a=wappenneu]').count()) === 1 && (await pult.locator('#bildinfo [data-a=wappenneu]').count()) === 0, await pult.innerText('#bildinfo'));
   ok('Noch zu erledigen nur einmal', (await text()).split('Wappen fehlt: Team Blau').length === 2, await text());
   // Team mit Spielern entfernen: Spieler wandern ins kleinste Team
   await klick('[data-a=teamneu]'); const T3 = await pult.evaluate(() => [...document.querySelectorAll('.tkarte')].pop().dataset.team);
@@ -119,6 +119,8 @@ const ABEND = '_App/Abende/Testabend.json';
   ]) {
     const h = await ctx.newPage(); await h.setViewportSize({ width: 390, height: 844 }); await h.addInitScript((ua) => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), ua); h.on('pageerror', (e) => errs.push(wer + ': ' + e.message));
     await h.goto(B + '/app/handy/?g=TEST&intro=0'); await warte(h, 'Wähl Deinen Namen aus');
+    if (wer === 'ios26') { await h.screenshot({ path: `${__dirname}/shots/live-2a-namen-schwebt.png` }); await h.waitForTimeout(2500); await h.screenshot({ path: `${__dirname}/shots/live-2a-namen.png` }); }
+    if (wer === 'ios26') ok('Einlass: Namen schweben herein', (await h.locator('.namen.rein').count()) === 1 && await h.evaluate(() => getComputedStyle(document.querySelector('.namen .name')).animationName === 'einschweben'), await h.evaluate(() => [document.querySelector('.namen')?.className, document.querySelector('#intro')?.className, document.querySelector('.namen .name') && getComputedStyle(document.querySelector('.namen .name')).animationName].join('|')));
     if (wer === 'ios26') ok('Einlass: Namen nur alphabetisch, Linien sichtbar', JSON.stringify(await h.$$eval('.name span', (l) => l.map((x) => x.textContent))) === JSON.stringify(['Anna', 'Ben', 'Carla', 'Dora']) && (await h.locator('.sc section h2').count()) === 0 && await h.evaluate(() => [...document.querySelectorAll('canvas')].some((c) => c.style.display !== 'none')));
     const t = await h.innerText('.vb').catch(() => '');
     ok(`Vollbild-Anleitung ${wer}`, muss.every((m) => t.includes(m)) && !t.includes(nicht), t);

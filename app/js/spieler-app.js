@@ -1,10 +1,10 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac } from "./mac.js?v=202612082144";
-import { kopf } from "./kopf.js?v=202612082144";
-import { setzeOrdner } from "./ordner.js?v=202612082144";
-import * as A from "./abend-werk.js?v=202612082144";
-import * as S from "./spieler-werk.js?v=202612082144";
-import * as H from "./handybilder.js?v=202612082144";
+import { isMac, mac } from "./mac.js?v=202612082157";
+import { kopf } from "./kopf.js?v=202612082157";
+import { setzeOrdner } from "./ordner.js?v=202612082157";
+import * as A from "./abend-werk.js?v=202612082157";
+import * as S from "./spieler-werk.js?v=202612082157";
+import * as H from "./handybilder.js?v=202612082157";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -52,8 +52,7 @@ function seite(oben) {
   return `<div class="page ab">${kopf("spieler", rechts, `<span class="small muted">${esc(s.x.abend.name)}</span>`)}${oben}
     ${ueberblick(d)}
     <section class="tgrid" aria-label="Teams">${d.teams.map((t) => karte(d, t)).join("")}<button type="button" class="add" data-a="teamneu">+ Team hinzufügen</button></section>
-    <section class="box foyer" aria-label="Foyer"><div class="bhead"><h2>Foyer</h2><span class="small muted">Das zeigen die Handys vor der Show, zwischen den Runden und in der Pause.</span></div>
-      <p class="small muted">Das WLAN für den QR-Code auf der Leinwand trägst Du unter <a href="#technik" style="color:var(--w)">Technik</a> ein.</p>
+    <section class="box foyer" aria-label="Wappen">
       <div id="bildinfo">${bildinfo(d)}</div></section>
     <p class="help">Spieler ziehst Du mit der Maus in ein anderes Team. „Fehlt heute“ nimmt einen Spieler aus der Wertung, ohne ihn zu löschen; die Gewichtung rechnet dann mit der kleineren Teamgröße. Am Abend wählen sich die Spieler mit ihrem Namen ein. Kommt jemand unerwartet dazu, legst Du ihn hier an.</p></div>`;
 }
@@ -62,8 +61,13 @@ function bildinfo(d) {
   const b = s.bilder; if (!b) return `<p class="small muted">Prüfe Handy-Bilder und Wappen …</p>`;
   const opt = (v, t) => `<option value="${esc(v)}" ${(d.foyer.ordner || "") === v ? "selected" : ""}>${esc(t)}</option>`;
   const wahl = `<label class="lab">Event-Ordner für die Teamwappen<select class="inp" data-i="eventordner">${opt("", b.auto ? `Automatisch: ${b.auto}` : "Automatisch: keiner passt zum Namen des Abends")}${b.ordnerListe.map((o) => opt(o, o)).join("")}</select></label>`;
-  const std = `${b.std.SQUIZZZzZ.length} SQUIZZZzZ- und ${b.std.Staff.length} Staff-Bilder aus „${H.HANDYBILDER.split("/").pop()}“`;
-  return `<div class="lab"><b>Bilder zwischen den Runden</b><span class="small muted">Nach jeder Runde zeigen die Handys reihum diese Bilder. ${esc(std)}.</span></div>${wahl}${!b.ordner ? `<p class="warn">Kein Event-Ordner gefunden. Bitte oben wählen, sonst fehlen die Wappen.</p>` : `<p class="small muted">Wappen liegen in „${esc(b.wdir)}“, Dateiname wie der Teamname. Das Pult schaut nach, sobald Du ins Fenster zurückkommst.</p>`}`;
+  return `${wahl}${!b.ordner ? `<p class="warn">Kein Event-Ordner gefunden. Bitte oben wählen, sonst fehlen die Wappen.</p>` : `<p class="small muted">Wappen liegen in ${wappenPfad(b)}, Dateiname wie der Teamname.</p>`}`;
+}
+/** Ablageort kurz: 06 / ‹Abend› / 23 Teams / Wappen (der Abend-Ordner steht schon in der Auswahl darüber). */
+function wappenPfad(b) {
+  const teile = b.wdir.split("/"), i = teile.indexOf(b.ordner.split("/").pop());
+  const rest = i >= 0 ? teile.slice(i + 1) : [teile.pop()];
+  return `<span class="pfad">06 / <i>Abend</i> / ${rest.map(esc).join(" / ")}</span>`;
 }
 let bilderLauf = 0;
 async function ladeBilder() {
