@@ -129,6 +129,10 @@ const ABEND = '_App/Abende/Testabend.json';
     await h.close();
   }
   ok('Foyer zeigt Team, ohne Gruß und Lauftext', (await text(handys.Dora)).includes('Team Blau') && (await handys.Dora.locator('.gruss, .lauf').count()) === 0);
+  { const D = handys.Dora; ok('Foyer: Linien und „Nicht Du?“ im Einlass', await D.evaluate(() => [...document.querySelectorAll('canvas')].some((c) => c.style.display !== 'none')) && (await D.locator('[data-a=nichtich]').count()) === 1 && (await D.innerText('[data-a=nichtich]')).includes('Nicht Dora?'));
+    await D.click('[data-a=nichtich]'); ok('„Nicht Du?“ fragt nach', await D.isVisible('#nichtich') && (await D.innerText('#nichtich')).includes('Namen freigeben'));
+    await D.screenshot({ path: `${__dirname}/shots/live-2c-nichtich.png` }); await D.click('[data-ni=nein]'); ok('Abbrechen behält den Namen', !(await D.isVisible('#nichtich')) && (await text(D)).includes('Hallo Dora'));
+    await D.screenshot({ path: `${__dirname}/shots/live-2c-foyer.png` }); }
   await shot(handys.Anna, '2-foyer');
   // Handy nach Entwurf: alle Teams mit Logo und Spielern, eigenes Team zuerst; nichts ragt seitlich heraus
   ok('Foyer zeigt alle Teams', (await handys.Anna.locator('.tk').count()) === 2 && (await handys.Anna.innerText('.tk.meins')).includes('Team Orange') && (await text(handys.Anna)).includes('Carla'), await text(handys.Anna));

@@ -1,17 +1,18 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612082157";
-import * as L from "./live.js?v=202612082157";
-import { startRibbons } from "../../js/ribbons.js?v=202612082157";
-import { startLinien } from "./linien.js?v=202612082157";
-import * as VB from "./vollbild.js?v=202612082157";
+import { auth, db } from "./fb.js?v=202612082213";
+import * as L from "./live.js?v=202612082213";
+import { startRibbons } from "../../js/ribbons.js?v=202612082213";
+import { startLinien } from "./linien.js?v=202612082213";
+import * as VB from "./vollbild.js?v=202612082213";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const MARKE = `<span class="marke"><img class="logo" src="../img/brand-logo-handy.png" alt="SQUIZZZzZ"></span>`;
-const WORT = `<span class="word" role="img" aria-label="SQUIZZZzZ"><i>SQU</i><u>IZ</u><b>ZZzZ</b></span>`;
+// Kopfzeile: dasselbe Handy-Logo wie in der Begrüßung (schon geladen, kostet nichts extra), nur klein
+const KOPFLOGO = `<span class="word marke klein"><img class="klogo" src="../img/brand-logo-handy.png" alt="SQUIZZZzZ"></span>`;
 // Neu laden: holt Seite und Version frisch vom Server (die App auf dem Home-Bildschirm hat keinen Neu-laden-Knopf)
 /**
  * Neue Version laden. Ein bloßes reload() liefert in der Home-Bildschirm-App auf dem iPhone oft die alte Seite aus dem
@@ -84,7 +85,7 @@ function male() {
   // Teams und eigener Name stecken in Kopfzeile und Namensliste; kommen sie später an als die Namen, muss neu gemalt werden
   const key = k + "|" + JSON.stringify([z.teams, z.roster[ich()]?.name ?? null]);
   // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und die Ansicht springt
-  if (key !== alt) { el.innerHTML = html; el.dataset.key = key; linien.zeige(k.startsWith("namen")); if (!$("#intro:not(.weg)")) schwebeNamen(); }
+  if (key !== alt) { el.innerHTML = html; el.dataset.key = key; linien.zeige(k.startsWith("namen") || k.startsWith("foyer")); if (!$("#intro:not(.weg)")) schwebeNamen(); }
   nach?.();
   if (z.pub.phase === "frage") { $("#neuversion")?.remove(); intro.ende(); }
 }
@@ -96,7 +97,7 @@ function ansicht() {
   if (!pid || !z.roster[pid]) { praesenz = false; return namen(fehler); }
   if (!praesenz) { praesenz = true; const r = ref(db, `live/${code}/presence/${z.uid}`); onDisconnect(r).remove(); set(r, true).catch(() => { praesenz = false; }); }
   const p = z.pub, me = z.roster[pid], tm = z.teams[me.team];
-  const kopfz = `<header class="hk">${WORT}<span class="ichbin"><i style="background:${esc(tm?.farbe || "#888")}"></i>${esc(me.name)}</span></header>`;
+  const kopfz = `<header class="hk">${KOPFLOGO}<span class="ichbin"><i style="background:${esc(tm?.farbe || "#888")}"></i>${esc(me.name)}</span></header>`;
   if (p.phase === "frage" && p.q) return frage(kopfz, pid);
   if (p.phase === "titel") { const tb = titelbild(p); return { key: "titel" + p.runde?.titel + (tb ? "-bild" : ""), html: tb ? seite(`<img class="tvoll" src="${tb}" alt="${esc(p.runde?.titel)}">`, "titelvoll") : seite(`${kopfz}<div class="mitte"><span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p></div>`) }; }
   if (p.phase === "ende") return { key: "ende", html: seite(`${kopfz}<div class="mitte"><h1 class="gross">Danke fürs Mitspielen!</h1><p class="muted">Bis zum nächsten SQUIZZZzZ.</p></div>`) };
@@ -156,11 +157,13 @@ function namen(fehler) {
 }
 function foyer(kopfz, me, tm) {
   const f = z.pub.foyer || {}, zeigen = f.teams !== false;
+  // Falsch getippt? Während des Einlasses (vor der ersten Runde) kann jeder seinen Namen selbst wieder freigeben; danach nur misterQ im Pult
+  const einlass = z.pub.leinwand?.vorfilm === true;
   const liste = Object.entries(z.teams).sort((a, b) => (b[0] === me.team) - (a[0] === me.team) || a[1].name.localeCompare(b[1].name, "de"));
   const karte = ([tid, t]) => { const mit = Object.values(z.roster).filter((r) => r.team === tid).map((r) => r.name).sort((a, b) => a.localeCompare(b, "de"));
     return `<li class="tk ${tid === me.team ? "meins" : ""}" style="--tf:${esc(t.farbe)}">${z.pub.wappen?.[tid] && holeBild(z.pub.wappen[tid]) ? `<img class="tlogo twappen" src="${bild[z.pub.wappen[tid]]}" alt="">` : `<span class="tlogo" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}" aria-hidden="true">${esc(kuerzel(t.name))}</span>`}<span class="tinfo"><b>${esc(t.name)}</b><span>${mit.map((n) => n === me.name && tid === me.team ? `<em>${esc(n)}</em>` : esc(n)).join(" · ")}</span></span></li>`; };
   const teams = zeigen && liste.length ? `<ul class="teams" aria-label="Teams">${liste.map(karte).join("")}</ul>` : "";
-  return { key: "foyer" + JSON.stringify([f, me, tm, z.roster, Object.values(z.pub.wappen || {}).map((k) => !!bild[k]), vbZu]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${teams}${vollbildKarte("foyer")}</div>`) };
+  return { key: "foyer" + JSON.stringify([f, me, tm, einlass, z.roster, Object.values(z.pub.wappen || {}).map((k) => !!bild[k]), vbZu]), html: seite(`${kopfz}<div class="foyer"><span class="kick">Willkommen</span><h1 class="gross">Hallo ${esc(me.name)}!</h1>${tm ? `<p class="team" style="--tf:${esc(tm.farbe)}">Du spielst im ${esc(/^team\b/i.test(tm.name) ? tm.name : "Team " + tm.name)}</p>` : ""}${einlass ? `<button type="button" class="nichtich" data-a="nichtich">Nicht ${esc(me.name)}? Namen wieder freigeben</button>` : ""}${teams}${vollbildKarte("foyer")}</div>`) };
 }
 /** Teamlogo als Platzhalter wie im Pult: zwei Buchstaben ohne „Team“. */
 const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 2).toUpperCase() || "?";
@@ -265,6 +268,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (b.dataset.a === "vbzu" || b.dataset.a === "vbauf") { vbZu = b.dataset.a === "vbzu"; try { sessionStorage.setItem("sqz-vb-zu", vbZu ? "1" : "0"); } catch { /* privat */ } return male(); }
+  if (b.dataset.a === "nichtich") return nichtIch();
   if (b.dataset.a === "neuladen") { b.disabled = true; b.textContent = "Lädt …"; return neuLaden(); }
   if (b.dataset.wert) return sende(b.dataset.wert);
   if (b.dataset.buzz !== undefined) return buzz();
@@ -275,6 +279,19 @@ document.addEventListener("click", async (e) => {
   if (b.dataset.senden === "zahl" && eingabe.zahl) return sende(eingabe.zahl);
   if (b.dataset.senden === "folge") return sende(eingabe.folge.join(","));
 });
+/** „Nicht Du?“: nachfragen, dann den eigenen Namen freigeben (die Regeln erlauben nur das Löschen des eigenen Eintrags). Danach wieder die Namensliste. */
+function nichtIch() {
+  const pid = ich(), name = z.roster[pid]?.name; if (!pid || $("#nichtich")) return;
+  const d = document.createElement("div"); d.id = "nichtich"; d.className = "pop"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "nichtich-t");
+  d.innerHTML = `<div class="popk"><h2 id="nichtich-t">Du bist nicht ${esc(name)}?</h2><p class="muted">Dann gib den Namen wieder frei und wähl Deinen eigenen. ${esc(name)} kann sich danach selbst einwählen.</p><button type="button" class="prim breit" data-ni="ja">Namen freigeben</button><button type="button" class="leise" data-ni="nein">Doch, ich bin ${esc(name)}</button></div>`;
+  document.body.append(d);
+  d.addEventListener("click", async (e) => {
+    const k = e.target.closest("[data-ni]")?.dataset.ni; if (!k && e.target !== d) return;
+    d.remove(); if (k !== "ja") return;
+    try { await set(ref(db, `live/${code}/claims/${pid}`), null); set(ref(db, `live/${code}/presence/${z.uid}`), null).catch(() => {}); praesenz = false; namenAb = 0; }
+    catch { z.fehler = "Das hat nicht geklappt. Sag es misterQ."; male(); }
+  });
+}
 // Neue Version: als Fenster melden, nie während einer Frage. „Später“ fragt erst wieder, wenn die App neu nach vorn kommt.
 const meins = document.querySelector('meta[name="sqz-build"]').content;
 let spaeter = false;
