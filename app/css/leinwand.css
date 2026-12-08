@@ -1,4 +1,4 @@
-/* Leinwand (Beamer, 16:9): bewegte Linien als Grund (linien.js), darüber Vorfilm oder Grundbild. Größen in vw, damit es auf jeder Auflösung gleich aussieht. */
+/* Leinwand (Beamer, 16:9): bewegte Linien als Grund (linien.js), darüber Einlass-Schleife oder Grundbild. Größen in vw, damit es auf jeder Auflösung gleich aussieht. */
 :root { --o: #FF8E00; --bg: #060945; --c: #0B106C; --t: #F4F5FF; --m: rgba(244,245,255,.72); --w: #FFB255; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); font-family: Avenir, "Nunito Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; cursor: none; }

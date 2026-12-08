@@ -23,8 +23,8 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
   const meile = (l) => page.evaluate((l) => [...document.querySelectorAll('.mile li')].find((x) => x.querySelector('b').textContent === l)?.querySelector('.t,input')?.[document.querySelectorAll('.x').length ? '' : 'textContent'] ?? null, l);
   await start(); ok('leer', (await text()).includes('Welcher Abend?') && !fs.existsSync(NEU));
   await page.fill('#neuname', 'smakfullt!'); await page.press('#neuname', 'Enter'); await warte(150); await ruhe();
-  ok('angelegt', fs.existsSync(P)); ok('Code', json().code === 'SMAK'); ok('Rahmen', (await zeilen('start')).join() === 'Vorfilm,Start the Show,Begrüßung,Lissis Auftrittslied'); ok('Finale', (await zeilen('finale')).join() === 'Money Bag,Lissi verabschiedet sich,Siegerverkündung'); await shot('1-neu', true);
-  ok('Jovis-Film da', await page.$eval('.blk[data-v=p0]', (e) => e.textContent.includes('bereit'))); ok('Vorfilm fehlt', await page.$eval('.blk[data-v=f0]', (e) => e.textContent.includes('Film zuordnen')));
+  ok('angelegt', fs.existsSync(P)); ok('Code', json().code === 'SMAK'); ok('Rahmen', (await zeilen('start')).join() === 'Einlass,Start the Show,Begrüßung,Lissis Auftrittslied'); ok('Finale', (await zeilen('finale')).join() === 'Money Bag,Lissi verabschiedet sich,Siegerverkündung'); await shot('1-neu', true);
+  ok('Jovis-Film da', await page.$eval('.blk[data-v=p0]', (e) => e.textContent.includes('bereit'))); ok('Einlass braucht keinen Film', await page.$eval('.blk[data-v=f0]', (e) => !e.textContent.includes('Film zuordnen')));
   // Runden
   await klick('[data-a=katalog][data-v=h1]'); await page.fill('#spielsuche', 'dalli'); ok('Suche behält Cursor', await page.evaluate(() => document.activeElement.id === 'spielsuche')); ok('ein Spiel', (await page.$$('.game')).length === 1); await shot('2-katalog');
   await klick('[data-a=spiel]'); ok('fünf Decks', (await page.$$('[data-a=deck]')).length === 5); await page.click('[data-a=deck]:has-text("Around the World")'); await warte(); await shot('3-runde'); ok('eingefügt', (await zeilen('h1')).join() === 'Dalli-SQUIZZZzZ'); let t = await text();

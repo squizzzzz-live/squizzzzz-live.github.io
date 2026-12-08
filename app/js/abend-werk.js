@@ -17,7 +17,7 @@ export const SECS = [
 
 /** Rahmen eines neuen Abends (Entwurf, abgestimmt mit Martin). */
 export const RAHMEN = [
-  { id: "f0", sec: "start", type: "film", title: "Vorfilm", sub: "Beginn der Veranstaltung", dur: 0, rahmen: true, vorfilm: true },
+  { id: "f0", sec: "start", type: "film", title: "Einlass", sub: "Leinwand-Schleife bis zum Start", dur: 0, rahmen: true, vorfilm: true }, // „vorfilm“ bleibt als Kennzeichen, damit alte Abende passen
   { id: "f1", sec: "start", type: "film", title: "Start the Show", sub: "Anfangstrailer", dur: 3, rahmen: true },
   { id: "m1", sec: "start", type: "mod", title: "Begrüßung", sub: "Moderation durch misterQ", dur: 5, rahmen: true },
   { id: "f2", sec: "start", type: "film", title: "Lissis Auftrittslied", sub: "Erster Auftritt von Lissi", dur: 3, rahmen: true },
@@ -41,7 +41,11 @@ export async function abende() {
   }
   return { liste: liste.sort((a, b) => String(b.abend.geaendert).localeCompare(String(a.abend.geaendert))), fehler };
 }
-function pruefe(a) { if (a.format !== FORMAT || !Array.isArray(a.blocks)) throw new Error("Unbekanntes Format, die Datei bleibt unberührt."); }
+function pruefe(a) {
+  if (a.format !== FORMAT || !Array.isArray(a.blocks)) throw new Error("Unbekanntes Format, die Datei bleibt unberührt.");
+  // Seit 08.12.2026 heißt der Vorfilm „Einlass“ (kein produzierter Film mehr, sondern die Leinwand-Schleife). Ältere Abende umbenennen.
+  for (const b of a.blocks) if (b.vorfilm && b.title === "Vorfilm") Object.assign(b, { title: "Einlass", sub: "Leinwand-Schleife bis zum Start" });
+}
 
 export const codeAus = (name) => nfc(name).normalize("NFD").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4).padEnd(4, "X");
 
@@ -104,6 +108,7 @@ export function rundenBlock(g, d, id, ziel) {
 
 /** Was an einem Block noch fehlt ("" = bereit). da: Set vorhandener Dateien oder null, solange nicht geprüft. */
 export function warnung(b, kat, da) {
+  if (b.vorfilm) return "";   // Einlass: die Leinwand baut die Schleife selbst, kein Film nötig
   if (b.type === "film") { if (!b.datei) return "Film zuordnen"; return da && !da.has(b.datei) ? "Film nicht gefunden" : ""; }
   if (b.type !== "runde") return "";
   if (b.besonders) return b.besonders;

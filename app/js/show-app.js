@@ -148,7 +148,7 @@ function oeffentlich() {
       if (st.phase === "solved") pub.reveal = { loesung: loesung(f), zusatz: f.zusatz || "" };
     }
   }
-  // Leinwand: vor der ersten Runde läuft der Vorfilm (Lichtlinien, Willkommen, QR-Codes für WLAN und Spiel)
+  // Leinwand: vor der ersten Runde läuft die Einlass-Schleife (Feld heißt weiter „vorfilm“, damit Leinwand und Datenbank passen)
   const gespielt = s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && st.phase !== "intro" && st.phase !== "block")));
   pub.leinwand = { vorfilm: pub.phase === "foyer" && !gespielt, ...(wlan?.name ? { wlan: { name: wlan.name, pass: wlan.pass || "" } } : {}) };
   // Nach einer gespielten Runde zeigen die Handys im Foyer die Diashow (Staff, SQUIZZZzZ, Wappen)
@@ -323,7 +323,7 @@ function seite(oben) {
   const uhr = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   const rechts = `<span class="small muted">${esc(s.x.abend.name)}</span><button type="button" class="qrknopf" data-a="qr" aria-pressed="${!!s.qrGross}" title="QR-Code groß einblenden (Taste Q)">QR</button><span class="code" title="${da.length - on.size} Handys nicht verbunden"><span><i class="pt ${on.size === da.length ? "g" : "w"}"></i>${on.size}/${da.length} Handys · <span id="uhr">${uhr}</span></span><b>${esc(s.code)}</b></span>`;
   const leiste = `<nav class="leiste" aria-label="Ablauf">${s.plan.map((x, k) => `<button type="button" data-a="sprung" data-v="${k}" class="${k === st.bi && st.phase !== "aus" ? "jetzt" : k < st.bi || st.phase === "aus" ? "war" : ""}" ${k === st.bi ? 'aria-current="step"' : ""} title="${esc(x.block.title)}">${k < st.bi || st.phase === "aus" ? "✓ " : ""}${esc(x.block.title)}</button>`).join("")}</nav>`;
-  const art2 = runde ? `RUNDE ${nrRunde} VON ${alleRunden}${art ? " · " + art.toUpperCase() : ""}${inFrage ? ` · FRAGE ${st.qi + 1} VON ${e.fragen.length}` : ""}` : st.phase === "aus" ? "ENDE" : "RAHMEN · " + ({ film: "FILM", mod: "MODERATION", pause: "PAUSE", sieger: "SIEGERVERKÜNDUNG" }[b.type] || "");
+  const art2 = runde ? `RUNDE ${nrRunde} VON ${alleRunden}${art ? " · " + art.toUpperCase() : ""}${inFrage ? ` · FRAGE ${st.qi + 1} VON ${e.fragen.length}` : ""}` : st.phase === "aus" ? "ENDE" : "RAHMEN · " + (b.vorfilm ? "EINLASS" : { film: "FILM", mod: "MODERATION", pause: "PAUSE", sieger: "SIEGERVERKÜNDUNG" }[b.type] || "");
   const stepper = (k, label) => `<span class="stp"><span>${label}</span><button type="button" data-a="minus" data-v="${k}" aria-label="${label} weniger">−</button><b>${st[k]}${k === "dauer" ? " s" : ""}</b><button type="button" data-a="plus" data-v="${k}" aria-label="${label} mehr">+</button></span>`;
   // Zeit: vor dem Start und auch während der Countdown läuft (Handys und Pult rechnen sofort neu)
   const zeitStellbar = st.phase === "show" || (st.phase === "time" && !st.zu);
