@@ -1,10 +1,10 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac } from "./mac.js?v=202612082126";
-import { kopf } from "./kopf.js?v=202612082126";
-import { setzeOrdner } from "./ordner.js?v=202612082126";
-import * as A from "./abend-werk.js?v=202612082126";
-import * as S from "./spieler-werk.js?v=202612082126";
-import * as H from "./handybilder.js?v=202612082126";
+import { isMac, mac } from "./mac.js?v=202612082138";
+import { kopf } from "./kopf.js?v=202612082138";
+import { setzeOrdner } from "./ordner.js?v=202612082138";
+import * as A from "./abend-werk.js?v=202612082138";
+import * as S from "./spieler-werk.js?v=202612082138";
+import * as H from "./handybilder.js?v=202612082138";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -65,7 +65,7 @@ function bildinfo(d) {
   const opt = (v, t) => `<option value="${esc(v)}" ${(d.foyer.ordner || "") === v ? "selected" : ""}>${esc(t)}</option>`;
   const wahl = `<label class="lab">Event-Ordner für die Teamwappen<select class="inp" data-i="eventordner">${opt("", b.auto ? `Automatisch: ${b.auto}` : "Automatisch: keiner passt zum Namen des Abends")}${b.ordnerListe.map((o) => opt(o, o)).join("")}</select></label>`;
   const std = `${b.std.SQUIZZZzZ.length} SQUIZZZzZ- und ${b.std.Staff.length} Staff-Bilder aus „${H.HANDYBILDER.split("/").pop()}“`;
-  return `<div class="lab"><b>Bilder zwischen den Runden</b><span class="small muted">Nach jeder Runde zeigen die Handys reihum diese Bilder. ${esc(std)}.</span></div>${wahl}${!b.ordner ? `<p class="warn">Kein Event-Ordner gefunden. Bitte oben wählen, sonst fehlen die Wappen.</p>` : `<p class="small muted">Wappen liegen in „${esc(b.wdir)}“, Dateiname wie der Teamname. Das Pult schaut nach, sobald Du ins Fenster zurückkommst.</p>`}<div class="row"><button type="button" class="quiet o" data-a="wappenneu">Wappen neu prüfen</button></div>`;
+  return `<div class="lab"><b>Bilder zwischen den Runden</b><span class="small muted">Nach jeder Runde zeigen die Handys reihum diese Bilder. ${esc(std)}.</span></div>${wahl}${!b.ordner ? `<p class="warn">Kein Event-Ordner gefunden. Bitte oben wählen, sonst fehlen die Wappen.</p>` : `<p class="small muted">Wappen liegen in „${esc(b.wdir)}“, Dateiname wie der Teamname. Das Pult schaut nach, sobald Du ins Fenster zurückkommst.</p>`}`;
 }
 let bilderLauf = 0;
 async function ladeBilder() {
@@ -77,10 +77,11 @@ async function ladeBilder() {
   const el = app.querySelector("#bildinfo"); if (el) el.innerHTML = bildinfo(sp());
 }
 function ueberblick(d) {
+  const fehlen = s.bilder && d.teams.some((t) => !s.bilder.wappen[t.id]);
   const da = d.players.filter((p) => !p.fehlt), todo = [...S.offen(d), ...(s.bilder ? d.teams.filter((t) => !s.bilder.wappen[t.id]).map((t) => `Wappen fehlt: ${t.name}${s.bilder.wdir ? ` (${s.bilder.wdir.split("/").slice(-2).join("/")}/${t.name}.png)` : ""}`) : [])];
   const zahlen = [[String(da.length), d.players.length !== da.length ? `Spieler da, ${d.players.length - da.length} fehlt heute` : "Spieler"], [String(d.teams.length), "Teams"]];
   return `<section class="ab4" id="ueberblick" aria-label="Überblick">${zahlen.map(([v, l]) => `<div class="box stat"><b>${v}</b><span>${esc(l)}</span></div>`).join("")}
-      <div class="box s2"><h2>Noch zu erledigen</h2>${todo.length ? `<ul class="todo">${todo.map((t) => `<li><span class="warn">! </span>${esc(t)}</li>`).join("")}</ul>` : `<p class="okt">Alles bereit.</p>`}</div></section>`;
+      <div class="box s2"><h2>Noch zu erledigen</h2>${todo.length ? `<ul class="todo">${todo.map((t) => `<li><span class="warn">! </span>${esc(t)}</li>`).join("")}</ul>` : `<p class="okt">Alles bereit.</p>`}${fehlen ? `<button type="button" class="quiet o" data-a="wappenneu">Wappen neu prüfen</button>` : ""}</div></section>`;
 }
 const kuerzel = (t) => esc((t.name.replace(/^Team\s+/i, "") || "?").slice(0, 2).toUpperCase());
 function karte(d, t) {

@@ -65,7 +65,7 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
   await pult.fill('[data-i=lauftext]', 'Testlauftext'); await pult.waitForTimeout(1200); ok('Foyer gespeichert', json(ABEND).spieler.foyer.lauftext === 'Testlauftext', JSON.stringify(json(ABEND).spieler.foyer));
   ok('WLAN nicht mehr unter Spieler', (await pult.locator('[data-i=wlanname]').count()) === 0 && (await text()).includes('unter Technik'));
-  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#ueberblick')).includes('23 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && !(await pult.innerText('#bildinfo')).includes('Wappen fehlt') && (await pult.locator('[data-a=wappenneu]').count()) === 1, await pult.innerText('#bildinfo'));
+  ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#ueberblick')).includes('23 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && !(await pult.innerText('#bildinfo')).includes('Wappen fehlt') && (await pult.locator('#ueberblick [data-a=wappenneu]').count()) === 1 && (await pult.locator('#bildinfo [data-a=wappenneu]').count()) === 0, await pult.innerText('#bildinfo'));
   ok('Noch zu erledigen nur einmal', (await text()).split('Wappen fehlt: Team Blau').length === 2, await text());
   // Team mit Spielern entfernen: Spieler wandern ins kleinste Team
   await klick('[data-a=teamneu]'); const T3 = await pult.evaluate(() => [...document.querySelectorAll('.tkarte')].pop().dataset.team);
