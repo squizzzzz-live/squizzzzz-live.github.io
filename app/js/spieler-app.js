@@ -1,10 +1,10 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac } from "./mac.js?v=202612082115";
-import { kopf } from "./kopf.js?v=202612082115";
-import { setzeOrdner } from "./ordner.js?v=202612082115";
-import * as A from "./abend-werk.js?v=202612082115";
-import * as S from "./spieler-werk.js?v=202612082115";
-import * as H from "./handybilder.js?v=202612082115";
+import { isMac, mac } from "./mac.js?v=202612082126";
+import { kopf } from "./kopf.js?v=202612082126";
+import { setzeOrdner } from "./ordner.js?v=202612082126";
+import * as A from "./abend-werk.js?v=202612082126";
+import * as S from "./spieler-werk.js?v=202612082126";
+import * as H from "./handybilder.js?v=202612082126";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -88,11 +88,11 @@ function karte(d, t) {
   const init = kuerzel(t), schrift = S.DUNKLE_SCHRIFT.has(t.farbe) ? "#060945" : "#F4F5FF";
   const zahl = alle.length === da.length ? `${alle.length} Spieler, Wertung mit ${da.length}` : `${alle.length} Spieler, ${alle.length - da.length} fehlt heute, Wertung mit ${da.length}`;
   return `<div class="tkarte" data-team="${t.id}" style="border-top-color:${rand}">
-    <div class="trow"><span class="tlogo" style="background:${t.farbe};color:${schrift}" aria-hidden="true">${init}</span><input class="inp tname" data-i="tname" data-v="${t.id}" value="${esc(t.name)}" aria-label="Teamname"><button type="button" class="zu" data-a="teamweg" data-v="${t.id}" aria-label="Team ${esc(t.name)} entfernen" title="Team entfernen">✕</button></div>
+    <div class="trow"><span class="tlogo" style="background:${t.farbe};color:${schrift}" aria-hidden="true">${init}</span><input class="inp tname" data-i="tname" data-v="${t.id}" value="${esc(t.name)}" aria-label="Teamname"></div>
     <div class="swatches" role="group" aria-label="Teamfarbe">${S.FARBEN.map(([c, n]) => `<button type="button" class="sw" data-a="farbe" data-v="${t.id}" data-c="${c}" aria-label="Teamfarbe ${n}" aria-pressed="${t.farbe === c}" style="background:${c}"></button>`).join("")}</div>
     <span class="small muted">${zahl}</span>
     <ul class="spl">${alle.map((p) => `<li class="spz ${p.fehlt ? "fehlt" : ""}" draggable="true" data-p="${p.id}"><span class="griff" aria-hidden="true">⠿</span><input class="inp" data-i="pname" data-v="${p.id}" value="${esc(p.name)}" placeholder="Name" aria-label="Name"><button type="button" class="chip2" data-a="fehlt" data-v="${p.id}" aria-pressed="${!!p.fehlt}">fehlt heute</button><button type="button" class="zu" data-a="pweg" data-v="${p.id}" aria-label="${esc(p.name || "Spieler")} entfernen">✕</button></li>`).join("")}</ul>
-    <button type="button" class="quiet o" data-a="pneu" data-v="${t.id}">+ Spieler hinzufügen</button></div>`;
+    <div class="tfuss"><button type="button" class="quiet o" data-a="pneu" data-v="${t.id}">+ Spieler hinzufügen</button><button type="button" class="quiet tweg" data-a="teamweg" data-v="${t.id}" aria-label="Team ${esc(t.name)} löschen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Team löschen</button></div></div>`;
 }
 
 // ---------- Bedienen ----------
@@ -101,7 +101,7 @@ const TUN = {
   teamweg: (v) => {
     const d0 = sp(), t = d0.teams.find((x) => x.id === v), n = d0.players.filter((p) => p.team === v).length;
     if (n && d0.teams.length < 2) { s.fehler = "Das letzte Team kann nicht entfernt werden, solange es Spieler hat."; return zeichne(); }
-    if (!confirm(n ? `Team „${t.name}“ entfernen?\n\nSeine ${n} Spieler werden gleichmäßig auf die anderen Teams verteilt. Danach kannst Du sie noch mit der Maus umsetzen.` : `Team „${t.name}“ entfernen?`)) return;
+    if (!confirm(n ? `Team „${t.name}“ löschen?\n\nSeine ${n} Spieler werden gleichmäßig auf die anderen Teams verteilt. Danach kannst Du sie noch mit der Maus umsetzen.` : `Team „${t.name}“ löschen?`)) return;
     aendere((d) => { S.entferneTeam(d, v); });
     ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); });
   },
