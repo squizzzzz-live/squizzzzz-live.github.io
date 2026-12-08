@@ -134,6 +134,7 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .ff { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; border-radius: 14px; background: var(--f); }
 .ff > span { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--m); }
 .ff > div { height: 50px; overflow-y: auto; font-size: 17px; line-height: 1.45; overflow-wrap: anywhere; }
+.ff.mod > div { height: 135px; font-size: 19px; white-space: pre-line; }
 .ff.loes > div { height: 36px; } .ff.loes b { font-size: 26px; line-height: 1.3; color: var(--g); }
 .steuer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 44px; }
 .handy { padding-bottom: 18px; }

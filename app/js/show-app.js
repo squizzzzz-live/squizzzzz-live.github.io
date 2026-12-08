@@ -245,14 +245,22 @@ const GRENZE = { pts: [0, 50, 1], speed: [0, 50, 1], dauer: [5, 180, 5] };
 function stelle(k, r) { const [a, b, d] = GRENZE[k]; const v = Math.min(b, Math.max(a, s.st[k] + r * d)); if (v === s.st[k]) return; s.st = { ...s.st, [k]: v }; zeichne(); veroeffentliche(); }
 
 // ---------- Was gerade passiert ----------
+/** Moderationstext für Blöcke ohne Frage: Rahmenblock aus dem Abendplan, Runde aus dem Fragenmanager (An- und Abmoderation). */
+function modText(e, phase) {
+  if (!e) return "";
+  const m = e.w?.block?.moderation || {};
+  if (phase === "intro") return [m.anmoderation, m.regeln && "Regeln: " + m.regeln].filter(Boolean).join("\n\n");
+  if (phase === "end") return m.abmoderation || "";
+  return e.block?.moderation || "";
+}
 function info() {
   const st = s.st, e = eintrag(), b = e?.block, f = frage(), p = st.phase, n = e?.fragen?.length || 0, nr = st.qi + 1;
   const wer = (pid) => spieler(pid)?.name || "?";
   if (p === "aus") return { nr: "✓", titel: "Ende der Show", hilfe: "Alle Blöcke sind gespielt.", handy: ["Ende", "Danke fürs Mitspielen."] };
-  if (p === "block") return { nr: { film: "▶", mod: "🎤", pause: "☕" }[b.type] || "•", titel: b.title, hilfe: (b.sub ? b.sub + ". " : "") + "Filme und Töne kommen später dazu. WEITER geht zum nächsten Block.", handy: ["Foyer", "Begrüßung, Lauftext und Teams."] };
+  if (p === "block") return { nr: { film: "▶", mod: "🎤", pause: "☕" }[b.type] || "•", titel: b.title, hilfe: (b.sub ? b.sub + ". " : "") + "WEITER geht zum nächsten Block.", handy: ["Foyer", "Begrüßung, Lauftext und Teams."] };
   if (p === "check") { const l = W.sieger(s.sp.teams, s.sp.players, st.pp), gleich = l.length > 1 && Math.abs(l[0].schnitt - l[1].schnitt) < 1e-9; return { nr: "🏆", titel: !l.length ? "Siegerverkündung" : gleich ? "Gleichstand an der Spitze" : "Siegerteam: " + l[0].name, hilfe: "Das sieht nur das Pult. Der Siegerfilm kommt später dazu.", handy: ["Foyer", "Verrät noch nichts."] }; }
   if (e?.fehlt) return { nr: "!", titel: b.title, hilfe: `Diese Runde kann die Show noch nicht spielen (${e.fehlt}). WEITER überspringt sie.`, handy: ["Foyer", ""] };
-  if (p === "intro") return { nr: "1", titel: "Runde: " + b.title, hilfe: `${n} Fragen. Erklärfilm und Titelbild kommen später dazu. Kurz moderieren, dann WEITER.`, handy: ["Titel", "Titel der Runde."] };
+  if (p === "intro") return { nr: "1", titel: "Runde: " + b.title, hilfe: `${n} Fragen. Anmoderieren, dann WEITER.`, handy: ["Titel", "Titel der Runde."] };
   if (p === "end") return { nr: "✓", titel: "Runde beendet", hilfe: "WEITER geht zum nächsten Block.", handy: ["Foyer", "Zwischen den Runden."] };
   if (p === "show") return { nr: "3a", titel: `Frage ${nr} zeigen`, hilfe: "Frage steht auf den Handys, Antworten noch gesperrt. misterQ liest vor.", handy: [`Frage ${nr}`, "Frage sichtbar, Antwortfelder noch gesperrt."] };
   if (p === "time") return { nr: "3b", titel: st.zu ? "Zeit ist um" : "Zeit läuft", hilfe: st.zu ? "Die Antworten sind zu. WEITER zeigt die Lösung." : `Countdown ${st.dauer} s auf den Handys. WEITER schließt vorzeitig und zeigt die Lösung.`, handy: [st.zu ? "Zeit ist um" : "Antworten!", st.zu ? "" : `Countdown ${st.dauer} s läuft.`] };
@@ -329,11 +337,12 @@ function seite(oben) {
   // Fragenkasten: immer dieselben Felder in derselben Größe, auch zwischen den Fragen (dann bleiben sie leer)
   const zst = zustand();
   const ftext = inFrage ? (platzhalter(f.text) ? "" : f.text) : i.titel;
-  const feld = (kl, label, inhalt) => `<div class="ff ${kl}"><span>${label}</span><div>${inhalt ? esc(inhalt) : ""}</div></div>`;
+  const feld = (kl, label, inhalt, leer = "") => `<div class="ff ${kl}"><span>${label}</span><div>${inhalt ? esc(inhalt) : leer ? `<span class="muted small">${esc(leer)}</span>` : ""}</div></div>`;
   const karte = `<section class="schritt fk"><div class="fz"><span class="snr">${esc(inFrage ? String(st.qi + 1) : i.nr)}</span><div class="ftext">${esc(ftext)}</div><div class="status"><b class="pill ${zst.farbe}">${esc(zst.text)}</b><span class="small muted">${zst.unter || ""}</span></div></div>
-    ${feld("hin", inFrage ? "Hinweis zur Frage" : "Hinweis", inFrage ? f.moderation?.stichworte : i.hilfe)}
-    <div class="ff loes"><span>Lösung, nur im Pult</span><div><b>${inFrage ? esc(loesung(f) || "fehlt") : ""}</b></div></div>
-    ${feld("erkl", "Erklärung zur Auflösung", inFrage ? [f.zusatz, f.moderation?.wissen].filter(Boolean).join(" · ") : "")}</section>
+    ${inFrage ? `${feld("hin", "Hinweis zur Frage", f.moderation?.stichworte)}
+    <div class="ff loes"><span>Lösung, nur im Pult</span><div><b>${esc(loesung(f) || "fehlt")}</b></div></div>
+    ${feld("erkl", "Erklärung zur Auflösung", [f.zusatz, f.moderation?.wissen].filter(Boolean).join(" · "))}` : `${feld("hin", "Ablauf", i.hilfe)}
+    ${feld("mod", "Moderation", modText(e, st.phase), "Noch kein Moderationstext. Eintragen im Abendplan beim Block.")}`}</section>
     ${st.phase === "check" ? `<section class="schritt">${rangliste(true)}</section>` : ""}`;
   const buzzRunde = f?.art === "buzzin" && inFrage;
   const knoepfe = `<div class="steuer">${steppers}${zweiTog}${zeitTog}</div><div class="wbar"><button type="button" class="weiter" data-a="weiter" ${nx ? "" : "disabled"}><span>Weiter, Leertaste</span><b>${esc(nx ? kurz({ ...st, ...nx }, st.phase) : st.phase === "buzzed" ? "Erst R oder F" : "Ende der Show")}</b></button>

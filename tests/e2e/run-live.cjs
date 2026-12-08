@@ -133,6 +133,7 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Neu laden über neue Adresse', /[?&]v=999912312359/.test(handys.Anna.url()) && /[?&]g=/.test(handys.Anna.url()), handys.Anna.url());
   ok('Einlass zeigt alle', await warte(pult, '4 von 4 da'), await text());
   await shot(pult, '2-einlass');
+  { const t = await pult.innerText('.fk'); ok('Rahmenblock: nur Ablauf und Moderation, keine Fragefelder', t.includes('MODERATION') && t.includes('ABLAUF') && !t.includes('LÖSUNG') && !t.includes('HINWEIS ZUR FRAGE') && !t.includes('kommen später'), t); }
 
   const weiter = async () => { await pult.keyboard.press(' '); await pult.waitForTimeout(150); };
   const tippe = async (n, sel) => { await handys[n].click(sel); await handys[n].waitForTimeout(80); };
@@ -153,6 +154,7 @@ const ABEND = '_App/Abende/Testabend.json';
   fs.writeFileSync(VJ, '{ "build": "999912312359" }\n'); await vorn(handys.Anna); await handys.Anna.waitForTimeout(800);
   ok('kein Fenster während der Frage', (await handys.Anna.locator('#neuversion').count()) === 0); fs.writeFileSync(VJ, vAlt);
   await shot(handys.Anna, '3-mc');
+  { const t = await pult.innerText('.fk'); ok('Frage: Hinweis, Lösung und Erklärung', t.includes('LÖSUNG') && t.includes('HINWEIS ZUR FRAGE') && t.includes('ERKLÄRUNG ZUR AUFLÖSUNG') && !t.includes('ABLAUF'), t); }
   await tippe('Anna', '[data-wert=B]'); await tippe('Ben', '[data-wert=B]'); await tippe('Carla', '[data-wert=C]');
   ok('Antwort angekommen', await warte(handys.Anna, 'Antwort ist angekommen'));
   ok('Pult zählt', await warte(pult, '3 von 4 geantwortet'), await text());
