@@ -1,9 +1,9 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612080033";
-import * as L from "./live.js?v=202612080033";
-import { startRibbons } from "../../js/ribbons.js?v=202612080033";
-import * as VB from "./vollbild.js?v=202612080033";
+import { auth, db } from "./fb.js?v=202612082024";
+import * as L from "./live.js?v=202612082024";
+import { startRibbons } from "../../js/ribbons.js?v=202612082024";
+import * as VB from "./vollbild.js?v=202612082024";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 

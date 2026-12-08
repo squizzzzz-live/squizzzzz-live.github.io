@@ -1,9 +1,9 @@
 // Regieplan: Spiele aus den Steckbriefen im Vault (Regieplan v2).
 // R1: Liste aller Spiele. R2: Spiel antippen → Deck wählen → Runde mit allem Vorbelegten.
 // Die Mac-App liefert die Notes (Befehl „sqNotes“, ab 0.1.5), games.js liest sie aus.
-import { isMac, mac, listDir } from "./mac.js?v=202612080033";
-import { parseGames } from "./games.js?v=202612080033";
-import { IMAGE } from "./clipmap.js?v=202612080033";
+import { isMac, mac, listDir } from "./mac.js?v=202612082024";
+import { parseGames } from "./games.js?v=202612082024";
+import { IMAGE } from "./clipmap.js?v=202612082024";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
