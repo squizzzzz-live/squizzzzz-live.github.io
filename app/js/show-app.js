@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App), danach geht es von selbst weiter. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612100034";
-import { kopf } from "./kopf.js?v=202612100034";
-import { setzeOrdner } from "./ordner.js?v=202612100034";
-import * as A from "./abend-werk.js?v=202612100034";
-import * as S from "./spieler-werk.js?v=202612100034";
-import * as H from "./handybilder.js?v=202612100034";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612100034";
-import * as L from "./live.js?v=202612100034";
-import * as W from "./show-werk.js?v=202612100034";
-import * as T from "./technik-werk.js?v=202612100034";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612100034";
+import { isMac, mac, readBlob } from "./mac.js?v=202612100044";
+import { kopf } from "./kopf.js?v=202612100044";
+import { setzeOrdner } from "./ordner.js?v=202612100044";
+import * as A from "./abend-werk.js?v=202612100044";
+import * as S from "./spieler-werk.js?v=202612100044";
+import * as H from "./handybilder.js?v=202612100044";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612100044";
+import * as L from "./live.js?v=202612100044";
+import * as W from "./show-werk.js?v=202612100044";
+import * as T from "./technik-werk.js?v=202612100044";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612100044";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -115,6 +115,7 @@ async function diaHoch() {
   for (const [i, b] of folge.entries()) {
     if (n !== dia.lauf) return;
     const k = "d" + i;
+    if (b.logo) { dia.liste.push({ k, logo: true }); continue; }
     try {
       const url = await klein(URL.createObjectURL(await readBlob(b.path)), 1200); if (!url) continue;
       await set(ref(db, pfad("bilder/" + k)), url);
@@ -176,8 +177,11 @@ function oeffentlich() {
   pub.leinwand = { vorfilm: pub.phase === "foyer" && (mitEinlass ? !!b?.vorfilm && st.phase === "block" : !gespielt), ...(wlan?.name ? { wlan: { name: wlan.name, pass: wlan.pass || "" } } : {}) };
   // Während „Start the Show“ läuft, zeigen die Handys „Willkommen bei SQUIZZZzZ“ (wie beim Öffnen der App)
   if (st.phase === "block" && istStartFilm(b) && mitEinlass) pub.willkommen = true;
-  // Nach einer gespielten Runde zeigen die Handys im Foyer die Diashow (Staff, SQUIZZZzZ, Wappen)
-  if (pub.phase === "foyer" && dia.liste.length && s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && st.phase === "end")))) pub.dia = dia.liste;
+  // Diashow auf den Handys (Logo, Wappen, Staff auf dem Funkeln): mit Einlass-Block ab dem Ende von „Start the Show“,
+  // vorher kennt jeder sein Team aus dem Foyer. Ältere Abende ohne Einlass: erst nach der ersten gespielten Runde.
+  const nachEinlass = mitEinlass && s.plan.findIndex((x) => x.block.vorfilm) < st.bi && !pub.willkommen;
+  const nachRunde = s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && st.phase === "end")));
+  if (pub.phase === "foyer" && dia.liste.some((x) => !x.logo) && (mitEinlass ? nachEinlass : nachRunde)) pub.dia = dia.liste;
   return pub;
 }
 let schreibt = Promise.resolve();

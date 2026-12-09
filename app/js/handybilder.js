@@ -1,6 +1,6 @@
 // Bilder, die die Handys zwischen den Runden zeigen: Staff- und SQUIZZZzZ-Bilder (für alle Abende gleich)
 // und die Teamwappen des Abends aus „06 Events/<Abend>/30 Show/31 Teams/Wappen/<Teamname>.png“ (Nummern egal; ältere Abende siehe wappenOrdner). Gelesen wird über die Mac-App.
-import { listDir } from "./mac.js?v=202612100034";
+import { listDir } from "./mac.js?v=202612100044";
 
 export const HANDYBILDER = "05 App/10 Grafik/12 Handy-Bilder";
 export const EVENTS = "06 Events";
@@ -69,12 +69,19 @@ export async function standardBilder() {
 }
 
 /**
- * Reihenfolge der Diashow: SQUIZZZzZ-Bilder, Staff und Wappen im Wechsel.
- * Ergebnis: [{ path, team? }] (team = Teamname bei Wappen).
+ * Reihenfolge der Diashow auf den Handys (Martin 10.12.2026): gut gemischt statt erst alle Wappen, dann alle Staff-Bilder.
+ * Wappen und Staff wechseln sich ab, jede Art in zufälliger Reihenfolge; nach je drei Bildern kommt das Logo.
+ * Das SQUIZZZzZ-Logo zeichnet das Handy selbst (atmend auf dem Funkeln), die Bilder aus „SQUIZZZzZ“ braucht es dafür nicht.
+ * Ergebnis: [{ logo: true } | { path, team? }] (team = Teamname bei Wappen). zufall: für Tests austauschbar.
  */
-export function folge(std, wap, teams) {
-  const w = teams.filter((t) => wap[t.id]).map((t) => ({ path: wap[t.id], team: t.name })), st = std.Staff.map((path) => ({ path }));
-  const out = std.SQUIZZZzZ.map((path) => ({ path }));
-  for (let i = 0; i < Math.max(w.length, st.length); i++) { if (st[i]) out.push(st[i]); if (w[i]) out.push(w[i]); }
+export function folge(std, wap, teams, zufall = Math.random) {
+  const mische = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(zufall() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const w = mische(teams.filter((t) => wap[t.id]).map((t) => ({ path: wap[t.id], team: t.name }))), st = mische(std.Staff.map((path) => ({ path })));
+  const out = [{ logo: true }]; let zuletzt = zufall() < 0.5 ? "st" : "w", seit = 0;
+  while (w.length || st.length) {
+    const nimm = zuletzt === "w" ? (st.length ? "st" : "w") : (w.length ? "w" : "st");
+    out.push((nimm === "w" ? w : st).shift()); zuletzt = nimm;
+    if (++seit === 3 && (w.length || st.length)) { out.push({ logo: true }); seit = 0; }
+  }
   return out;
 }

@@ -1,10 +1,11 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612100034";
-import * as L from "./live.js?v=202612100034";
-import { startRibbons } from "../../js/ribbons.js?v=202612100034";
-import { startLinien } from "./linien.js?v=202612100034";
-import * as VB from "./vollbild.js?v=202612100034";
+import { auth, db } from "./fb.js?v=202612100044";
+import * as L from "./live.js?v=202612100044";
+import { startRibbons } from "../../js/ribbons.js?v=202612100044";
+import { startLinien } from "./linien.js?v=202612100044";
+import { startFunkeln } from "./funkeln.js?v=202612100044";
+import * as VB from "./vollbild.js?v=202612100044";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -90,16 +91,19 @@ function male() {
     const art = k.match(/^[a-z]+/)?.[0] || "", altArt = (alt || "").match(/^[a-z]+/)?.[0] || "";
     // Start the Show: „Hallo …“ blendet samt Linien langsam aus, dann kommen Linien, „Willkommen bei“ und Logo nacheinander.
     // Nach dem Film genauso weich zurück ins Foyer. Kommt währenddessen etwas Neues, gilt am Ende einfach der neueste Stand.
-    const weich = alt && art !== altArt && (art === "willk" || (art === "foyer" && altArt === "willk"));
+    // Diashow: jedes Bild blendet über das Funkeln weich ins nächste.
+    const ruhig = ["willk", "foyer", "dia"];
+    const weich = alt && ruhig.includes(art) && ruhig.includes(altArt) && (art !== altArt || art === "dia") && !(art === "foyer" && altArt === "foyer");
     if (weich && !weichJetzt) {
       if (!wechsel) {
         el.firstElementChild?.classList.add("raus"); if (art === "willk") linien.zeige(false, 1800);
-        wechsel = setTimeout(() => { wechsel = 0; weichJetzt = true; try { male(); } finally { weichJetzt = false; } }, 2000);
+        wechsel = setTimeout(() => { wechsel = 0; weichJetzt = true; try { male(); } finally { weichJetzt = false; } }, altArt === "dia" ? 1200 : 2000);
       }
       return;
     }
     clearTimeout(wechsel); wechsel = 0;
     el.innerHTML = html; el.dataset.key = key; linien.zeige(/^(namen|foyer|willk)/.test(k), art === "willk" ? 5000 : 2400); if (!$("#intro:not(.weg)")) schwebeNamen();
+    funkeln.zeige(art === "dia"); faeden.zeige(art === "dia");
     if (weich) el.firstElementChild?.classList.add(art === "willk" ? "stufen" : "sanft");
   }
   nach?.();
@@ -131,15 +135,19 @@ function holeBild(k) {
  * Diashow zwischen den Runden: alle Handys zeigen im Gleichtakt dasselbe Bild (Takt aus der Uhrzeit), alle 7 Sekunden ein neues.
  * Staff und SQUIZZZzZ füllen den Bildschirm, Wappen stehen ganz da mit dem Teamnamen. null, solange noch kein Bild geladen ist.
  */
-const DIA_TAKT = 7000;
+const DIA_TAKT = 8000;
 function diashow(p) {
-  const da = p.dia.filter((b) => holeBild(b.k)); if (!da.length) return null;
+  const da = p.dia.filter((b) => b.logo || holeBild(b.k)); if (!da.some((b) => !b.logo)) return null;
   const b = da[Math.floor(Date.now() / DIA_TAKT) % da.length];
-  return { key: "dia-" + b.k, html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>` : `<img class="tvoll" src="${bild[b.k]}" alt="">`, `dia ${b.team ? "wappen" : ""}`) };
+  if (b.logo) return { key: "dia-" + b.k, html: seite(`<span class="marke dialogo"><img class="logo" src="../img/logo.png" alt="SQUIZZZzZ"></span>`, "dia frei") };
+  return { key: "dia-" + b.k, html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>` : `<img class="tvoll" src="${bild[b.k]}" alt="">`, `dia ${b.team ? "wappen frei" : ""}`) };
 }
 setInterval(() => { if (z.pub?.dia?.length && z.pub.phase === "foyer") male(); }, 1000);
 // Goldene Linien als Bündel hinter dem Einlass (Namenswahl), wie auf der Leinwand
 const linien = startLinien({ anzahl: 6 }); linien.zeige(false);
+// Diashow: dasselbe Funkeln wie auf der Leinwand, darüber vereinzelte Goldfäden (Reihenfolge zählt: Funkeln liegt unten)
+const faeden = startLinien({ anzahl: 2, ruhe: [4000, 16000], streu: 0.3 }); faeden.zeige(false);
+const funkeln = startFunkeln({ punkte: 220, flecken: 6 });
 // Vollbild-Anleitung: erkennt iPhone oder Android und zeigt nur den passenden Weg. Nicht, wenn die Seite schon als App läuft.
 // iPhone nur vor der Namenswahl: die App vom Home-Bildschirm hat dort eigenen Speicher, der gewählte Name bliebe in Safari.
 const VBG = VB.erkenne();

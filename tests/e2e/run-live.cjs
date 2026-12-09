@@ -267,6 +267,10 @@ const ABEND = '_App/Abende/Testabend.json';
   await weiter(); ok('Runde beendet', (await text()).includes('Runde beendet') && await handys.Anna.waitForSelector('.sc.dia img', { timeout: 10000 }).then(() => true, () => false), await text(handys.Anna));
   { const d = (await db()).public.dia || []; ok('Diashow: Standardbilder und Wappen', d.length === 4 && d.some((b) => b.team === 'Team Orange') && !d.some((b) => b.team === 'Team Blau'), JSON.stringify(d));
     await handys.Anna.waitForTimeout(500); await shot(handys.Anna, '8-diashow'); }
+  { const d = (await db()).public.dia || [], art = (x) => (x.logo ? 'L' : x.team ? 'W' : 'S'), kette = d.map(art).join('');
+    ok('Diashow: beginnt mit Logo, gut gemischt', d[0]?.logo && !/LL/.test(kette) && !/WW|SS/.test(kette.replace(/L/g, '').slice(0, 2 * Math.min(...['W', 'S'].map((x) => kette.split(x).length - 1)))) && await handys.Anna.waitForSelector('.sc.dia', { timeout: 10000 }).then(() => true, () => false), kette);
+    ok('Diashow: Funkeln sichtbar, Einlass-Linien aus', await handys.Anna.waitForFunction(() => { const c = [...document.querySelectorAll('canvas')]; return c.some((x) => x.style.opacity === '1' && x.style.transition.includes('2.4s ease-in-out') && !x.style.display); }, null, { timeout: 5000 }).then(() => true, () => false));
+    await handys.Anna.waitForTimeout(2500); await shot(handys.Anna, '8b-diashow-funkeln'); }
   await weiter(); ok('Sieger im Pult', (await text()).includes('Siegerteam: Team Blau') && (await text()).includes('14,5'), await text());
   ok('Handys verraten nichts', !/14,5|Sieger/.test(await text(handys.Anna)), await text(handys.Anna));
   await shot(pult, '4-sieger');
