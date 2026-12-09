@@ -4,7 +4,9 @@
 // Das Bündel schwenkt langsam hin und her und hebt und senkt sich, jede Linie dreht sich zusätzlich ein wenig für sich.
 // Genutzt von Leinwand und Handy (Einlass). Rücksicht: „Bewegung reduzieren“ → stehendes Bild; pausiert, wenn das Fenster nicht sichtbar ist.
 
-export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000 } = {}) {
+// Mit „ruhe“ (ms, [von, bis]) wird es sparsam: Nach jeder Linie bleibt ihr Platz eine Weile leer, so sind mal keine, mal eine, mal zwei zu sehen
+// (Grundbild der Leinwand). „streu“: wie weit die Linien um die Bündelmitte verteilt sind (Anteil der Höhe).
+export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000, ruhe = null, streu = 0.12 } = {}) {
   const c = document.createElement("canvas");
   c.setAttribute("aria-hidden", "true");
   Object.assign(c.style, { position: "fixed", inset: "0", width: "100%", height: "100%", zIndex: "0", pointerEvents: "none" });
@@ -28,7 +30,7 @@ export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000 } = {})
     return {
       geb: jetzt + versatz, wachsen: zufall(3500, 6000), leben, vergehen: zufall(3500, 6000),
       winkel: zufall(-0.1, 0.1), dreh: zufall(-1, 1) * 0.000004,          // Abweichung vom Bündel, eigene Drehung (rad/ms)
-      abstand: zufall(-0.12, 0.12),                                        // Versatz zur Bündelmitte, Anteil der Höhe
+      abstand: zufall(-streu, streu),                                      // Versatz zur Bündelmitte, Anteil der Höhe
       amp: zufall(0.025, 0.07), frq: zufall(1.2, 3.2), frq2: zufall(0.4, 1.1),
       ph: zufall(0, 6.3), tempo: zufall(0.00015, 0.0004) * (Math.random() < 0.5 ? -1 : 1),
       breite: Math.random() < 0.35 ? 2.4 : 1.3, hell: zufall(0.35, 0.85), vonLinks: Math.random() < 0.5,
@@ -37,6 +39,7 @@ export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000 } = {})
   let linien = [...Array(anzahl)].map((_, i) => {
     const l = neu(0, 0);
     if (still) { l.geb = -l.wachsen - 1; return l; }
+    if (ruhe) { l.geb = zufall(500, 2500) + i * zufall(6000, 14000); return l; }   // sparsam: eine nach der anderen
     l.geb = i === 0 ? 0 : -zufall(0, l.wachsen + l.leben) * 0.8 + i * 900; // beim Start schon verteilt, einige wachsen gerade
     return l;
   });
@@ -50,7 +53,7 @@ export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000 } = {})
       const l = linien[i], alter = t - l.geb;
       if (alter < 0) continue;
       const ende = l.wachsen + l.leben + l.vergehen;
-      if (alter > ende && !still) { linien[i] = neu(t, zufall(300, 2500)); continue; }
+      if (alter > ende && !still) { linien[i] = neu(t, ruhe ? zufall(...ruhe) : zufall(300, 2500)); continue; }
       // Sichtbarer Abschnitt: wächst von 0 bis 1, zieht sich am Ende zur anderen Seite zurück
       const bis = still ? 1 : sanft(alter / l.wachsen);
       const ab = still ? 0 : sanft((alter - l.wachsen - l.leben) / l.vergehen);

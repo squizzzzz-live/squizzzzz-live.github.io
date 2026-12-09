@@ -2,11 +2,11 @@
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
 // Filme spielt die Mac-App selbst als Ebene über diesem Fenster (Pult → Mac-App → AVPlayer).
-import { auth, db, HANDY_URL } from "./fb.js?v=202612100029";
-import * as L from "./live.js?v=202612100029";
-import { startLinien } from "./linien.js?v=202612100029";
-import { startFunkeln } from "./funkeln.js?v=202612100029";
-import * as VB from "./vollbild.js?v=202612100029";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612100034";
+import * as L from "./live.js?v=202612100034";
+import { startLinien } from "./linien.js?v=202612100034";
+import { startFunkeln } from "./funkeln.js?v=202612100034";
+import * as VB from "./vollbild.js?v=202612100034";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -28,7 +28,8 @@ function holeBild(k) { if (bild[k] === undefined) { bild[k] = null; get(ref(db, 
 const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 2).toUpperCase() || "?";
 const dunkel = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "")); if (!m) return true; const n = parseInt(m[1], 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 140; };
 
-const linien = startLinien(), funkeln = startFunkeln();
+// Reihenfolge zählt (jede Ebene legt sich nach unten): Funkeln ganz unten, darüber einzelne Goldfäden, darüber das Einlass-Bündel
+const linien = startLinien(), faeden = startLinien({ anzahl: 2, ruhe: [4000, 18000], streu: 0.3 }), funkeln = startFunkeln();
 
 // Filme spielt die Mac-App selbst (AVPlayer) als Ebene über diesem Fenster; die Seite merkt davon nichts.
 
@@ -68,7 +69,7 @@ function grundbild() {
 function male() {
   if (!code) { if (!lw.querySelector(".start")) lw.innerHTML = `<div class="start"><form>${WORT}<label>Spielcode <input name="g" autocomplete="off" autocapitalize="characters" maxlength="8"></label><button>Leinwand starten</button></form></div>`; return; }
   const vf = !pub.phase || pub.leinwand?.vorfilm, sz = vf ? vorfilm() : grundbild(), an = szeneJetzt(sz.map(([n]) => n));
-  linien.zeige(!!vf); funkeln.zeige(!vf);
+  linien.zeige(!!vf); funkeln.zeige(!vf); faeden.zeige(!vf);
   const key = JSON.stringify([vf, sz]);
   if (key !== gemalt) { gemalt = key; lw.innerHTML = sz.map(([n, h], i) => `<section class="szene ${n}" data-i="${i}">${h}</section>`).join(""); }
   for (const el of lw.querySelectorAll(".szene")) el.classList.toggle("an", +el.dataset.i === an);
