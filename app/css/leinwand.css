@@ -14,6 +14,14 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); fo
 .marke::before { content: ""; position: absolute; inset: -60% -26%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(255,178,85,.52), rgba(255,178,85,.42) 45%, rgba(255,178,85,.18) 75%, rgba(255,178,85,0) 100%); }
 .logo { display: block; width: 62vw; height: auto; }
 .grund .logo { width: 56vw; }
+/* Grundbild: Logo ohne Lichtschein auf dem Funkeln; es „atmet“ ganz langsam in Größe und Helligkeit.
+   Zwei Bewegungen mit ungleicher Dauer, damit sich nichts sichtbar wiederholt und es organisch wirkt. */
+.grund .marke::before { display: none; }
+.grund .marke { animation: atmen 23s ease-in-out infinite alternate; will-change: transform; }
+.grund .logo { animation: licht 17s ease-in-out -6s infinite alternate; }
+@keyframes atmen { from { transform: scale(.985); } to { transform: scale(1.03); } }
+@keyframes licht { from { filter: brightness(.9); } to { filter: brightness(1.12); } }
+@media (prefers-reduced-motion: reduce) { .grund .marke, .grund .logo { animation: none; } }
 .qm::before { inset: -30%; }
 .goldq { width: 28vw; height: auto; display: block; animation: schwebe 7s ease-in-out infinite; }
 @keyframes schwebe { 0%, 100% { transform: translateY(-.6vw) rotate(-2deg); } 50% { transform: translateY(.6vw) rotate(2deg); } }
