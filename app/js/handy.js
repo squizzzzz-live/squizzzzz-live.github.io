@@ -1,10 +1,10 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612100012";
-import * as L from "./live.js?v=202612100012";
-import { startRibbons } from "../../js/ribbons.js?v=202612100012";
-import { startLinien } from "./linien.js?v=202612100012";
-import * as VB from "./vollbild.js?v=202612100012";
+import { auth, db } from "./fb.js?v=202612100017";
+import * as L from "./live.js?v=202612100017";
+import { startRibbons } from "../../js/ribbons.js?v=202612100017";
+import { startLinien } from "./linien.js?v=202612100017";
+import * as VB from "./vollbild.js?v=202612100017";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -78,6 +78,7 @@ const ich = () => Object.keys(z.claims).find((pid) => z.claims[pid] === z.uid);
 
 // ---------- Zeichnen ----------
 function seite(inhalt, klasse = "") { return `<div class="sc ${klasse}">${inhalt}</div>`; }
+let wechsel = 0, weichJetzt = false;
 function male() {
   cancelAnimationFrame(zeitRaf);
   const el = $("#screen"), alt = el.dataset.key;
@@ -86,10 +87,20 @@ function male() {
   const key = k + "|" + JSON.stringify([z.teams, z.roster[ich()]?.name ?? null]);
   // Nur neu aufbauen, wenn sich die Ansicht ändert: sonst gehen Eingaben verloren und die Ansicht springt
   if (key !== alt) {
-    el.innerHTML = html; el.dataset.key = key; linien.zeige(/^(namen|foyer|willk)/.test(k)); if (!$("#intro:not(.weg)")) schwebeNamen();
-    // Wechsel zwischen Begrüßung und Foyer weich einblenden (nicht bei jeder kleinen Änderung im Foyer)
     const art = k.match(/^[a-z]+/)?.[0] || "", altArt = (alt || "").match(/^[a-z]+/)?.[0] || "";
-    if (art !== altArt && (art === "willk" || art === "foyer")) el.firstElementChild?.classList.add("sanft");
+    // Start the Show: „Hallo …“ blendet samt Linien langsam aus, dann kommen Linien, „Willkommen bei“ und Logo nacheinander.
+    // Nach dem Film genauso weich zurück ins Foyer. Kommt währenddessen etwas Neues, gilt am Ende einfach der neueste Stand.
+    const weich = alt && art !== altArt && (art === "willk" || (art === "foyer" && altArt === "willk"));
+    if (weich && !weichJetzt) {
+      if (!wechsel) {
+        el.firstElementChild?.classList.add("raus"); if (art === "willk") linien.zeige(false, 1800);
+        wechsel = setTimeout(() => { wechsel = 0; weichJetzt = true; try { male(); } finally { weichJetzt = false; } }, 2000);
+      }
+      return;
+    }
+    clearTimeout(wechsel); wechsel = 0;
+    el.innerHTML = html; el.dataset.key = key; linien.zeige(/^(namen|foyer|willk)/.test(k), art === "willk" ? 5000 : 2400); if (!$("#intro:not(.weg)")) schwebeNamen();
+    if (weich) el.firstElementChild?.classList.add(art === "willk" ? "stufen" : "sanft");
   }
   nach?.();
   if (z.pub.phase === "frage") { $("#neuversion")?.remove(); intro.ende(); }

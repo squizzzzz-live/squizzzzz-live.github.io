@@ -129,6 +129,11 @@ body:has(.sc.dia) { background: #000; } body:has(.sc.dia.wappen) { background: v
 .willkseite { justify-content: center; align-items: center; }
 .willk { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
 .willk .kick { font-size: 15px; } .willk .logo { width: min(82vw, 420px); }
-.sc.sanft { animation: sanft 1.6s ease-in-out both; }
+/* Weiche Wechsel Foyer ⇄ Willkommen (Start the Show): erst aus, dann gestaffelt ein */
+.sc.raus { opacity: 0; transition: opacity 1.8s ease-in-out; }
+.sc.sanft { animation: sanft 2.6s ease-in-out both; }
+.sc.stufen .kick { animation: sanft 2.6s ease-in-out 1.2s both; }
+.sc.stufen .marke { animation: logoein 3.6s ease-in-out 2.4s both; }
 @keyframes sanft { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .sc.sanft { animation: none; } }
+@keyframes logoein { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sc.sanft, .sc.stufen .kick, .sc.stufen .marke { animation: none; } .sc.raus { transition: none; } }
