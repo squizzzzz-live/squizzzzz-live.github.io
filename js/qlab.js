@@ -1,8 +1,8 @@
 // QLab aus dem Regieplan befüllen. Läuft nur in der Mac-App „SQUIZZZzZ Pult“ (OSC über die Brücke).
 // Nummern: Gruppe = Blocknummer n · n.0 Erklärfilm · n.L1/n.L2 Leinwand (Film → Standbild) · n.1 … Clips · n.x.1 Auflösung
 // Clips werden über die Nummer im Dateinamen den Fragen zugeordnet (clipmap.js), nicht nach Namen sortiert.
-import { mac, listDir } from "./mac.js?v=202612082335";
-import { mapByNumber, problems } from "./clipmap.js?v=202612082335";
+import { mac, listDir } from "./mac.js?v=202612091042";
+import { mapByNumber, problems } from "./clipmap.js?v=202612091042";
 
 const AUDIO = /\.(mp3|wav|aiff?|m4a|aac)$/i;
 const fileName = (p) => (p || "").split("/").pop();

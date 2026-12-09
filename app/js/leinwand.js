@@ -1,12 +1,12 @@
 // Leinwand für den Beamer: folgt dem Spielstand wie die Handys (nur lesen).
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
-// Filme spielt die Leinwand auf Zuruf des Pults über die Mac-App (siehe unten).
-import { auth, db, HANDY_URL } from "./fb.js?v=202612082335";
-import * as L from "./live.js?v=202612082335";
-import { startLinien } from "./linien.js?v=202612082335";
-import { startFunkeln } from "./funkeln.js?v=202612082335";
-import * as VB from "./vollbild.js?v=202612082335";
+// Filme spielt die Mac-App selbst als Ebene über diesem Fenster (Pult → Mac-App → AVPlayer).
+import { auth, db, HANDY_URL } from "./fb.js?v=202612091042";
+import * as L from "./live.js?v=202612091042";
+import { startLinien } from "./linien.js?v=202612091042";
+import { startFunkeln } from "./funkeln.js?v=202612091042";
+import * as VB from "./vollbild.js?v=202612091042";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -30,33 +30,7 @@ const dunkel = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "")); if
 
 const linien = startLinien(), funkeln = startFunkeln();
 
-// ---------- Filme (nur in der Mac-App) ----------
-// Das Pult schickt über die Mac-App { pfad, id } oder { aus: true }. Die Leinwand blendet weich zum ersten Bild, spielt den Film
-// und meldet „ende“ (oder „fehler“) zurück; das Pult geht dann von selbst weiter. Der Pfad steht nie in der Datenbank:
-// sonst könnte ein Handy vorher lesen, wie der Siegerfilm heißt.
-const mediaUrl = (p) => "sqz-media://datei/" + p.split("/").map(encodeURIComponent).join("/");
-const melde = (d) => { try { window.webkit?.messageHandlers?.sqzlw?.postMessage(d); } catch { /* kein Mac */ } };
-const filmEbene = document.createElement("div"); filmEbene.id = "film";
-const video = document.createElement("video"); video.playsInline = true; video.preload = "auto"; filmEbene.append(video); document.body.append(filmEbene);
-let filmId = null, filmStart = 0;
-function filmAus() {
-  filmId = null; clearTimeout(filmStart); filmEbene.classList.remove("an"); video.pause();
-  setTimeout(() => { if (!filmEbene.classList.contains("an")) { video.removeAttribute("src"); video.load(); } }, 1900);
-}
-video.addEventListener("ended", () => { const id = filmId; if (!id) return; melde({ art: "ende", id }); filmAus(); });
-video.addEventListener("error", () => { const id = filmId; if (!id) return; melde({ art: "fehler", id, text: "Die Datei lässt sich nicht abspielen." }); filmAus(); });
-window.sqzLeinwand = (b) => {
-  if (!b || b.aus) return filmAus();
-  filmId = b.id || String(Date.now()); clearTimeout(filmStart);
-  video.src = mediaUrl(b.pfad); video.currentTime = 0;
-  // Erst das erste Bild weich einblenden, dann abspielen
-  video.addEventListener("loadeddata", function los() {
-    video.removeEventListener("loadeddata", los); if (!filmId) return;
-    filmEbene.classList.add("an");
-    filmStart = setTimeout(() => video.play().then(() => melde({ art: "laeuft", id: filmId })).catch((e) => { melde({ art: "fehler", id: filmId, text: String(e?.message || e) }); filmAus(); }), 1700);
-  });
-  video.load();
-};
+// Filme spielt die Mac-App selbst (AVPlayer) als Ebene über diesem Fenster; die Seite merkt davon nichts.
 
 /** WLAN-QR nach dem üblichen Schema WIFI:T:WPA;S:…;P:…;; (Sonderzeichen mit \ geschützt). */
 const wifi = (w) => { const e = (t) => String(t).replace(/([\;,:"])/g, "\\$1"); return `WIFI:T:${w.pass ? "WPA" : "nopass"};S:${e(w.name)};${w.pass ? `P:${e(w.pass)};` : ""};`; };

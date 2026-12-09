@@ -237,11 +237,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "leinwandFilm":
             // Film auf der Leinwand abspielen ({ pfad }) oder beenden ({ aus: true }). Der Pfad muss unter SQUIZZZzZ liegen.
             guard leinwand.offen else { replyHandler(nil, "Die Leinwand ist nicht offen."); return }
-            if (args["aus"] as? Bool) == true { _ = leinwand.sende(["aus": true]); replyHandler(["ok": true], nil); return }
-            guard let p = args["pfad"] as? String, resolve(p) != nil else { replyHandler(nil, "Film nicht gefunden."); return }
-            var befehl: [String: Any] = ["pfad": p]
-            if let id = args["id"] as? String { befehl["id"] = id }
-            replyHandler(["ok": leinwand.sende(befehl)], nil)
+            if (args["aus"] as? Bool) == true { leinwand.filmAus(); replyHandler(["ok": true], nil); return }
+            guard let p = args["pfad"] as? String, let datei = resolve(p), MediaFile.resolve(p, root: ROOT) != nil else { replyHandler(nil, "Film nicht gefunden."); return }
+            leinwand.film(datei, id: (args["id"] as? String) ?? String(Int(Date().timeIntervalSince1970 * 1000)))
+            replyHandler(["ok": true], nil)
 
         default:
             replyHandler(nil, "Unbekannter Befehl: \(cmd)")

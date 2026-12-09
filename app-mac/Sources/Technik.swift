@@ -5,6 +5,7 @@
 import Cocoa
 import WebKit
 import CoreAudio
+import AVFoundation
 
 enum Technik {
     // MARK: Bildschirme
@@ -108,7 +109,7 @@ enum Technik {
 /// Zweites Fenster mit der Leinwand-Seite. Auf einem eigenen Bildschirm randlos und bildschirmfüllend,
 /// auf dem Bildschirm des Pults als normales Fenster (zum Ausprobieren, sonst verdeckt es das Pult).
 /// Eigener, flüchtiger Datenspeicher: Die Leinwand meldet sich anonym an und darf die Anmeldung des Pults nicht ersetzen.
-final class Leinwand: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+final class Leinwand: NSObject, WKNavigationDelegate {
     var window: NSWindow?
     var web: WKWebView?
     /// Meldungen der Leinwand an das Pult (z. B. „Film zu Ende“). Setzt die Brücke.
@@ -123,9 +124,6 @@ final class Leinwand: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .nonPersistent()
         cfg.mediaTypesRequiringUserActionForPlayback = []
-        // Filme vom Mac (nur unter ~/Desktop/SQUIZZZzZ) und eine Rückmeldung an das Pult
-        cfg.setURLSchemeHandler(MediaHandler(root: ROOT, host: ALLOWED_HOST), forURLScheme: MediaHandler.scheme)
-        cfg.userContentController.add(SchwacherHandler(self), name: "sqzlw")
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.navigationDelegate = self
         if #available(macOS 13.3, *) { w.isInspectable = true }
@@ -136,7 +134,10 @@ final class Leinwand: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         win.isReleasedWhenClosed = false
         win.title = "SQUIZZZzZ Leinwand"
         win.backgroundColor = NSColor(red: 6 / 255, green: 9 / 255, blue: 69 / 255, alpha: 1)
-        win.contentView = w
+        // Unten die Leinwand-Seite, darüber (nur während eines Films) die Filmebene
+        let box = NSView(frame: NSRect(origin: .zero, size: win.contentRect(forFrameRect: win.frame).size))
+        w.frame = box.bounds; w.autoresizingMask = [.width, .height]; box.addSubview(w)
+        win.contentView = box
         if eigen {
             win.setFrame(screen.frame, display: true)
             win.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone]
@@ -152,22 +153,83 @@ final class Leinwand: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     var offen: Bool { window?.isVisible == true }
 
     func close() {
-        web?.configuration.userContentController.removeScriptMessageHandler(forName: "sqzlw")
+        filmWeg()
         window?.orderOut(nil); window?.close()
         window = nil; web = nil
     }
 
-    /// Befehl an die Leinwand-Seite, z. B. Film abspielen oder stoppen. Die Seite stellt window.sqzLeinwand bereit.
-    func sende(_ befehl: [String: Any]) -> Bool {
-        guard let web, let data = try? JSONSerialization.data(withJSONObject: befehl), let json = String(data: data, encoding: .utf8) else { return false }
-        web.evaluateJavaScript("window.sqzLeinwand && window.sqzLeinwand(\(json))", completionHandler: nil)
-        return true
+    // MARK: Filme
+    // Filme spielt macOS selbst (AVPlayer) als Ebene über der Seite. WebKit hält Filme aus dem eigenen
+    // Dateiweg (sqz-media) bei 0:00 an; mit AVPlayer laufen auch große Dateien flüssig wie in QuickTime.
+    private var filmEbene: NSView?, player: AVPlayer?, filmId: String?
+    private var statusBeob: NSKeyValueObservation?, endeBeob: Any?, startZeit: DispatchWorkItem?
+
+    /// Weich zum ersten Bild einblenden, nach 1,7 s abspielen. Meldet „laeuft“, „ende“ oder „fehler“ mit der id.
+    func film(_ datei: URL, id: String) {
+        filmWeg()
+        guard let box = window?.contentView else { return }
+        let item = AVPlayerItem(url: datei), p = AVPlayer(playerItem: item)
+        p.actionAtItemEnd = .pause
+        let v = NSView(frame: box.bounds); v.autoresizingMask = [.width, .height]; v.wantsLayer = true
+        v.layer?.backgroundColor = NSColor.black.cgColor
+        let pl = AVPlayerLayer(player: p); pl.frame = v.bounds; pl.videoGravity = .resizeAspect
+        pl.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]; pl.backgroundColor = NSColor.black.cgColor
+        v.layer?.addSublayer(pl); v.alphaValue = 0
+        box.addSubview(v, positioned: .above, relativeTo: nil)
+        filmEbene = v; player = p; filmId = id
+        statusBeob = item.observe(\.status, options: [.new]) { [weak self] it, _ in
+            DispatchQueue.main.async { self?.filmStatus(it, id) }
+        }
+        endeBeob = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            guard let self, self.filmId == id else { return }
+            self.melde?(["art": "ende", "id": id]); self.filmAus()
+        }
     }
 
-    /// Nur Meldungen der Leinwand-Seite selbst (Hauptrahmen, erlaubte Adresse) gehen ans Pult.
-    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let u = message.webView?.url, Leinwand.erlaubt(u), let d = message.body as? [String: Any] else { return }
-        melde?(d)
+    private func filmStatus(_ item: AVPlayerItem, _ id: String) {
+        guard filmId == id, let v = filmEbene else { return }
+        switch item.status {
+        case .readyToPlay:
+            statusBeob = nil
+            NSAnimationContext.runAnimationGroup { c in c.duration = 1.6; v.animator().alphaValue = 1 }
+            let los = DispatchWorkItem { [weak self] in
+                guard let self, self.filmId == id else { return }
+                self.player?.play(); self.melde?(["art": "laeuft", "id": id])
+                // Steht der Film nach 3 s noch bei 0:00, hängt fast immer der Ton des Macs (Filme laufen im Takt der Tonkarte)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                    guard let self, self.filmId == id, let p = self.player, p.currentTime().seconds < 0.2 else { return }
+                    self.melde?(["art": "fehler", "id": id, "text": "Der Film steht bei 0:00. Meist hängt der Ton des Macs: unter Technik einen anderen Tonausgang wählen oder den Mac neu starten."])
+                    self.filmAus()
+                }
+            }
+            startZeit = los
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.7, execute: los)
+        case .failed:
+            melde?(["art": "fehler", "id": id, "text": item.error?.localizedDescription ?? "Der Film lässt sich nicht abspielen."])
+            filmAus()
+        default: break
+        }
+    }
+
+    /// Film weich ausblenden (1,6 s), danach ist die Leinwand-Seite wieder zu sehen.
+    func filmAus() {
+        guard let v = filmEbene else { return }
+        let p = player
+        aufraeumen()
+        NSAnimationContext.runAnimationGroup({ c in c.duration = 1.6; v.animator().alphaValue = 0 }, completionHandler: {
+            p?.pause(); v.removeFromSuperview()
+        })
+    }
+
+    /// Sofort weg, ohne Blende (neuer Film, Fenster zu).
+    private func filmWeg() {
+        player?.pause(); filmEbene?.removeFromSuperview(); aufraeumen()
+    }
+
+    private func aufraeumen() {
+        startZeit?.cancel(); startZeit = nil; statusBeob = nil
+        if let e = endeBeob { NotificationCenter.default.removeObserver(e) }
+        endeBeob = nil; filmEbene = nil; player = nil; filmId = nil
     }
 
     // Nur die Leinwand-Seite und Firebase; alles andere wird nicht geöffnet.
@@ -178,11 +240,4 @@ final class Leinwand: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             || h.hasSuffix(".gstatic.com") || h.hasSuffix(".firebaseio.com") || h.hasSuffix(".firebasedatabase.app") || h.hasSuffix(".firebaseapp.com")
         decisionHandler(ok ? .allow : .cancel)
     }
-}
-
-/// Hält die Leinwand nur schwach, damit WebKit sie nicht festhält (sonst bliebe das Fenster nach dem Schließen im Speicher).
-final class SchwacherHandler: NSObject, WKScriptMessageHandler {
-    weak var ziel: WKScriptMessageHandler?
-    init(_ ziel: WKScriptMessageHandler) { self.ziel = ziel }
-    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) { ziel?.userContentController(ucc, didReceive: message) }
 }
