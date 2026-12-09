@@ -2,11 +2,11 @@
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
 // Filme spielt die Mac-App selbst als Ebene über diesem Fenster (Pult → Mac-App → AVPlayer).
-import { auth, db, HANDY_URL } from "./fb.js?v=202612091042";
-import * as L from "./live.js?v=202612091042";
-import { startLinien } from "./linien.js?v=202612091042";
-import { startFunkeln } from "./funkeln.js?v=202612091042";
-import * as VB from "./vollbild.js?v=202612091042";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612100012";
+import * as L from "./live.js?v=202612100012";
+import { startLinien } from "./linien.js?v=202612100012";
+import { startFunkeln } from "./funkeln.js?v=202612100012";
+import * as VB from "./vollbild.js?v=202612100012";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -37,7 +37,7 @@ const wifi = (w) => { const e = (t) => String(t).replace(/([\;,:"])/g, "\\$1"); 
 function qr(text) { if (!globalThis.qrcode) return ""; const q = globalThis.qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
 
 // Einlass-Schleife: Szenen im Wechsel (Dauer in ms). Takt aus der Uhrzeit, damit Neuladen nichts verschiebt.
-const DAUER = { grund: 16000, wappen: 11000, titel: 1, willkommen: 9000, teams: 12000, wlan: 12000, spiel: 15000, vollbild: 20000, handy: 11000, q: 7000 };
+const DAUER = { grund: 16000, titel: 1, willkommen: 9000, teams: 12000, wlan: 12000, spiel: 15000, vollbild: 20000, handy: 11000, q: 7000 };
 function szeneJetzt(namen) { const runde = namen.reduce((a, n) => a + DAUER[n], 0); let t = Date.now() % runde; for (const [i, n] of namen.entries()) { if (t < DAUER[n]) return i; t -= DAUER[n]; } return 0; }
 
 function vorfilm() {
@@ -60,12 +60,10 @@ function teamReihe() {
   return `<ul class="lteams" style="--n:${Math.min(tl.length, 4)}">${tl.map(([tid, t]) => { const k = pub.wappen?.[tid], b = k && holeBild(k);
     return `<li style="--tf:${esc(t.farbe)}">${b ? `<img class="lwappen" src="${b}" alt="">` : `<span class="lkurz" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}">${esc(kuerzel(t.name))}</span>`}<b>${esc(t.name)}</b></li>`; }).join("")}</ul>`;
 }
-/** Grundbild: funkelnder Hintergrund, darauf das Logo und im langsamen Wechsel alle Wappen zusammen. Beim Rundenstart der Titel. */
+/** Grundbild: funkelnder Hintergrund, darauf nur das Logo (Wappen gehören nicht hierher, Martin 10.12.2026). Beim Rundenstart der Titel. */
 function grundbild() {
   if (pub.phase === "titel" && pub.runde?.titel) return [["titel", `<span class="kick">Gleich kommt</span><span class="titel">${esc(pub.runde.titel)}</span>`]];
-  const sz = [["grund", LOGO]];
-  if (Object.keys(teams).length) sz.push(["wappen", teamReihe()]);
-  return sz;
+  return [["grund", LOGO]];
 }
 function male() {
   if (!code) { if (!lw.querySelector(".start")) lw.innerHTML = `<div class="start"><form>${WORT}<label>Spielcode <input name="g" autocomplete="off" autocapitalize="characters" maxlength="8"></label><button>Leinwand starten</button></form></div>`; return; }
