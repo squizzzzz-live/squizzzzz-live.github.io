@@ -16,8 +16,27 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tests
         run: bash app-mac/Tests/run.sh
+      - name: Signatur-Zertifikat in eigenen Schlüsselbund laden
+        env:
+          P12: ${{ secrets.MAC_SIGN_P12 }}
+          PASS: ${{ secrets.MAC_SIGN_PASS }}
+        run: |
+          KC="$RUNNER_TEMP/sign.keychain-db"; KP=$(uuidgen)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/s.p12"
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          security import "$RUNNER_TEMP/s.p12" -k "$KC" -P "$PASS" -T /usr/bin/codesign >/dev/null
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$KC" >/dev/null
+          rm "$RUNNER_TEMP/s.p12"
+          ID=$(security find-identity "$KC" | awk '/SQUIZZZzZ App Signatur/ {print $2; exit}')
+          [ -n "$ID" ] || { echo "Zertifikat nicht gefunden"; exit 1; }
+          echo "SIGN_ID=$ID" >> "$GITHUB_ENV"; echo "SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
       - name: App bauen
         run: bash app-mac/build.sh "1.0.${{ github.run_number }}"
+      - name: Schlüsselbund aufräumen
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/sign.keychain-db" || true
       - name: Als Release „app-latest“ veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -25,5 +44,5 @@ jobs:
           gh release delete app-latest --yes --cleanup-tag || true
           gh release create app-latest "app-mac/build/SQUIZZZzZ-App.zip" \
             --title "SQUIZZZzZ für Mac 1.0.${{ github.run_number }}" \
-            --notes "Automatisch gebaut aus ${{ github.sha }}. Nicht notarisiert: beim ersten Öffnen Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“." \
+            --notes "Automatisch gebaut aus ${{ github.sha }}. Signiert mit dem eigenen Zertifikat „SQUIZZZzZ App Signatur“, nicht notarisiert: beim ersten Öffnen Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“." \
             --target "${{ github.sha }}"

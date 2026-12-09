@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Baut „SQUIZZZzZ.app“ (Apple Silicon + Intel), ad-hoc signiert, als ZIP. Läuft auf macOS (GitHub Actions).
+# Baut „SQUIZZZzZ.app“ (Apple Silicon + Intel) als ZIP. Läuft auf macOS (GitHub Actions).
+# Signatur: mit SIGN_ID (+ SIGN_KEYCHAIN) über das eigene Zertifikat „SQUIZZZzZ App Signatur“,
+# damit macOS jede neue Version als dieselbe App erkennt und die Ordner-Freigabe behält. Ohne SIGN_ID ad hoc.
 set -euo pipefail
 cd "$(dirname "$0")"
 VER="${1:-0.0.0}"
@@ -25,7 +27,14 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
-codesign --force --deep --sign - "$APP"
+if [ -n "${SIGN_ID:-}" ]; then
+  codesign --force --deep ${SIGN_KEYCHAIN:+--keychain "$SIGN_KEYCHAIN"} --sign "$SIGN_ID" "$APP"
+  DR=$(codesign -d -r- "$APP" 2>&1)
+  case "$DR" in *"certificate root"*) ;; *) echo "Signatur ohne Zertifikat: $DR"; exit 1;; esac
+else
+  codesign --force --deep --sign - "$APP"
+fi
+codesign -d -r- "$APP" 2>&1 | tail -1
 codesign --verify --verbose=2 "$APP"
 (cd "$OUT" && ditto -c -k --keepParent "SQUIZZZzZ.app" "SQUIZZZzZ-App.zip")
 ls -la "$OUT"
