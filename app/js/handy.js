@@ -1,11 +1,11 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612112246";
-import * as L from "./live.js?v=202612112246";
-import { startRibbons } from "../../js/ribbons.js?v=202612112246";
-import { startLinien } from "./linien.js?v=202612112246";
-import { startFunkeln } from "./funkeln.js?v=202612112246";
-import * as VB from "./vollbild.js?v=202612112246";
+import { auth, db } from "./fb.js?v=202612112312";
+import * as L from "./live.js?v=202612112312";
+import { startRibbons } from "../../js/ribbons.js?v=202612112312";
+import { startLinien } from "./linien.js?v=202612112312";
+import { startFunkeln } from "./funkeln.js?v=202612112312";
+import * as VB from "./vollbild.js?v=202612112312";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -145,8 +145,8 @@ function diashow(p) {
 setInterval(() => { if (z.pub?.dia?.length && z.pub.phase === "foyer") male(); }, 1000);
 // Goldene Linien als Bündel hinter dem Einlass (Namenswahl), wie auf der Leinwand
 const linien = startLinien({ anzahl: 6 }); linien.zeige(false);
-// Diashow: dasselbe Funkeln wie auf der Leinwand, darüber vereinzelte Goldfäden (Reihenfolge zählt: Funkeln liegt unten)
-const faeden = startLinien({ anzahl: 2, ruhe: [4000, 16000], streu: 0.3, schwenk: 0.06, periode: 160000, ruhig: true, weich: 18 }); faeden.zeige(false);
+// Diashow: dasselbe Funkeln wie auf der Leinwand, darüber das Goldbündel, das sich Faden für Faden bildet und wieder auflöst (Funkeln liegt unten)
+const faeden = startLinien({ anzahl: 6, zyklus: { aufbau: 20000, voll: 40000, abbau: 20000, pause: 12000 } }); faeden.zeige(false);
 const funkeln = startFunkeln({ punkte: 220, flecken: 6 });
 // Vollbild-Anleitung: erkennt iPhone oder Android und zeigt nur den passenden Weg. Nicht, wenn die Seite schon als App läuft.
 // iPhone nur vor der Namenswahl: die App vom Home-Bildschirm hat dort eigenen Speicher, der gewählte Name bliebe in Safari.
