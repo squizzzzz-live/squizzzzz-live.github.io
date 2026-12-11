@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App), danach geht es von selbst weiter. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612112312";
-import { kopf } from "./kopf.js?v=202612112312";
-import { setzeOrdner } from "./ordner.js?v=202612112312";
-import * as A from "./abend-werk.js?v=202612112312";
-import * as S from "./spieler-werk.js?v=202612112312";
-import * as H from "./handybilder.js?v=202612112312";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612112312";
-import * as L from "./live.js?v=202612112312";
-import * as W from "./show-werk.js?v=202612112312";
-import * as T from "./technik-werk.js?v=202612112312";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612112312";
+import { isMac, mac, readBlob } from "./mac.js?v=202612112329";
+import { kopf } from "./kopf.js?v=202612112329";
+import { setzeOrdner } from "./ordner.js?v=202612112329";
+import * as A from "./abend-werk.js?v=202612112329";
+import * as S from "./spieler-werk.js?v=202612112329";
+import * as H from "./handybilder.js?v=202612112329";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612112329";
+import * as L from "./live.js?v=202612112329";
+import * as W from "./show-werk.js?v=202612112329";
+import * as T from "./technik-werk.js?v=202612112329";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612112329";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
