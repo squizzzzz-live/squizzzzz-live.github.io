@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App), danach geht es von selbst weiter. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612120028";
-import { kopf } from "./kopf.js?v=202612120028";
-import { setzeOrdner } from "./ordner.js?v=202612120028";
-import * as A from "./abend-werk.js?v=202612120028";
-import * as S from "./spieler-werk.js?v=202612120028";
-import * as H from "./handybilder.js?v=202612120028";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120028";
-import * as L from "./live.js?v=202612120028";
-import * as W from "./show-werk.js?v=202612120028";
-import * as T from "./technik-werk.js?v=202612120028";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120028";
+import { isMac, mac, readBlob } from "./mac.js?v=202612120035";
+import { kopf } from "./kopf.js?v=202612120035";
+import { setzeOrdner } from "./ordner.js?v=202612120035";
+import * as A from "./abend-werk.js?v=202612120035";
+import * as S from "./spieler-werk.js?v=202612120035";
+import * as H from "./handybilder.js?v=202612120035";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120035";
+import * as L from "./live.js?v=202612120035";
+import * as W from "./show-werk.js?v=202612120035";
+import * as T from "./technik-werk.js?v=202612120035";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120035";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -191,20 +191,25 @@ const istStartFilm = (b) => b?.type === "film" && !b.vorfilm && (b.id === "f1" |
 // ---------- Filme auf der Leinwand ----------
 // Kommt die Show zu einem Film-Block mit zugeordneter Datei, spielt die Leinwand ihn ab (Befehl über die Mac-App, nicht über die
 // Datenbank). Meldet sie „ende“, geht das Pult von selbst zum nächsten Block. WEITER vorher bricht den Film ab.
-const film = { key: "", id: "", stand: "", text: "", vor: false, t: 0, d: 0, pause: false, laut: null, nochmal: null };
+const film = { key: "", id: "", stand: "", text: "", vor: false, t: 0, d: 0, pause: false, laut: null, nochmal: null, auto: false, bi: -1 };
+/** Erklärfilm einer Runde (im Fragenmanager beim SQUIZZZzZ hinterlegt), sonst "". */
+const erklaerDatei = (bi) => { const e = s.plan?.[bi]; return e?.block.type === "runde" && e.w ? rundenDatei(e.w, "erklaerfilm")?.path || "" : ""; };
 function filmSteuern() {
   const st = s.st, b = eintrag()?.block;
   // Nur vorwärts (WEITER oder Sprung nach vorn): Öffnen, Neuladen, Zurück und Runde abbrechen starten keinen Film
   const vor = film.vor; film.vor = false;
-  const key = st && st.phase === "block" && b?.type === "film" && !b.vorfilm && b.datei ? `${st.bi}|${b.datei}` : "";
+  // Film-Block: danach von selbst weiter. Rundentitel mit Erklärfilm: danach bleibt das Pult stehen (Nachfragen), WEITER startet Frage 1
+  const blockFilm = st && st.phase === "block" && b?.type === "film" && !b.vorfilm && b.datei ? b.datei : "";
+  const datei = blockFilm || (st?.phase === "intro" ? erklaerDatei(st.bi) : "");
+  const key = datei ? `${st.bi}|${st.phase}|${datei}` : "";
   if (key === film.key) return;
-  if (key && !vor) { if (film.key && /^(startet|laeuft)$/.test(film.stand)) mac("leinwandFilm", { aus: true }).catch(() => {}); Object.assign(film, { key, id: "", stand: "still", text: "" }); return; }
+  if (key && !vor) { if (film.key && /^(startet|laeuft)$/.test(film.stand)) mac("leinwandFilm", { aus: true }).catch(() => {}); Object.assign(film, { key, id: "", stand: "still", text: "", auto: !!blockFilm, bi: st.bi }); film.nochmal = { st, nach: st, wie: "Nicht gestartet" }; return; }
   if (film.key && /^(startet|laeuft)$/.test(film.stand)) mac("leinwandFilm", { aus: true }).catch(() => {});
-  Object.assign(film, { key, id: "", stand: "", text: "", t: 0, d: 0, pause: false });
+  Object.assign(film, { key, id: "", stand: "", text: "", t: 0, d: 0, pause: false, auto: !!blockFilm, bi: st?.bi ?? -1 });
   if (!key) return;
   if (!isMac()) { Object.assign(film, { stand: "fehler", text: "Filme spielt nur die Mac-App ab." }); return; }
   film.id = `${st.bi}-${Date.now()}`; film.stand = "startet";
-  mac("leinwandFilm", { pfad: b.datei, id: film.id }).catch((e) => { if (film.key === key) { Object.assign(film, { stand: "fehler", text: e.message || String(e) }); zeichne(); } });
+  mac("leinwandFilm", { pfad: datei, id: film.id }).catch((e) => { if (film.key === key) { Object.assign(film, { stand: "fehler", text: e.message || String(e) }); zeichne(); } });
 }
 addEventListener("sqz-leinwand", (ev) => {
   const d = ev.detail || {};
@@ -213,7 +218,11 @@ addEventListener("sqz-leinwand", (ev) => {
   if (!d.id || d.id !== film.id) return;
   if (d.art === "laeuft") { film.stand = "laeuft"; return zeichne(); }
   if (d.art === "fehler") { Object.assign(film, { stand: "fehler", text: d.text || "Der Film lässt sich nicht abspielen." }); return zeichne(); }
-  if (d.art === "ende") { film.stand = "ende"; if (s.st?.phase === "block" && `${s.st.bi}|${eintrag()?.block?.datei}` === film.key) weiter(); }
+  if (d.art === "ende") {
+    film.stand = "ende";
+    if (film.auto) { if (s.st?.phase === "block" && s.st.bi === film.bi) weiter(); }
+    else { film.nochmal = { st: s.st, nach: s.st, wie: "Zu Ende" }; zeichne(); }   // Erklärfilm: Grundbild, Pult bleibt beim Rundentitel
+  }
 });
 /** Zeitmeldung der Mac-App (zweimal je Sekunde): Balken und Zeit direkt setzen, ganz neu zeichnen nur bei Pause oder Lautstärke. */
 function filmZeit(d) {
@@ -235,7 +244,7 @@ function filmSteuer(was) {
 /** Kasten „Film auf der Leinwand“ rechts unter „Auf den Handys“: immer da und so hoch wie dieser, damit nichts springt. */
 function filmKasten() {
   const l = film.stand === "laeuft", gestoppt = film.nochmal && s.st === film.nochmal.nach;
-  const titel = l || film.stand === "startet" ? eintrag()?.block?.title : gestoppt ? "Gestoppt: " + (s.plan[film.nochmal.st.bi]?.block?.title || "") : "";
+  const titel = l || film.stand === "startet" ? (film.auto ? eintrag()?.block?.title : "Erklärfilm: " + (eintrag()?.block?.title || "")) : gestoppt ? film.nochmal.wie + ": " + (film.nochmal.st.phase === "intro" ? "Erklärfilm" : s.plan[film.nochmal.st.bi]?.block?.title || "") : "";
   const rest = film.stand === "startet" ? "startet …" : l ? filmZeitText() : "";
   const k = (a, text, an, titelText) => `<button type="button" class="fk-k" data-a="${a}" ${an ? "" : "disabled"} title="${esc(titelText)}" aria-label="${esc(titelText)}">${text}</button>`;
   const laut = isMac() && film.laut !== null;
@@ -244,7 +253,7 @@ function filmKasten() {
     <div class="fbalken"><i id="fbar" style="width:${l ? filmAnteil() : "0%"}"></i></div>
     <div class="fknoepfe">${k("fpause", l && film.pause ? "▶" : "❚❚", l, l && film.pause ? "Film weiter abspielen" : "Film anhalten, das Bild bleibt stehen")}${k("fzurueck", "↺ 10 s", l, "10 Sekunden zurück")}
       <span class="flaut">${k("fleiser", "−", laut, "Filme leiser")}<span title="Lautstärke der Filme">${laut ? Math.round(film.laut * 100) + " %" : "– %"}</span>${k("flauter", "+", laut && film.laut < 1, "Filme lauter (höchstens wie in der Datei)")}</span>
-      ${gestoppt && !l ? k("fnochmal", "↻ Nochmal", true, "Den gestoppten Film noch einmal von vorn") : k("fstopp", "■ Stopp", l || film.stand === "startet", "Film weich ausblenden und weiter, als wäre er zu Ende")}</div></section>`;
+      ${gestoppt && !l ? k("fnochmal", "↻ Nochmal", true, "Den Film noch einmal von vorn") : k("fstopp", "■ Stopp", l || film.stand === "startet", "Film weich ausblenden und weiter, als wäre er zu Ende")}</div></section>`;
 }
 function veroeffentliche() {
   const st = s.st, pub = oeffentlich();
@@ -309,8 +318,18 @@ const TUN = {
   fpause: () => filmSteuer(film.pause ? "spiel" : "pause"), fzurueck: () => filmSteuer("zurueck"),
   fleiser: () => filmSteuer("leiser"), flauter: () => filmSteuer("lauter"),
   // Stopp: weich ausblenden und weiter, als wäre der Film zu Ende; „Nochmal“ geht zurück und spielt ihn von vorn
-  fstopp: () => { if (!/^(startet|laeuft)$/.test(film.stand)) return; const vorher = s.st; mac("leinwandFilm", { aus: true }).catch(() => {}); film.stand = "gestoppt"; weiter(); film.nochmal = { st: vorher, nach: s.st }; zeichne(); },
-  fnochmal: () => { const n = film.nochmal; if (!n || s.st !== n.nach) return; s.hist.push(s.st); s.st = n.st; film.nochmal = null; film.key = ""; film.vor = true; zeichne(); veroeffentliche(); },
+  fstopp: () => {
+    if (!/^(startet|laeuft)$/.test(film.stand)) return; const vorher = s.st; mac("leinwandFilm", { aus: true }).catch(() => {}); film.stand = "gestoppt";
+    if (film.auto) weiter();   // Film-Block: weiter, als wäre er zu Ende; Erklärfilm: Pult bleibt beim Rundentitel
+    film.nochmal = { st: vorher, nach: s.st, wie: "Gestoppt" }; zeichne();
+  },
+  fnochmal: () => { const n = film.nochmal; if (!n || s.st !== n.nach) return; if (s.st !== n.st) { s.hist.push(s.st); s.st = n.st; } film.nochmal = null; film.key = ""; film.vor = true; zeichne(); veroeffentliche(); },
+  entsperren: (v) => {
+    const uids = Object.entries(s.st.locks).filter(([, l]) => l.pid === v).map(([uid]) => uid); if (!uids.length) return;
+    if (!confirm(`${spieler(v)?.name || "Spieler"} entsperren? Er oder sie darf dann wieder buzzern.`)) return;
+    const locks = { ...s.st.locks }; for (const uid of uids) delete locks[uid];
+    s.hist.push(s.st); s.st = { ...s.st, locks }; zeichne(); veroeffentliche();
+  },
   login: () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => { s.fehler = "Anmeldung fehlgeschlagen: " + (e.code || e.message); zeichne(); }),
   weiter, richtig: () => rf(true), falsch: () => rf(false),
   zurueck: () => { if (!s.hist.length) return; s.st = s.hist.pop(); zeichne(); veroeffentliche(); },
@@ -358,14 +377,22 @@ function info() {
     const lauf = !b.datei ? "Kein Film zugeordnet (Abendplan, „Film zuordnen“). WEITER geht zum nächsten Block."
       : film.stand === "fehler" ? `Der Film läuft nicht: ${film.text} WEITER geht zum nächsten Block.`
       : film.stand === "laeuft" ? "Der Film läuft auf der Leinwand. Danach geht es von selbst weiter. WEITER bricht ihn ab."
-      : film.stand === "still" ? "Der Film läuft nicht (zurückgesprungen oder Pult neu geladen). WEITER geht zum nächsten Block."
+      : film.stand === "still" ? "Der Film läuft nicht (zurückgesprungen oder Pult neu geladen). „Nochmal“ im Filmkasten startet ihn, WEITER geht zum nächsten Block."
       : "Der Film startet auf der Leinwand … Danach geht es von selbst weiter.";
     return { nr: "▶", titel: b.title, hilfe: (b.sub ? b.sub + ". " : "") + lauf, handy: istStartFilm(b) ? ["Willkommen", "„Willkommen bei SQUIZZZzZ“, solange der Film läuft."] : ["Foyer", "Name, Team und Teamliste."] };
   }
   if (p === "block") return { nr: { film: "▶", mod: "🎤", pause: "☕" }[b.type] || "•", titel: b.title, hilfe: (b.sub ? b.sub + ". " : "") + "WEITER geht zum nächsten Block.", handy: ["Foyer", "Name, Team und Teamliste."] };
   if (p === "check") { const l = W.sieger(s.sp.teams, s.sp.players, st.pp), gleich = l.length > 1 && Math.abs(l[0].schnitt - l[1].schnitt) < 1e-9; return { nr: "🏆", titel: !l.length ? "Siegerverkündung" : gleich ? "Gleichstand an der Spitze" : "Siegerteam: " + l[0].name, hilfe: "Das sieht nur das Pult. Der Siegerfilm kommt später dazu.", handy: ["Foyer", "Verrät noch nichts."] }; }
   if (e?.fehlt) return { nr: "!", titel: b.title, hilfe: `Diese Runde kann die Show noch nicht spielen (${e.fehlt}). WEITER überspringt sie.`, handy: ["Foyer", ""] };
-  if (p === "intro") return { nr: "1", titel: "Runde: " + b.title, hilfe: `${n} Fragen. Anmoderieren, dann WEITER.`, handy: ["Titel", "Titel der Runde."] };
+  if (p === "intro") {
+    const ef = !erklaerDatei(st.bi) ? "Kein Erklärfilm hinterlegt (Fragenmanager). Anmoderieren, dann WEITER."
+      : film.stand === "fehler" ? `Der Erklärfilm läuft nicht: ${film.text} Anmoderieren, dann WEITER.`
+      : film.stand === "laeuft" ? "Der Erklärfilm läuft auf der Leinwand. Danach bleibt das Grundbild stehen: Nachfragen klären, dann WEITER."
+      : film.stand === "startet" ? "Der Erklärfilm startet auf der Leinwand …"
+      : film.stand === "still" ? "Der Erklärfilm läuft nicht (zurückgesprungen oder Pult neu geladen). „Nochmal“ im Filmkasten startet ihn, WEITER geht zu Frage 1."
+      : "Erklärfilm vorbei. Nachfragen klären, dann WEITER zu Frage 1.";
+    return { nr: "1", titel: "Runde: " + b.title, hilfe: `${n} Fragen. ${ef}`, handy: ["Titel", "Titel der Runde."] };
+  }
   if (p === "end") return { nr: "✓", titel: "Runde beendet", hilfe: "WEITER geht zum nächsten Block.", handy: ["Foyer", "Zwischen den Runden."] };
   if (p === "show") return { nr: "3a", titel: `Frage ${nr} zeigen`, hilfe: "Frage steht auf den Handys, Antworten noch gesperrt. misterQ liest vor.", handy: [`Frage ${nr}`, "Frage sichtbar, Antwortfelder noch gesperrt."] };
   if (p === "time") return { nr: "3b", titel: st.zu ? "Zeit ist um" : "Zeit läuft", hilfe: st.zu ? "Die Antworten sind zu. WEITER zeigt die Lösung." : `Countdown ${st.dauer} s auf den Handys. WEITER schließt vorzeitig und zeigt die Lösung.`, handy: [st.zu ? "Zeit ist um" : "Antworten!", st.zu ? "" : `Countdown ${st.dauer} s läuft.`] };
@@ -479,19 +506,22 @@ function buzzListe() {
   const st = s.st, byU = pidByUid(), on = pidOnline();
   const l = Object.entries(s.buzzes || {}).filter(([uid, t]) => byU[uid] && typeof t === "number").sort((a, b) => a[1] - b[1]);
   const t0 = l.find(([uid]) => !st.locks[uid])?.[1] ?? l[0]?.[1];
-  const zeile = (k, pid, status, kl, zeit) => { const p = spieler(pid); return `<li><span class="muted">${k}</span><i class="pt" style="background:${team(p?.team)?.farbe || "#888"}"></i><span>${esc(p?.name || "?")} <em class="stt ${kl}">${status}</em></span><b>${zeit}</b></li>`; };
+  const zeile = (k, pid, status, kl, zeit) => { const p = spieler(pid); return `<li><span class="muted">${k}</span><i class="pt" style="background:${team(p?.team)?.farbe || "#888"}"></i><span>${esc(p?.name || "?")} ${status === "gesperrt" ? sperrKnopf(pid) : `<em class="stt ${kl}">${status}</em>`}</span><b>${zeit}</b></li>`; };
   const gedrueckt = l.map(([uid, t], k) => zeile(k + 1, byU[uid], uid === st.buzz?.uid ? "dran" : st.locks[uid] ? "gesperrt" : "danach", uid === st.buzz?.uid ? "o" : st.locks[uid] ? "m" : "", t === t0 ? L.sek(0) : "+" + L.sek(t - t0)));
   const drin = new Set(l.map(([uid]) => byU[uid]));
   const rest = s.sp.players.filter((p) => !p.fehlt && p.name && !drin.has(p.id)).map((p) => zeile("–", p.id, Object.values(st.locks).some((x) => x.pid === p.id) ? "gesperrt" : on.has(p.id) ? "offen" : "nicht da", Object.values(st.locks).some((x) => x.pid === p.id) ? "m" : on.has(p.id) ? "g" : "m", ""));
   return `<div class="row lkopf"><b>Reihenfolge des Buzzerns</b></div><ol class="rang">${gedrueckt.join("")}${rest.join("")}</ol>`;
 }
+/** „gesperrt“ als Knopf: Martin entscheidet, ob ein Spieler nach einer falschen Antwort doch wieder buzzern darf. */
+const sperrKnopf = (pid) => `<button type="button" class="stt m sperr" data-a="entsperren" data-v="${esc(pid)}" title="Klicken: ${esc(spieler(pid)?.name || "")} wieder buzzern lassen">gesperrt ✕</button>`;
 function rangliste(gross) {
   const l = W.sieger(s.sp.teams, s.sp.players, s.st.pp), aus = s.punkteAus && !gross;
   const kopfz = gross ? "" : `<div class="row"><button type="button" class="quiet c" data-a="ansicht">${s.ansicht === "team" ? "Teams" : "Spieler"} ⇄</button><button type="button" class="quiet" data-a="punkte">${s.punkteAus ? "Punkte zeigen" : "Punkte ausblenden"}</button></div>`;
   if (s.ansicht === "spieler" && !gross) {
     const ps = s.sp.players.filter((p) => !p.fehlt && p.name).map((p) => ({ ...p, pkt: s.st.pp[p.id] || 0 })).sort((a, b) => b.pkt - a.pkt || a.name.localeCompare(b.name, "de"));
-    const frei = frage()?.art === "buzzin" && s.st.phase === "open", on = pidOnline(), zu = new Set(Object.values(s.st.locks).map((x) => x.pid));
-    const stt = (p) => !frei ? "" : zu.has(p.id) ? ` <em class="stt m">gesperrt</em>` : on.has(p.id) ? ` <em class="stt g">offen</em>` : ` <em class="stt m">nicht da</em>`;
+    const buzzFrage = frage()?.art === "buzzin" && ["open", "buzzed", "solved"].includes(s.st.phase), frei = buzzFrage && s.st.phase === "open", on = pidOnline(), zu = new Set(Object.values(s.st.locks).map((x) => x.pid));
+    // Gesperrt steht während der ganzen Buzzer-Frage da (auch vor der nächsten), ein Klick entsperrt
+    const stt = (p) => zu.has(p.id) && (buzzFrage || frage()?.art === "buzzin") ? " " + sperrKnopf(p.id) : !frei ? "" : on.has(p.id) ? ` <em class="stt g">offen</em>` : ` <em class="stt m">nicht da</em>`;
     return `${kopfz}<ol class="rang">${ps.map((p, k) => `<li><span class="muted">${k + 1}</span><i class="pt" style="background:${team(p.team)?.farbe || "#888"}"></i><span>${esc(p.name)}${stt(p)}</span><b>${aus ? "·" : p.pkt}</b></li>`).join("")}</ol>`;
   }
   return `${kopfz}<ol class="rang ${gross ? "gross" : ""}">${l.map((t) => `<li><i class="pt" style="background:${t.farbe}"></i><span>${esc(t.name)} <small class="muted">${t.n} Spieler</small></span><b>${aus ? "·" : L.runde1(t.schnitt)}</b></li>`).join("")}</ol>${gross ? "" : `<span class="small muted">Schnitt je Spieler, der heute da ist.</span>`}`;

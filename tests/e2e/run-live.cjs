@@ -17,7 +17,7 @@ const FR = [
 ];
 for (const f of FR) schreib(`${SP}/_App/Fragen/${f.nummer}.json`, f);
 schreib(DECK, { format: 1, name: 'Deck 1', squizzzzz: SP, fragen: FR.map((f) => f.nummer), filme: [], quelle: null, vorschlag: {}, bedarf: {}, filmVorschlag: {}, filmFuer: null, moderation: { anmoderation: '', regeln: '', abmoderation: '' }, arthur: null, freigabe: null });
-schreib(`${SP}/_App/squizzzzz.json`, { format: 1, name: SP, steckbrief: null, titelbild: { datei: 'Titelbild.png', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' } });
+schreib(`${SP}/_App/squizzzzz.json`, { format: 1, name: SP, steckbrief: null, titelbild: { datei: 'Titelbild.png', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' }, erklaerfilm: { datei: 'Erklärfilm.mp4', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' } });
 // Titelbild: eine kleine PNG-Datei (8×8 orange), wie sie der Fragenmanager ablegt
 fs.writeFileSync(path.join(NEU, SP, 'Titelbild.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP438eAFWEXHbQSAAfRY0FEGaCvAAAAAElFTkSuQmCC', 'base64'));
 fs.writeFileSync((fs.mkdirSync(path.join(NEU, SP, 'Medien'), { recursive: true }), path.join(NEU, SP, 'Medien', 'F0004 Bild.png')), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP438eAFWEXHbQSAAfRY0FEGaCvAAAAAElFTkSuQmCC', 'base64'));
@@ -184,14 +184,22 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Show: kein Knopf „Leinwand öffnen“ mehr', !(await pult.innerText('body')).includes('Leinwand öffnen'));
   await pult.evaluate((id) => dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })), M.technik.filme[0].id); await pult.waitForTimeout(400);
   ok('Nach dem Film von selbst weiter', (await db()).private.stand.bi === 2 && (await db()).private.stand.phase === 'intro', JSON.stringify((await db()).private.stand));
+  // Rundentitel: Lissis Erklärfilm startet sofort; danach bleibt das Pult beim Titel (Nachfragen), „Nochmal“ spielt ihn erneut
+  { const ef = M.technik.filme.filter((f) => f.pfad).pop();
+    ok('Rundentitel: Erklärfilm startet', ef && ef.pfad.endsWith(SP + '/Erklärfilm.mp4'), JSON.stringify(M.technik.filme));
+    await pult.evaluate((id) => { dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'laeuft', id } })); dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })); }, ef.id); await pult.waitForTimeout(400);
+    ok('Nach dem Erklärfilm: Pult bleibt beim Rundentitel, Nochmal da', (await db()).private.stand.phase === 'intro' && (await text()).includes('Nachfragen klären') && (await pult.locator('[data-a=fnochmal]').count()) === 1, await text());
+    M.technik.filme = []; await klick('[data-a=fnochmal]'); await pult.waitForTimeout(300);
+    ok('Erklärfilm nochmal', (await db()).private.stand.phase === 'intro' && M.technik.filme.filter((f) => f.pfad && f.pfad.endsWith('Erklärfilm.mp4')).length === 1, JSON.stringify(M.technik.filme));
+    M.technik.filme = []; }
   ok('Handys zurück aus der Begrüßung', await handys.Anna.waitForFunction(() => !document.querySelector('.willkseite'), null, { timeout: 8000 }).then(() => true, () => false));
   ok('Runde Intro', (await text()).includes('Runde: ' + SP));
-  ok('Leinwand: Rundentitel statt Vorfilm', await lw.waitForFunction((t) => document.body.innerText.includes(t) && !document.querySelector('.qrbild'), SP, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
+  ok('Leinwand: beim Rundentitel nur das Grundbild, kein „Gleich kommt“', await lw.waitForFunction((t) => document.querySelector('.szene.grund.an') && !document.body.innerText.includes(t) && !document.body.innerText.includes('Gleich kommt') && !document.querySelector('.qrbild'), SP, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
   ok('Titelbild auf dem Handy', await handys.Anna.waitForSelector('img.tvoll', { timeout: 8000 }).then(() => true, () => false), await text(handys.Anna));
   // Versehentlich gestartet: Runde abbrechen führt zurück in den Block davor, danach startet sie normal
   await klick('[data-a=abbrechen]'); const ab = (await db()).private.stand;
   ok('Runde abbrechen', ab.bi === 1 && (await db()).public.phase === 'foyer' && (await text()).includes('Start the Show'), JSON.stringify(ab));
-  await weiter(); { const st = (await db()).private.stand; ok('Runde wieder gestartet', st.phase === 'intro' && st.bi === 2 && M.technik.filme.filter((f) => f.pfad).length === 1, JSON.stringify({ st, filme: M.technik.filme })); }
+  await weiter(); { const st = (await db()).private.stand; ok('Runde wieder gestartet', st.phase === 'intro' && st.bi === 2 && M.technik.filme.filter((f) => f.pfad).length === 1 && M.technik.filme.find((f) => f.pfad).pfad.endsWith('Erklärfilm.mp4'), JSON.stringify({ st, filme: M.technik.filme })); }
   // F1 Multiple Choice: Anna und Ben richtig (B), Carla falsch, Dora antwortet nicht
   await weiter(); ok('Frage zeigen', (await text()).includes('Wartet auf Freigabe') && await warte(handys.Anna, 'noch gesperrt') && await handys.Anna.isDisabled('[data-wert=B]'));
   ok('Lösung nur im Pult', (await text()).toLowerCase().includes('lösung, nur im pult') && !(await text(handys.Anna)).toLowerCase().includes('lösung'));
@@ -269,6 +277,10 @@ const ABEND = '_App/Abende/Testabend.json';
   await pult.keyboard.press('f'); await pult.waitForTimeout(200);
   ok('Ben gesperrt', await warte(handys.Ben, 'Gesperrt') && (await text()).includes('1 gesperrt'), await text(handys.Ben));
   await klick('[data-a=ansicht]'); ok('Spieler mit Status', (await pult.locator('.rang li', { hasText: 'Ben' }).innerText()).includes('gesperrt') && (await pult.locator('.rang li', { hasText: 'Carla' }).innerText()).includes('offen'), await text());
+  // Martin entscheidet: Klick auf „gesperrt“ entsperrt (Ben darf wieder buzzern); Zurück nimmt es zurück
+  await klick('.rang li:has-text("Ben") [data-a=entsperren]'); await pult.waitForTimeout(200);
+  ok('Entsperren per Klick', !Object.keys((await db()).private.stand.locks || {}).length && !(await db()).public.locks && (await text()).includes('alle dürfen buzzern') && await handys.Ben.waitForFunction(() => !document.body.innerText.includes('Gesperrt'), null, { timeout: 8000 }).then(() => true, () => false), JSON.stringify((await db()).private.stand.locks));
+  await klick('[data-a=zurueck]'); ok('Zurück sperrt wieder', (await text()).includes('1 gesperrt') && await warte(handys.Ben, 'Gesperrt'), await text());
   // Pult neu laden: der Stand bleibt
   await pult.reload(); await ruhe(); await warte(pult, 'Buzzer frei', 15000); ok('Stand nach Neuladen', (await text()).includes('FRAGE 6 VON 6') && (await text()).includes('1 gesperrt'), await text());
   await warte(handys.Carla, 'BUZZ'); await tippe('Carla', '[data-buzz]'); await warte(pult, 'Carla ist dran'); ok('Reihenfolge des Buzzerns', (await text()).includes('Reihenfolge des Buzzerns') && (await pult.locator('.rang li', { hasText: 'Ben' }).innerText()).includes('gesperrt'), await text());

@@ -2,11 +2,11 @@
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
 // Filme spielt die Mac-App selbst als Ebene über diesem Fenster (Pult → Mac-App → AVPlayer).
-import { auth, db, HANDY_URL } from "./fb.js?v=202612120028";
-import * as L from "./live.js?v=202612120028";
-import { startLinien } from "./linien.js?v=202612120028";
-import { startFunkeln } from "./funkeln.js?v=202612120028";
-import * as VB from "./vollbild.js?v=202612120028";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612120035";
+import * as L from "./live.js?v=202612120035";
+import { startLinien } from "./linien.js?v=202612120035";
+import { startFunkeln } from "./funkeln.js?v=202612120035";
+import * as VB from "./vollbild.js?v=202612120035";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -61,11 +61,12 @@ function teamReihe() {
   return `<ul class="lteams" style="--n:${Math.min(tl.length, 4)}">${tl.map(([tid, t]) => { const k = pub.wappen?.[tid], b = k && holeBild(k);
     return `<li style="--tf:${esc(t.farbe)}">${b ? `<img class="lwappen" src="${b}" alt="">` : `<span class="lkurz" style="background:${esc(t.farbe)};color:${dunkel(t.farbe) ? "#F4F5FF" : "#060945"}">${esc(kuerzel(t.name))}</span>`}<b>${esc(t.name)}</b></li>`; }).join("")}</ul>`;
 }
-/** Grundbild: funkelnder Hintergrund, darauf nur das Logo (Wappen gehören nicht hierher, Martin 10.12.2026). Beim Rundenstart der Titel. */
-function grundbild() {
-  if (pub.phase === "titel" && pub.runde?.titel) return [["titel", `<span class="kick">Gleich kommt</span><span class="titel">${esc(pub.runde.titel)}</span>`]];
-  return [["grund", LOGO]];
-}
+/**
+ * Grundbild: funkelnder Hintergrund, darauf nur das Logo (Wappen gehören nicht hierher, Martin 10.12.2026).
+ * Auch beim Rundentitel und während der Fragen kein „Gleich kommt …“ mehr (Martin 12.12.2026): Lissis Erklärfilm
+ * kündigt die Runde an, sonst bleibt die Leinwand ruhig.
+ */
+function grundbild() { return [["grund", LOGO]]; }
 function male() {
   if (!code) { if (!lw.querySelector(".start")) lw.innerHTML = `<div class="start"><form>${WORT}<label>Spielcode <input name="g" autocomplete="off" autocapitalize="characters" maxlength="8"></label><button>Leinwand starten</button></form></div>`; return; }
   const vf = !pub.phase || pub.leinwand?.vorfilm, sz = vf ? vorfilm() : grundbild(), an = szeneJetzt(sz.map(([n]) => n));
