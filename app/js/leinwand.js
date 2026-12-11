@@ -2,11 +2,11 @@
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
 // Filme spielt die Mac-App selbst als Ebene über diesem Fenster (Pult → Mac-App → AVPlayer).
-import { auth, db, HANDY_URL } from "./fb.js?v=202612100044";
-import * as L from "./live.js?v=202612100044";
-import { startLinien } from "./linien.js?v=202612100044";
-import { startFunkeln } from "./funkeln.js?v=202612100044";
-import * as VB from "./vollbild.js?v=202612100044";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612112246";
+import * as L from "./live.js?v=202612112246";
+import { startLinien } from "./linien.js?v=202612112246";
+import { startFunkeln } from "./funkeln.js?v=202612112246";
+import * as VB from "./vollbild.js?v=202612112246";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -29,7 +29,7 @@ const kuerzel = (n) => String(n || "").replace(/^team\s+/i, "").trim().slice(0, 
 const dunkel = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "")); if (!m) return true; const n = parseInt(m[1], 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 140; };
 
 // Reihenfolge zählt (jede Ebene legt sich nach unten): Funkeln ganz unten, darüber einzelne Goldfäden, darüber das Einlass-Bündel
-const linien = startLinien(), faeden = startLinien({ anzahl: 2, ruhe: [4000, 18000], streu: 0.3 }), funkeln = startFunkeln();
+const linien = startLinien(), faeden = startLinien({ anzahl: 2, ruhe: [4000, 18000], streu: 0.3, schwenk: 0.06, periode: 160000, ruhig: true, weich: 28 }), funkeln = startFunkeln();
 
 // Filme spielt die Mac-App selbst (AVPlayer) als Ebene über diesem Fenster; die Seite merkt davon nichts.
 

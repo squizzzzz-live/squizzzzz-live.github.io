@@ -6,7 +6,9 @@
 
 // Mit „ruhe“ (ms, [von, bis]) wird es sparsam: Nach jeder Linie bleibt ihr Platz eine Weile leer, so sind mal keine, mal eine, mal zwei zu sehen
 // (Grundbild der Leinwand). „streu“: wie weit die Linien um die Bündelmitte verteilt sind (Anteil der Höhe).
-export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000, ruhe = null, streu = 0.12 } = {}) {
+// „ruhig“: Linien wandern und drehen kaum, die Welle zieht langsamer. „weich“ (px): Schein als Gaußscher Weichzeichner
+// entlang der Linie statt breiter, heller Striche; die Linie selbst ist dann zart (Goldfäden im Grundbild, Martin 11.12.2026).
+export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000, ruhe = null, streu = 0.12, ruhig = false, weich = 0 } = {}) {
   const c = document.createElement("canvas");
   c.setAttribute("aria-hidden", "true");
   Object.assign(c.style, { position: "fixed", inset: "0", width: "100%", height: "100%", zIndex: "0", pointerEvents: "none" });
@@ -29,10 +31,10 @@ export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000, ruhe =
     const leben = zufall(16000, 30000);
     return {
       geb: jetzt + versatz, wachsen: zufall(3500, 6000), leben, vergehen: zufall(3500, 6000),
-      winkel: zufall(-0.1, 0.1), dreh: zufall(-1, 1) * 0.000004,          // Abweichung vom Bündel, eigene Drehung (rad/ms)
+      winkel: zufall(-0.1, 0.1), dreh: zufall(-1, 1) * (ruhig ? 0.0000008 : 0.000004),   // Abweichung vom Bündel, eigene Drehung (rad/ms)
       abstand: zufall(-streu, streu),                                      // Versatz zur Bündelmitte, Anteil der Höhe
-      amp: zufall(0.025, 0.07), frq: zufall(1.2, 3.2), frq2: zufall(0.4, 1.1),
-      ph: zufall(0, 6.3), tempo: zufall(0.00015, 0.0004) * (Math.random() < 0.5 ? -1 : 1),
+      amp: zufall(0.025, 0.07) * (ruhig ? 0.7 : 1), frq: zufall(1.2, 3.2) * (ruhig ? 0.7 : 1), frq2: zufall(0.4, 1.1),
+      ph: zufall(0, 6.3), tempo: zufall(0.00015, 0.0004) * (ruhig ? 0.35 : 1) * (Math.random() < 0.5 ? -1 : 1),
       breite: Math.random() < 0.35 ? 2.4 : 1.3, hell: zufall(0.35, 0.85), vonLinks: Math.random() < 0.5,
     };
   }
@@ -48,7 +50,7 @@ export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000, ruhe =
     x.clearRect(0, 0, w, h);
     x.globalCompositeOperation = "lighter";
     const lang = Math.hypot(w, h) * 1.15;
-    const buendel = -0.17 + schwenk * Math.sin((t / periode) * Math.PI * 2), mx = w / 2, my = h * (0.58 + 0.07 * Math.sin(t / 41000));
+    const buendel = -0.17 + schwenk * Math.sin((t / periode) * Math.PI * 2), mx = w / 2, my = h * (0.58 + (ruhig ? 0.015 : 0.07) * Math.sin(t / 41000));
     for (let i = 0; i < linien.length; i++) {
       const l = linien[i], alter = t - l.geb;
       if (alter < 0) continue;
@@ -73,6 +75,16 @@ export function startLinien({ anzahl = 8, schwenk = 0.3, periode = 70000, ruhe =
       }
       const g = 120 + Math.round(l.hell * 55);
       x.lineCap = "round";
+      if (weich) {
+        // Weicher Schein: zweimal derselbe zarte Strich, jeweils mit Gaußscher Unschärfe (Schatten ohne Versatz)
+        x.shadowOffsetX = x.shadowOffsetY = 0;
+        x.shadowColor = `rgba(255,${g - 40},0,${alpha * 0.9})`;
+        x.shadowBlur = weich * dpr; x.strokeStyle = `rgba(255,${g - 30},0,${alpha * 0.16})`; x.lineWidth = l.breite * 7; x.stroke();
+        x.shadowBlur = weich * dpr * 0.45; x.strokeStyle = `rgba(255,${g - 10},20,${alpha * 0.2})`; x.lineWidth = l.breite * 2.5; x.stroke();
+        x.shadowBlur = weich * dpr * 0.15; x.strokeStyle = `rgba(255,${g + 20},70,${alpha * 0.32})`; x.lineWidth = l.breite * 0.8; x.stroke();
+        x.shadowBlur = 0; x.shadowColor = "transparent";
+        continue;
+      }
       x.strokeStyle = `rgba(255,${g - 40},0,${alpha * 0.14})`; x.lineWidth = l.breite * 9; x.stroke();  // Schein
       x.strokeStyle = `rgba(255,${g - 20},10,${alpha * 0.24})`; x.lineWidth = l.breite * 3.5; x.stroke();
       x.strokeStyle = `rgba(255,${g + 25},50,${alpha * 0.9})`; x.lineWidth = l.breite; x.stroke();                   // Kern
