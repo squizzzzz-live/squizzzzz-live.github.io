@@ -253,14 +253,23 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
         }
     }
 
-    /// Film weich ausblenden (1,6 s), danach ist die Leinwand-Seite wieder zu sehen.
-    func filmAus() {
+    /// Film weich ausblenden, danach ist die Leinwand-Seite wieder zu sehen. Nach dem Filmende 1,6 s;
+    /// beim Abbrechen (Stopp, WEITER) 4 s, und der Ton wird in derselben Zeit langsam leiser statt abzureißen.
+    func filmAus(dauer: Double = 1.6) {
         guard let v = filmEbene else { return }
-        let p = player
+        let p = player, start = p?.volume ?? 0
         aufraeumen()
-        NSAnimationContext.runAnimationGroup({ c in c.duration = 1.6; v.animator().alphaValue = 0 }, completionHandler: {
+        NSAnimationContext.runAnimationGroup({ c in c.duration = dauer; c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut); v.animator().alphaValue = 0 }, completionHandler: {
             p?.pause(); v.removeFromSuperview()
         })
+        // Ton: 30 Schritte je Sekunde, gehörrichtig (quadratisch) zum Schluss hin leiser
+        guard let p, start > 0, p.rate != 0 else { return }
+        let beginn = Date()
+        Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { tm in
+            let x = min(1, Date().timeIntervalSince(beginn) / dauer)
+            p.volume = start * Float((1 - x) * (1 - x))
+            if x >= 1 { tm.invalidate(); p.pause() }
+        }
     }
 
     /// Sofort weg, ohne Blende (neuer Film, Fenster zu).
