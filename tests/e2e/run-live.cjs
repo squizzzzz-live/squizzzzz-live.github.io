@@ -176,14 +176,17 @@ const ABEND = '_App/Abende/Testabend.json';
     ok('Filmkasten: leiser', (await pult.innerText('.fkasten')).includes('90 %') && M.technik.steuer.includes('leiser'), await pult.innerText('.fkasten'));
     await klick('[data-a=fpause]'); ok('Filmkasten: Pause an die Mac-App', M.technik.steuer.includes('pause'));
     M.technik.filme = []; await klick('[data-a=fstopp]'); await pult.waitForTimeout(400);
-    ok('Stopp: Film aus und weiter wie nach dem Filmende', M.technik.filme.some((f) => f.aus) && (await db()).private.stand.bi === 2 && (await pult.locator('[data-a=fnochmal]').count()) === 1, JSON.stringify({ st: (await db()).private.stand, f: M.technik.filme }));
+    ok('Stopp: Film aus, Pult bleibt beim Film, Nochmal da', M.technik.filme.some((f) => f.aus) && (await db()).private.stand.bi === 1 && !(await db()).public.willkommen && (await pult.locator('[data-a=fnochmal]').count()) === 1, JSON.stringify({ st: (await db()).private.stand, f: M.technik.filme }));
     ok('Stopp: Kasten bleibt gleich hoch', Math.abs(await h('.rsp > .box.handy') - await h('.rsp > .box.fkasten')) < 1);
     M.technik.filme = []; await klick('[data-a=fnochmal]'); await pult.waitForTimeout(400);
-    ok('Nochmal: zurück zum Film und von vorn', (await db()).private.stand.bi === 1 && M.technik.filme.filter((f) => f.pfad).length === 1, JSON.stringify({ st: (await db()).private.stand, f: M.technik.filme }));
+    ok('Nochmal: Film von vorn', (await db()).private.stand.bi === 1 && M.technik.filme.filter((f) => f.pfad).length === 1 && (await db()).public.willkommen === true, JSON.stringify({ st: (await db()).private.stand, f: M.technik.filme }));
     M.technik.filme = M.technik.filme.filter((f) => f.pfad); }
   ok('Show: kein Knopf „Leinwand öffnen“ mehr', !(await pult.innerText('body')).includes('Leinwand öffnen'));
   await pult.evaluate((id) => dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })), M.technik.filme[0].id); await pult.waitForTimeout(400);
-  ok('Nach dem Film von selbst weiter', (await db()).private.stand.bi === 2 && (await db()).private.stand.phase === 'intro', JSON.stringify((await db()).private.stand));
+  // Nach dem Film nie von selbst weiter (Martin 12.12.2026): Grundbild, Handys aus „Willkommen“, kein Erklärfilm; erst WEITER
+  ok('Nach dem Film: Pult wartet, kein Erklärfilm', (await db()).private.stand.bi === 1 && !(await db()).public.willkommen && M.technik.filme.filter((f) => f.pfad).length === 1 && (await text()).includes('Film vorbei'), JSON.stringify({ st: (await db()).private.stand, f: M.technik.filme }));
+  await weiter(); await pult.waitForTimeout(300);
+  ok('WEITER nach dem Film: Rundentitel', (await db()).private.stand.bi === 2 && (await db()).private.stand.phase === 'intro', JSON.stringify((await db()).private.stand));
   // Rundentitel: Lissis Erklärfilm startet sofort; danach bleibt das Pult beim Titel (Nachfragen), „Nochmal“ spielt ihn erneut
   { const ef = M.technik.filme.filter((f) => f.pfad).pop();
     ok('Rundentitel: Erklärfilm startet', ef && ef.pfad.endsWith(SP + '/Erklärfilm.mp4'), JSON.stringify(M.technik.filme));

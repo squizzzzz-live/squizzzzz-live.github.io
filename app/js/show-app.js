@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
-// Filme laufen auf der Leinwand (Mac-App), danach geht es von selbst weiter. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612120035";
-import { kopf } from "./kopf.js?v=202612120035";
-import { setzeOrdner } from "./ordner.js?v=202612120035";
-import * as A from "./abend-werk.js?v=202612120035";
-import * as S from "./spieler-werk.js?v=202612120035";
-import * as H from "./handybilder.js?v=202612120035";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120035";
-import * as L from "./live.js?v=202612120035";
-import * as W from "./show-werk.js?v=202612120035";
-import * as T from "./technik-werk.js?v=202612120035";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120035";
+// Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
+import { isMac, mac, readBlob } from "./mac.js?v=202612120050";
+import { kopf } from "./kopf.js?v=202612120050";
+import { setzeOrdner } from "./ordner.js?v=202612120050";
+import * as A from "./abend-werk.js?v=202612120050";
+import * as S from "./spieler-werk.js?v=202612120050";
+import * as H from "./handybilder.js?v=202612120050";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120050";
+import * as L from "./live.js?v=202612120050";
+import * as W from "./show-werk.js?v=202612120050";
+import * as T from "./technik-werk.js?v=202612120050";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120050";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -176,7 +176,8 @@ function oeffentlich() {
   const mitEinlass = s.plan.some((x) => x.block.vorfilm);
   pub.leinwand = { vorfilm: pub.phase === "foyer" && (mitEinlass ? !!b?.vorfilm && st.phase === "block" : !gespielt), ...(wlan?.name ? { wlan: { name: wlan.name, pass: wlan.pass || "" } } : {}) };
   // Während „Start the Show“ läuft, zeigen die Handys „Willkommen bei SQUIZZZzZ“ (wie beim Öffnen der App)
-  if (st.phase === "block" && istStartFilm(b) && mitEinlass) pub.willkommen = true;
+  // „Willkommen“ nur, solange der Anfangsfilm läuft; ist er vorbei, steht das Pult noch beim Block (Martin entscheidet mit WEITER)
+  if (st.phase === "block" && istStartFilm(b) && mitEinlass && !/^(ende|gestoppt)$/.test(film.stand)) pub.willkommen = true;
   // Diashow auf den Handys (Logo, Wappen, Staff auf dem Funkeln): mit Einlass-Block ab dem Ende von „Start the Show“,
   // vorher kennt jeder sein Team aus dem Foyer. Ältere Abende ohne Einlass: erst nach der ersten gespielten Runde.
   const nachEinlass = mitEinlass && s.plan.findIndex((x) => x.block.vorfilm) < st.bi && !pub.willkommen;
@@ -194,11 +195,13 @@ const istStartFilm = (b) => b?.type === "film" && !b.vorfilm && (b.id === "f1" |
 const film = { key: "", id: "", stand: "", text: "", vor: false, t: 0, d: 0, pause: false, laut: null, nochmal: null, auto: false, bi: -1 };
 /** Erklärfilm einer Runde (im Fragenmanager beim SQUIZZZzZ hinterlegt), sonst "". */
 const erklaerDatei = (bi) => { const e = s.plan?.[bi]; return e?.block.type === "runde" && e.w ? rundenDatei(e.w, "erklaerfilm")?.path || "" : ""; };
+const naechsterTitel = () => { const nb = s.plan[s.st.bi + 1]?.block; return nb ? `WEITER geht zu „${nb.title}“, wenn Du so weit bist.` : "WEITER beendet die Show."; };
 function filmSteuern() {
   const st = s.st, b = eintrag()?.block;
   // Nur vorwärts (WEITER oder Sprung nach vorn): Öffnen, Neuladen, Zurück und Runde abbrechen starten keinen Film
   const vor = film.vor; film.vor = false;
-  // Film-Block: danach von selbst weiter. Rundentitel mit Erklärfilm: danach bleibt das Pult stehen (Nachfragen), WEITER startet Frage 1
+  // Nach jedem Film (Film-Block oder Erklärfilm beim Rundentitel) bleibt das Pult stehen, die Leinwand zeigt das Grundbild;
+  // nie von selbst weiter, sonst startet z. B. nach Lissis Auftrittslied sofort der nächste Erklärfilm (Martin 12.12.2026)
   const blockFilm = st && st.phase === "block" && b?.type === "film" && !b.vorfilm && b.datei ? b.datei : "";
   const datei = blockFilm || (st?.phase === "intro" ? erklaerDatei(st.bi) : "");
   const key = datei ? `${st.bi}|${st.phase}|${datei}` : "";
@@ -219,9 +222,8 @@ addEventListener("sqz-leinwand", (ev) => {
   if (d.art === "laeuft") { film.stand = "laeuft"; return zeichne(); }
   if (d.art === "fehler") { Object.assign(film, { stand: "fehler", text: d.text || "Der Film lässt sich nicht abspielen." }); return zeichne(); }
   if (d.art === "ende") {
-    film.stand = "ende";
-    if (film.auto) { if (s.st?.phase === "block" && s.st.bi === film.bi) weiter(); }
-    else { film.nochmal = { st: s.st, nach: s.st, wie: "Zu Ende" }; zeichne(); }   // Erklärfilm: Grundbild, Pult bleibt beim Rundentitel
+    film.stand = "ende"; film.nochmal = { st: s.st, nach: s.st, wie: "Zu Ende" };
+    zeichne(); veroeffentliche();   // Handys: aus „Willkommen“ zurück
   }
 });
 /** Zeitmeldung der Mac-App (zweimal je Sekunde): Balken und Zeit direkt setzen, ganz neu zeichnen nur bei Pause oder Lautstärke. */
@@ -256,8 +258,8 @@ function filmKasten() {
       ${gestoppt && !l ? k("fnochmal", "↻ Nochmal", true, "Den Film noch einmal von vorn") : k("fstopp", "■ Stopp", l || film.stand === "startet", "Film weich ausblenden und weiter, als wäre er zu Ende")}</div></section>`;
 }
 function veroeffentliche() {
+  filmSteuern();   // zuerst: der Filmstand bestimmt mit, was die Handys zeigen („Willkommen“)
   const st = s.st, pub = oeffentlich();
-  filmSteuern();
   hoereFrage(); titelVorbereiten(st); vorbereiten(st);
   schreibt = schreibt.then(async () => {
     try { await update(ref(db, pfad()), { public: pub, "private/stand": st }); }
@@ -320,8 +322,8 @@ const TUN = {
   // Stopp: weich ausblenden und weiter, als wäre der Film zu Ende; „Nochmal“ geht zurück und spielt ihn von vorn
   fstopp: () => {
     if (!/^(startet|laeuft)$/.test(film.stand)) return; const vorher = s.st; mac("leinwandFilm", { aus: true }).catch(() => {}); film.stand = "gestoppt";
-    if (film.auto) weiter();   // Film-Block: weiter, als wäre er zu Ende; Erklärfilm: Pult bleibt beim Rundentitel
-    film.nochmal = { st: vorher, nach: s.st, wie: "Gestoppt" }; zeichne();
+    // wie nach dem Filmende: Grundbild, Pult bleibt stehen, „Nochmal“ spielt ihn von vorn
+    film.nochmal = { st: vorher, nach: s.st, wie: "Gestoppt" }; zeichne(); veroeffentliche();
   },
   fnochmal: () => { const n = film.nochmal; if (!n || s.st !== n.nach) return; if (s.st !== n.st) { s.hist.push(s.st); s.st = n.st; } film.nochmal = null; film.key = ""; film.vor = true; zeichne(); veroeffentliche(); },
   entsperren: (v) => {
@@ -376,9 +378,10 @@ function info() {
   if (p === "block" && b.type === "film" && !b.vorfilm) {
     const lauf = !b.datei ? "Kein Film zugeordnet (Abendplan, „Film zuordnen“). WEITER geht zum nächsten Block."
       : film.stand === "fehler" ? `Der Film läuft nicht: ${film.text} WEITER geht zum nächsten Block.`
-      : film.stand === "laeuft" ? "Der Film läuft auf der Leinwand. Danach geht es von selbst weiter. WEITER bricht ihn ab."
+      : film.stand === "laeuft" ? "Der Film läuft auf der Leinwand. Danach zeigt sie das Grundbild und das Pult wartet auf WEITER. WEITER jetzt bricht ihn ab."
+      : /^(ende|gestoppt)$/.test(film.stand) ? `Film ${film.stand === "ende" ? "vorbei" : "gestoppt"}, die Leinwand zeigt das Grundbild. ${naechsterTitel()}`
       : film.stand === "still" ? "Der Film läuft nicht (zurückgesprungen oder Pult neu geladen). „Nochmal“ im Filmkasten startet ihn, WEITER geht zum nächsten Block."
-      : "Der Film startet auf der Leinwand … Danach geht es von selbst weiter.";
+      : "Der Film startet auf der Leinwand …";
     return { nr: "▶", titel: b.title, hilfe: (b.sub ? b.sub + ". " : "") + lauf, handy: istStartFilm(b) ? ["Willkommen", "„Willkommen bei SQUIZZZzZ“, solange der Film läuft."] : ["Foyer", "Name, Team und Teamliste."] };
   }
   if (p === "block") return { nr: { film: "▶", mod: "🎤", pause: "☕" }[b.type] || "•", titel: b.title, hilfe: (b.sub ? b.sub + ". " : "") + "WEITER geht zum nächsten Block.", handy: ["Foyer", "Name, Team und Teamliste."] };
