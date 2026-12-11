@@ -166,6 +166,22 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Start the Show: Handys zeigen Willkommen', await handys.Anna.waitForSelector('.willkseite', { timeout: 8000 }).then(() => true, () => false) && (await db()).public.willkommen === true && (await db()).public.leinwand.vorfilm === false, await text(handys.Anna));
   ok('Start the Show: Leinwand ohne Einlass-Schleife', await lw.waitForFunction(() => !document.querySelector('.qrbild') && document.querySelector('.szene.grund'), null, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
   await shot(handys.Anna, '2d-willkommen');
+  // Filmkasten rechts: immer da, gleich hoch wie „Auf den Handys“; Pause, Lautstärke, Stopp (weiter wie Filmende) und Nochmal
+  { const h = async (sel) => pult.evaluate((s) => document.querySelector(s).getBoundingClientRect().height, sel);
+    const id0 = M.technik.filme[0].id, ev = (d) => pult.evaluate((d) => dispatchEvent(new CustomEvent('sqz-leinwand', { detail: d })), d);
+    await ev({ art: 'laeuft', id: id0 }); await ev({ art: 'zeit', id: id0, t: 30, d: 335, pause: false, laut: 1 }); await pult.waitForTimeout(150);
+    const k = await pult.innerText('.fkasten');
+    ok('Filmkasten: Titel und Restzeit, gleich hoch wie Handy-Kasten', k.includes('Start the Show') && k.includes('noch 5:05') && Math.abs(await h('.rsp > .box.handy') - await h('.rsp > .box.fkasten')) < 1, k);
+    await klick('[data-a=fleiser]'); await pult.waitForTimeout(150);
+    ok('Filmkasten: leiser', (await pult.innerText('.fkasten')).includes('90 %') && M.technik.steuer.includes('leiser'), await pult.innerText('.fkasten'));
+    await klick('[data-a=fpause]'); ok('Filmkasten: Pause an die Mac-App', M.technik.steuer.includes('pause'));
+    M.technik.filme = []; await klick('[data-a=fstopp]'); await pult.waitForTimeout(400);
+    ok('Stopp: Film aus und weiter wie nach dem Filmende', M.technik.filme.some((f) => f.aus) && (await db()).private.stand.bi === 2 && (await pult.locator('[data-a=fnochmal]').count()) === 1, JSON.stringify({ st: (await db()).private.stand, f: M.technik.filme }));
+    ok('Stopp: Kasten bleibt gleich hoch', Math.abs(await h('.rsp > .box.handy') - await h('.rsp > .box.fkasten')) < 1);
+    M.technik.filme = []; await klick('[data-a=fnochmal]'); await pult.waitForTimeout(400);
+    ok('Nochmal: zurück zum Film und von vorn', (await db()).private.stand.bi === 1 && M.technik.filme.filter((f) => f.pfad).length === 1, JSON.stringify({ st: (await db()).private.stand, f: M.technik.filme }));
+    M.technik.filme = M.technik.filme.filter((f) => f.pfad); }
+  ok('Show: kein Knopf „Leinwand öffnen“ mehr', !(await pult.innerText('body')).includes('Leinwand öffnen'));
   await pult.evaluate((id) => dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })), M.technik.filme[0].id); await pult.waitForTimeout(400);
   ok('Nach dem Film von selbst weiter', (await db()).private.stand.bi === 2 && (await db()).private.stand.phase === 'intro', JSON.stringify((await db()).private.stand));
   ok('Handys zurück aus der Begrüßung', await handys.Anna.waitForFunction(() => !document.querySelector('.willkseite'), null, { timeout: 8000 }).then(() => true, () => false));

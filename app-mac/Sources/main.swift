@@ -242,6 +242,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             leinwand.film(datei, id: (args["id"] as? String) ?? String(Int(Date().timeIntervalSince1970 * 1000)))
             replyHandler(["ok": true], nil)
 
+        case "leinwandSteuer":
+            // Eingriff in den laufenden Film: { was: pause | spiel | zurueck | leiser | lauter }
+            replyHandler(leinwand.steuer((args["was"] as? String) ?? ""), nil)
+
         default:
             replyHandler(nil, "Unbekannter Befehl: \(cmd)")
         }

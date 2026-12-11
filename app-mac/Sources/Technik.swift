@@ -109,7 +109,7 @@ enum Technik {
 /// Zweites Fenster mit der Leinwand-Seite. Auf einem eigenen Bildschirm randlos und bildschirmfüllend,
 /// auf dem Bildschirm des Pults als normales Fenster (zum Ausprobieren, sonst verdeckt es das Pult).
 /// Eigener, flüchtiger Datenspeicher: Die Leinwand meldet sich anonym an und darf die Anmeldung des Pults nicht ersetzen.
-final class Leinwand: NSObject, WKNavigationDelegate {
+final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
     var window: NSWindow?
     var web: WKWebView?
     /// Meldungen der Leinwand an das Pult (z. B. „Film zu Ende“). Setzt die Brücke.
@@ -133,6 +133,7 @@ final class Leinwand: NSObject, WKNavigationDelegate {
                            backing: .buffered, defer: false, screen: screen)
         win.isReleasedWhenClosed = false
         win.title = "SQUIZZZzZ Leinwand"
+        win.delegate = self
         win.backgroundColor = NSColor(red: 6 / 255, green: 9 / 255, blue: 69 / 255, alpha: 1)
         // Unten die Leinwand-Seite, darüber (nur während eines Films) die Filmebene
         let box = NSView(frame: NSRect(origin: .zero, size: win.contentRect(forFrameRect: win.frame).size))
@@ -154,22 +155,55 @@ final class Leinwand: NSObject, WKNavigationDelegate {
 
     func close() {
         filmWeg()
+        window?.delegate = nil
         window?.orderOut(nil); window?.close()
         window = nil; web = nil
+    }
+
+    /// Fenster zu (nur auf dem Bildschirm des Pults möglich): Film weg, dem Pult melden.
+    func windowWillClose(_ n: Notification) {
+        guard (n.object as? NSWindow) === window else { return }
+        filmWeg(); window = nil; web = nil
+        melde?(["art": "zu"])
     }
 
     // MARK: Filme
     // Filme spielt macOS selbst (AVPlayer) als Ebene über der Seite. WebKit hält Filme aus dem eigenen
     // Dateiweg (sqz-media) bei 0:00 an; mit AVPlayer laufen auch große Dateien flüssig wie in QuickTime.
     private var filmEbene: NSView?, player: AVPlayer?, filmId: String?
-    private var statusBeob: NSKeyValueObservation?, endeBeob: Any?, startZeit: DispatchWorkItem?
+    private var statusBeob: NSKeyValueObservation?, endeBeob: Any?, startZeit: DispatchWorkItem?, zeitBeob: Any?
+    /// Lautstärke der Filme (0 bis 1, 1 = wie in der Datei). Gilt für alle weiteren Filme und bleibt gespeichert.
+    var lautstaerke: Float = (UserDefaults.standard.object(forKey: "filmLautstaerke") as? NSNumber)?.floatValue ?? 1
+
+    /// Zeit, Länge, Pause und Lautstärke des laufenden Films
+    private func stand() -> [String: Any] {
+        guard let p = player, let id = filmId else { return ["art": "zeit", "laut": lautstaerke] }
+        let t = p.currentTime().seconds, d = p.currentItem?.duration.seconds ?? 0
+        return ["art": "zeit", "id": id, "t": t.isFinite ? t : 0, "d": d.isFinite ? d : 0, "pause": p.rate == 0, "laut": lautstaerke]
+    }
+
+    /// Eingriffe aus dem Pult: pause, spiel, zurueck (10 s), leiser, lauter. Antwortet mit dem neuen Stand.
+    func steuer(_ was: String) -> [String: Any] {
+        switch was {
+        case "pause": player?.pause()
+        case "spiel": player?.play()
+        case "zurueck":
+            if let p = player { p.seek(to: CMTime(seconds: max(0, p.currentTime().seconds - 10), preferredTimescale: 600)) }
+        case "leiser", "lauter":
+            let neu = (lautstaerke * 10 + (was == "lauter" ? 1 : -1)).rounded() / 10
+            lautstaerke = min(1, max(0, neu)); player?.volume = lautstaerke
+            UserDefaults.standard.set(lautstaerke, forKey: "filmLautstaerke")
+        default: break
+        }
+        return stand()
+    }
 
     /// Weich zum ersten Bild einblenden, nach 1,7 s abspielen. Meldet „laeuft“, „ende“ oder „fehler“ mit der id.
     func film(_ datei: URL, id: String) {
         filmWeg()
         guard let box = window?.contentView else { return }
         let item = AVPlayerItem(url: datei), p = AVPlayer(playerItem: item)
-        p.actionAtItemEnd = .pause
+        p.actionAtItemEnd = .pause; p.volume = lautstaerke
         let v = NSView(frame: box.bounds); v.autoresizingMask = [.width, .height]; v.wantsLayer = true
         v.layer?.backgroundColor = NSColor.black.cgColor
         let pl = AVPlayerLayer(player: p); pl.frame = v.bounds; pl.videoGravity = .resizeAspect
@@ -177,6 +211,10 @@ final class Leinwand: NSObject, WKNavigationDelegate {
         v.layer?.addSublayer(pl); v.alphaValue = 0
         box.addSubview(v, positioned: .above, relativeTo: nil)
         filmEbene = v; player = p; filmId = id
+        zeitBeob = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
+            guard let self, self.filmId == id else { return }
+            self.melde?(self.stand())
+        }
         statusBeob = item.observe(\.status, options: [.new]) { [weak self] it, _ in
             DispatchQueue.main.async { self?.filmStatus(it, id) }
         }
@@ -197,7 +235,7 @@ final class Leinwand: NSObject, WKNavigationDelegate {
                 self.player?.play(); self.melde?(["art": "laeuft", "id": id])
                 // Steht der Film nach 3 s noch bei 0:00, hängt fast immer der Ton des Macs (Filme laufen im Takt der Tonkarte)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                    guard let self, self.filmId == id, let p = self.player, p.currentTime().seconds < 0.2 else { return }
+                    guard let self, self.filmId == id, let p = self.player, p.rate > 0, p.currentTime().seconds < 0.2 else { return }
                     self.melde?(["art": "fehler", "id": id, "text": "Der Film steht bei 0:00. Meist hängt der Ton des Macs: unter Technik einen anderen Tonausgang wählen oder den Mac neu starten."])
                     self.filmAus()
                 }
@@ -228,6 +266,8 @@ final class Leinwand: NSObject, WKNavigationDelegate {
 
     private func aufraeumen() {
         startZeit?.cancel(); startZeit = nil; statusBeob = nil
+        if let z = zeitBeob { player?.removeTimeObserver(z) }
+        zeitBeob = nil
         if let e = endeBeob { NotificationCenter.default.removeObserver(e) }
         endeBeob = nil; filmEbene = nil; player = nil; filmId = nil
     }

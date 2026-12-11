@@ -157,3 +157,14 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
    Rechts zwei getrennte Kästen: 1 „Auf den Handys“, 2 Teams/Spieler mit Punkten bzw. Reihenfolge des Buzzerns. */
 .sh aside.rsp { padding: 0; gap: 16px; } .rsp > .box { padding: 22px 24px; border-radius: 20px; display: flex; flex-direction: column; gap: 14px; }
 .rsp > .box.handy { padding-bottom: 22px; border-bottom: 0; gap: 4px; }
+/* Show: Kasten „Film auf der Leinwand“ unter „Auf den Handys“. Beide Kästen haben eine feste, gleiche Höhe, damit die Teamliste nie springt. */
+.rsp > .box.handy, .rsp > .box.fkasten { height: 128px; box-sizing: border-box; overflow: hidden; }
+.rsp > .box.fkasten { padding: 18px 24px; gap: 6px; }
+.fkasten .kind { font-size: 12px; font-weight: 800; letter-spacing: .2em; color: var(--w); }
+.fzeile { display: flex; align-items: baseline; gap: 10px; } .fzeile b { flex: 1; min-width: 0; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fzeile #fzeit { color: var(--o); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fbalken { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; } .fbalken i { display: block; height: 100%; background: var(--o); transition: width .5s linear; }
+.fknoepfe { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.fk-k { padding: 4px 9px; border-radius: 9px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: inherit; font: inherit; font-size: 13px; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+.fk-k:disabled { opacity: .35; cursor: default; } .fk-k:not(:disabled):hover { border-color: var(--o); }
+.flaut { display: inline-flex; align-items: center; gap: 3px; margin: 0 auto; } .flaut > span { min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
