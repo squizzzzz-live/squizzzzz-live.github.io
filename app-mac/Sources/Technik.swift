@@ -114,6 +114,8 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
     var web: WKWebView?
     /// Meldungen der Leinwand an das Pult (z. B. „Film zu Ende“). Setzt die Brücke.
     var melde: (([String: Any]) -> Void)?
+    /// Hält die Maus vom Leinwand-Bildschirm fern, solange die Leinwand dort offen ist.
+    private let wand = MausWand()
 
     static func erlaubt(_ u: URL) -> Bool {
         u.scheme == "https" && u.host == ALLOWED_HOST && (u.path == "/app/leinwand" || u.path.hasPrefix("/app/leinwand/"))  // URL.path lässt den Schrägstrich am Ende weg
@@ -149,11 +151,13 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
         win.orderFront(nil)
         w.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
         window = win; web = w
+        if eigen { wand.an(leinwand: win) }
     }
 
     var offen: Bool { window?.isVisible == true }
 
     func close() {
+        wand.aus()
         filmWeg()
         window?.delegate = nil
         window?.orderOut(nil); window?.close()
@@ -163,7 +167,7 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
     /// Fenster zu (nur auf dem Bildschirm des Pults möglich): Film weg, dem Pult melden.
     func windowWillClose(_ n: Notification) {
         guard (n.object as? NSWindow) === window else { return }
-        filmWeg(); window = nil; web = nil
+        wand.aus(); filmWeg(); window = nil; web = nil
         melde?(["art": "zu"])
     }
 
@@ -279,5 +283,83 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
         let ok = Leinwand.erlaubt(u) || action.targetFrame?.isMainFrame == false || h.hasSuffix(".googleapis.com")
             || h.hasSuffix(".gstatic.com") || h.hasSuffix(".firebaseio.com") || h.hasSuffix(".firebasedatabase.app") || h.hasSuffix(".firebaseapp.com")
         decisionHandler(ok ? .allow : .cancel)
+    }
+}
+
+/// Mauswand: Die Leinwand ist nur zum Anschauen da. Läuft die Maus auf ihren Bildschirm, setzt die App sie an die
+/// letzte Stelle davor zurück und zeigt oben in der Ecke kurz, wie es doch geht: ⌥ gedrückt halten.
+/// Lässt man ⌥ auf der Leinwand los, springt die Maus bei der nächsten Bewegung zurück. Braucht keine Erlaubnis von macOS.
+final class MausWand {
+    private weak var leinwand: NSWindow?
+    private var global: Any?, lokal: Any?
+    private var zuletzt: NSPoint?
+    private var hinweis: NSPanel?, weg: DispatchWorkItem?
+
+    func an(leinwand w: NSWindow) {
+        aus(); leinwand = w; zuletzt = nil
+        // Nach dem Zurücksetzen soll die Maus sofort weiter folgen (macOS hält sie sonst kurz fest)
+        CGEventSource(stateID: .combinedSessionState)?.localEventsSuppressionInterval = 0
+        let maske: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+        global = NSEvent.addGlobalMonitorForEvents(matching: maske) { [weak self] _ in self?.pruefe() }
+        lokal = NSEvent.addLocalMonitorForEvents(matching: maske) { [weak self] e in self?.pruefe(); return e }
+    }
+
+    func aus() {
+        if let g = global { NSEvent.removeMonitor(g) }
+        if let l = lokal { NSEvent.removeMonitor(l) }
+        global = nil; lokal = nil; leinwand = nil; zuletzt = nil
+        weg?.cancel(); hinweis?.orderOut(nil); hinweis = nil
+    }
+
+    private func pruefe() {
+        guard let feld = leinwand?.screen?.frame ?? leinwand?.frame else { return }
+        let p = NSEvent.mouseLocation
+        guard feld.contains(p) else { zuletzt = p; return }
+        if NSEvent.modifierFlags.contains(.option) { return }
+        // Zurück an die letzte Stelle vor der Leinwand (sonst in die Mitte des Hauptbildschirms)
+        guard let haupt = NSScreen.screens.first else { return }
+        let ziel = zuletzt ?? NSPoint(x: haupt.frame.midX, y: haupt.frame.midY)
+        CGWarpMouseCursorPosition(CGPoint(x: ziel.x, y: haupt.frame.maxY - ziel.y))   // Quartz zählt von oben
+        CGAssociateMouseAndMouseCursorPosition(1)
+        zeigeHinweis(bei: ziel, leinwand: feld)
+    }
+
+    /// Kleines Fenster oben in der Ecke des Bildschirms, auf dem die Maus ist, auf der Seite zur Leinwand.
+    private func zeigeHinweis(bei p: NSPoint, leinwand feld: NSRect) {
+        guard let scr = NSScreen.screens.first(where: { $0.frame.contains(p) }) ?? NSScreen.main else { return }
+        let panel = hinweis ?? baueHinweis()
+        hinweis = panel
+        let f = scr.visibleFrame, gr = panel.frame.size
+        let rechts = feld.midX >= scr.frame.midX
+        panel.setFrameOrigin(NSPoint(x: rechts ? f.maxX - gr.width - 16 : f.minX + 16, y: f.maxY - gr.height - 16))
+        if !panel.isVisible { panel.alphaValue = 0; panel.orderFrontRegardless(); NSAnimationContext.runAnimationGroup { c in c.duration = 0.25; panel.animator().alphaValue = 1 } }
+        weg?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let pnl = self?.hinweis else { return }
+            NSAnimationContext.runAnimationGroup({ c in c.duration = 0.6; pnl.animator().alphaValue = 0 }, completionHandler: { pnl.orderOut(nil) })
+        }
+        weg = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: w)
+    }
+
+    private func baueHinweis() -> NSPanel {
+        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 74), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.level = .statusBar; p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
+        p.ignoresMouseEvents = true; p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; p.isReleasedWhenClosed = false
+        let box = NSView(frame: p.contentRect(forFrameRect: p.frame)); box.wantsLayer = true
+        box.layer?.backgroundColor = NSColor(red: 6 / 255, green: 9 / 255, blue: 69 / 255, alpha: 0.96).cgColor
+        box.layer?.cornerRadius = 14; box.layer?.borderWidth = 1; box.layer?.borderColor = NSColor(white: 1, alpha: 0.18).cgColor
+        let taste = NSTextField(labelWithString: "⌥")
+        taste.font = .systemFont(ofSize: 30, weight: .semibold); taste.textColor = NSColor(red: 1, green: 140 / 255, blue: 0, alpha: 1)
+        taste.frame = NSRect(x: 16, y: 18, width: 40, height: 38); taste.alignment = .center
+        let oben = NSTextField(labelWithString: "Die Maus bleibt hier, nicht auf der Leinwand.")
+        oben.font = .systemFont(ofSize: 13, weight: .semibold); oben.textColor = .white
+        oben.frame = NSRect(x: 64, y: 40, width: 256, height: 18)
+        let unten = NSTextField(labelWithString: "Doch hinüber: ⌥ (Option) gedrückt halten.")
+        unten.font = .systemFont(ofSize: 13); unten.textColor = NSColor(white: 1, alpha: 0.78)
+        unten.frame = NSRect(x: 64, y: 18, width: 256, height: 18)
+        for v in [taste, oben, unten] { box.addSubview(v) }
+        p.contentView = box
+        return p
     }
 }
