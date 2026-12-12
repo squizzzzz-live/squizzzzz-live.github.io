@@ -1,10 +1,14 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac } from "./mac.js?v=202612120133";
-import { kopf } from "./kopf.js?v=202612120133";
-import { setzeOrdner } from "./ordner.js?v=202612120133";
-import * as A from "./abend-werk.js?v=202612120133";
-import * as S from "./spieler-werk.js?v=202612120133";
-import * as H from "./handybilder.js?v=202612120133";
+import { isMac, mac } from "./mac.js?v=202612120144";
+import { kopf } from "./kopf.js?v=202612120144";
+import { setzeOrdner } from "./ordner.js?v=202612120144";
+import * as A from "./abend-werk.js?v=202612120144";
+import * as S from "./spieler-werk.js?v=202612120144";
+import * as H from "./handybilder.js?v=202612120144";
+import * as L from "./live.js?v=202612120144";
+import { auth, db, HOST_UID } from "./fb.js?v=202612120144";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -35,8 +39,26 @@ async function lade() {
   s.x = s.x ? r.liste.find((l) => l.pfad === s.x.pfad) || A.waehle(r.liste) : A.waehle(r.liste);
 }
 
+// ---------- Wer ist eingewählt? ----------
+// Läuft der Abend schon, zeigt jede Spielerzeile „eingewählt“ statt „fehlt heute“. Zwei kleine Hörer (claims, presence),
+// nur solange diese Seite offen ist; die Zeilen werden direkt umgeschaltet, ohne alles neu zu zeichnen.
+const live = { code: "", claims: {}, presence: {}, ab: [] };
+const eingewaehlt = (pid) => { const uid = live.claims[pid]; return !!uid && !!live.presence[uid]; };
+function hoereLive() {
+  const code = s.x && auth.currentUser?.uid === HOST_UID ? L.spielcode(s.x.abend.code) : "";
+  if (code === live.code) return;
+  for (const f of live.ab) f(); Object.assign(live, { code, claims: {}, presence: {}, ab: [] });
+  if (!code) return;
+  live.ab.push(onValue(ref(db, `live/${code}/claims`), (x) => { live.claims = x.val() || {}; markiere(); }, () => {}));
+  live.ab.push(onValue(ref(db, `live/${code}/presence`), (x) => { live.presence = x.val() || {}; markiere(); }, () => {}));
+}
+function markiere() {
+  for (const li of app.querySelectorAll(".spz[data-p]")) { const da = eingewaehlt(li.dataset.p); li.classList.toggle("online", da); const e = li.querySelector(".ein"), c = li.querySelector(".chip2"); if (e) e.hidden = !da; if (c) c.hidden = da; }
+}
+
 // ---------- Zeichnen ----------
 function zeichne() {
+  hoereLive();   // anderer Abend gewählt: Hörer umhängen
   const y = scrollY;
   const oben = (s.fehler ? `<div class="err" role="alert">${esc(s.fehler)}</div>` : "") + (s.busy ? `<div class="note" role="status" id="busy">${esc(s.busy)}</div>` : "");
   if (!isMac()) app.innerHTML = `<div class="page">${kopf("spieler")}<main class="mid"><h1>Nur in der Mac-App</h1><p class="help">Bitte in der Mac-App „SQUIZZZzZ“ öffnen.</p></main></div>`;
@@ -94,7 +116,7 @@ function karte(d, t) {
     <div class="trow"><span class="tlogo" style="background:${t.farbe};color:${schrift}" aria-hidden="true">${init}</span><input class="inp tname" data-i="tname" data-v="${t.id}" value="${esc(t.name)}" aria-label="Teamname"></div>
     <div class="swatches" role="group" aria-label="Teamfarbe">${S.FARBEN.map(([c, n]) => `<button type="button" class="sw" data-a="farbe" data-v="${t.id}" data-c="${c}" aria-label="Teamfarbe ${n}" aria-pressed="${t.farbe === c}" style="background:${c}"></button>`).join("")}</div>
     <span class="small muted">${zahl}</span>
-    <ul class="spl">${alle.map((p) => `<li class="spz ${p.fehlt ? "fehlt" : ""}" draggable="true" data-p="${p.id}"><span class="griff" aria-hidden="true">⠿</span><input class="inp" data-i="pname" data-v="${p.id}" value="${esc(p.name)}" placeholder="Name" aria-label="Name"><button type="button" class="chip2" data-a="fehlt" data-v="${p.id}" aria-pressed="${!!p.fehlt}">fehlt heute</button><button type="button" class="zu" data-a="pweg" data-v="${p.id}" aria-label="${esc(p.name || "Spieler")} entfernen">✕</button></li>`).join("")}</ul>
+    <ul class="spl">${alle.map((p) => `<li class="spz ${p.fehlt ? "fehlt" : ""}" draggable="true" data-p="${p.id}"><span class="griff" aria-hidden="true">⠿</span><input class="inp" data-i="pname" data-v="${p.id}" value="${esc(p.name)}" placeholder="Name" aria-label="Name"><span class="spstat"><span class="ein" ${eingewaehlt(p.id) ? "" : "hidden"} title="Hat sich mit dem Handy eingewählt">● eingewählt</span><button type="button" class="chip2" data-a="fehlt" data-v="${p.id}" aria-pressed="${!!p.fehlt}" ${eingewaehlt(p.id) ? "hidden" : ""} title="Antippen, wenn dieser Spieler heute nicht dabei ist">fehlt heute</button></span><button type="button" class="zu" data-a="pweg" data-v="${p.id}" aria-label="${esc(p.name || "Spieler")} entfernen">✕</button></li>`).join("")}</ul>
     <div class="tfuss"><button type="button" class="quiet o" data-a="pneu" data-v="${t.id}">+ Spieler hinzufügen</button><button type="button" class="quiet tweg" data-a="teamweg" data-v="${t.id}" aria-label="Team ${esc(t.name)} löschen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Team löschen</button></div></div>`;
 }
 
@@ -140,6 +162,7 @@ export function start(el) {
   const weg = (ev) => { if (schmutzig) { sichern(); ev.preventDefault(); } }; addEventListener("beforeunload", weg);
   // Zurück aus dem Finder: Wappen neu prüfen, damit gerade abgelegte Bilder sofort zählen
   const wieder = () => { if (s.x && s.bilder) TUN.wappenneu(); }; addEventListener("focus", wieder);
-  zeichne(); if (isMac()) tue("Lade …", lade).then(() => s.x && ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); }));
-  return () => { sichern(); removeEventListener("beforeunload", weg); removeEventListener("focus", wieder); for (const [n, f] of HOERT) el.removeEventListener(n, f); app = document.createElement("div"); };
+  const authWeg = onAuthStateChanged(auth, () => hoereLive());
+  zeichne(); if (isMac()) tue("Lade …", lade).then(() => { hoereLive(); markiere(); }).then(() => s.x && ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); }));
+  return () => { authWeg(); for (const f of live.ab) f(); Object.assign(live, { code: "", ab: [] }); sichern(); removeEventListener("beforeunload", weg); removeEventListener("focus", wieder); for (const [n, f] of HOERT) el.removeEventListener(n, f); app = document.createElement("div"); };
 }

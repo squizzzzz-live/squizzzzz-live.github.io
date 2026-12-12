@@ -21,6 +21,7 @@ const mac = async ({ cmd, args: a }) => {
   if (cmd === 'screens') return [{ id: 2, name: 'Testmonitor', haupt: true, pult: true, breite: 3440, hoehe: 1440 }, { id: 7, name: 'Testbeamer', haupt: false, pult: false, breite: 1920, hoehe: 1080 }];
   if (cmd === 'audioOutputs') return [{ uid: 'eingebaut', name: 'Mac-Lautsprecher', art: 'eingebaut', aktiv: technik.ton !== 'bose' }, { uid: 'bose', name: 'Bose Testbox', art: 'Bluetooth', aktiv: technik.ton === 'bose' }, { uid: 'virt', name: 'Virtuell', art: 'virtuell', aktiv: false }];
   if (cmd === 'audioSet') { if (!['eingebaut', 'bose'].includes(a.uid)) throw new Error('nicht verbunden'); technik.ton = a.uid; return { name: a.uid }; }
+  if (cmd === 'toeneVorbereiten') { technik.vorbereitet = a; return { ok: true }; }
   if (cmd === 'ton') { (technik.toene = technik.toene || []).push(a); return { ok: true }; }
   if (cmd === 'leinwandSteuer') { (technik.steuer = technik.steuer || []).push(a.was); if (technik.laut === undefined) technik.laut = 1; if (technik.tonLaut === undefined) technik.tonLaut = 1; if (a.was === 'tonLeiser') technik.tonLaut = Math.round(technik.tonLaut * 10 - 1) / 10; if (a.was === 'leiser') technik.laut = Math.round(technik.laut * 10 - 1) / 10; if (a.was === 'lauter') technik.laut = Math.min(1, Math.round(technik.laut * 10 + 1) / 10); return { art: 'zeit', laut: technik.laut, tonLaut: technik.tonLaut }; }
   if (cmd === 'leinwandFilm') { if (!technik.leinwand) throw new Error('Die Leinwand ist nicht offen.'); (technik.filme = technik.filme || []).push(a); return { ok: true }; }

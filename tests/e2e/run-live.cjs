@@ -208,6 +208,7 @@ const ABEND = '_App/Abende/Testabend.json';
   // F1 Multiple Choice: Anna und Ben richtig (B), Carla falsch, Dora antwortet nicht
   // Rundenstart: „Jetzt kommt …“ auf der Leinwand (bleibt stehen) und der Jingle; erst WEITER startet Frage 1
   M.technik.toene = []; await weiter(); await pult.waitForTimeout(300);
+  ok('Töne beim Laden vorbereitet (Jingles, Namen per Computerstimme)', M.technik.vorbereitet?.pfade?.some((x) => x.endsWith('Runde_Start.mp3')) && ['Anna', 'Ben', 'Carla', 'Dora'].every((n) => M.technik.vorbereitet.sprich.includes(n)), JSON.stringify(M.technik.vorbereitet));
   ok('Rundenstart: Jingle und Jetzt kommt', (await db()).private.stand.phase === 'start' && (await db()).public.leinwand.jetzt === SP && M.technik.toene.some((x) => x.pfad?.endsWith('Soundscheme/Conformed Files/Runde_Start.mp3')), JSON.stringify({ st: (await db()).private.stand, t: M.technik.toene }));
   ok('Leinwand: Jetzt kommt', await lw.waitForFunction((t) => document.querySelector('.szene.jetzt.an')?.innerText.includes(t), SP, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
   await lw.waitForTimeout(4500); await shot(lw, 'leinwand-jetzt');

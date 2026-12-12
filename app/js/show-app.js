@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612120133";
-import { kopf } from "./kopf.js?v=202612120133";
-import { setzeOrdner } from "./ordner.js?v=202612120133";
-import * as A from "./abend-werk.js?v=202612120133";
-import * as S from "./spieler-werk.js?v=202612120133";
-import * as H from "./handybilder.js?v=202612120133";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120133";
-import * as L from "./live.js?v=202612120133";
-import * as W from "./show-werk.js?v=202612120133";
-import * as T from "./technik-werk.js?v=202612120133";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120133";
+import { isMac, mac, readBlob } from "./mac.js?v=202612120144";
+import { kopf } from "./kopf.js?v=202612120144";
+import { setzeOrdner } from "./ordner.js?v=202612120144";
+import * as A from "./abend-werk.js?v=202612120144";
+import * as S from "./spieler-werk.js?v=202612120144";
+import * as H from "./handybilder.js?v=202612120144";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120144";
+import * as L from "./live.js?v=202612120144";
+import * as W from "./show-werk.js?v=202612120144";
+import * as T from "./technik-werk.js?v=202612120144";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120144";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -341,13 +341,23 @@ function ton(pfad) { if (isMac()) mac("ton", { pfad }).catch(() => {}); }
 // „Günter“ ↔ „Guenter“, „Rüdi“ ↔ „Ruedi“; ganzer Name, sonst Vorname
 const normName = (x) => String(x || "").toLowerCase().trim().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9-]/g, "");
 let namenListe = null;
+const ladeNamen = async () => (namenListe ??= await mac("list", { path: BUZZNAMEN }).then((l) => l.filter((x) => !x.dir && /\.(mp3|m4a|wav|aiff?)$/i.test(x.name)).map((x) => x.name)).catch(() => []));
+/** Eingesprochener Name ({ pfad }), sonst ersatzweise die Computerstimme ({ sprich: Vorname }). */
+function nameTon(name) {
+  const voll = normName(name), vor = normName(name.split(/\s+/)[0]), basis = (f) => normName(f.replace(/\.[^.]+$/, ""));
+  const f = (namenListe || []).find((x) => basis(x) === voll) || (namenListe || []).find((x) => basis(x) === vor);
+  return f ? { pfad: `${BUZZNAMEN}/${f}` } : { sprich: name.split(/\s+/)[0] };
+}
 async function buzzName(pid) {
   const name = spieler(pid)?.name; if (!name || !isMac()) return;
-  if (!namenListe) namenListe = await mac("list", { path: BUZZNAMEN }).then((l) => l.filter((x) => !x.dir && /\.(mp3|m4a|wav|aiff?)$/i.test(x.name)).map((x) => x.name)).catch(() => []);
-  const voll = normName(name), vor = normName(name.split(/\s+/)[0]), basis = (f) => normName(f.replace(/\.[^.]+$/, ""));
-  const f = namenListe.find((x) => basis(x) === voll) || namenListe.find((x) => basis(x) === vor);
-  // Eingesprochener Name, sonst spricht ersatzweise die Computerstimme
-  mac("ton", f ? { pfad: `${BUZZNAMEN}/${f}` } : { sprich: name.split(/\s+/)[0] }).catch(() => {});
+  if (!namenListe) await ladeNamen();
+  mac("ton", nameTon(name)).catch(() => {});
+}
+/** Beim Laden der Show: alle Töne und die Namen der Spieler von heute in der Mac-App vorbereiten, damit sie beim Buzz sofort kommen. */
+async function toeneVorbereiten() {
+  if (!isMac()) return; await ladeNamen();
+  const n = s.sp.players.filter((p) => !p.fehlt && p.name).map((p) => nameTon(p.name));
+  mac("toeneVorbereiten", { pfade: [...Object.values(TON), ...n.filter((x) => x.pfad).map((x) => x.pfad)], sprich: [...new Set(n.filter((x) => x.sprich).map((x) => x.sprich))] }).catch(() => {});
 }
 
 // ---------- Schritte ----------
@@ -630,6 +640,7 @@ async function technikAn() {
   const f = await T.anwenden(s.code).catch((e) => [String(e.message || e)]);
   if (f.length) { s.fehler = "Technik: " + f.join(" · ") + ". Bitte unter Technik prüfen."; zeichne(); }
   else s.leinwandZu = false;
+  toeneVorbereiten();
   // Lautstärke der Filme für den Kasten holen (ältere Mac-Apps kennen den Befehl nicht, dann bleibt „– %“)
   if (isMac()) mac("leinwandSteuer", { was: "" }).then(filmZeit).catch(() => {});
 }

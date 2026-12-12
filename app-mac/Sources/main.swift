@@ -250,6 +250,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let p = args["pfad"] as? String, let datei = resolve(p), MediaFile.resolve(p, root: ROOT) != nil else { replyHandler(nil, "Ton nicht gefunden."); return }
             leinwand.ton(datei); replyHandler(["ok": true], nil)
 
+        case "toeneVorbereiten":
+            // { pfade: [Dateien unter SQUIZZZzZ], sprich: [Namen ohne eigene Datei] } – einmal beim Start der Show
+            let pfade = ((args["pfade"] as? [String]) ?? []).compactMap { p in MediaFile.resolve(p, root: ROOT) != nil ? resolve(p) : nil }
+            leinwand.vorbereiten(dateien: pfade, namen: ((args["sprich"] as? [String]) ?? []).map { String($0.prefix(60)) })
+            replyHandler(["ok": true], nil)
+
         case "leinwandSteuer":
             // Eingriff in den laufenden Film: { was: pause | spiel | zurueck | leiser | lauter | springe, zu: Sekunden }
             leinwand.sprungZiel = (args["zu"] as? NSNumber)?.doubleValue

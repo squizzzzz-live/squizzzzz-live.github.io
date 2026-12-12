@@ -216,8 +216,49 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
     var tonLautstaerke: Float = (UserDefaults.standard.object(forKey: "tonLautstaerke") as? NSNumber)?.floatValue ?? 1
     private let stimme = AVSpeechSynthesizer()
 
+    // Vorbereitet beim Start der Show: Töne liegen fertig geladen im Speicher, fehlende Namen sind schon
+    // mit der Computerstimme als Datei erzeugt. Dann erklingt ein Name sofort beim Buzz (vorher spürbar verzögert).
+    private var bereit: [String: AVAudioPlayer] = [:], gesprochen: [String: AVAudioPlayer] = [:]
+    private let schreiber = AVSpeechSynthesizer()
+    private var schreibPuffer: [AVAudioPCMBuffer] = []
+
+    func vorbereiten(dateien: [URL], namen: [String]) {
+        for d in dateien where bereit[d.path] == nil {
+            if let p = try? AVAudioPlayer(contentsOf: d) { p.prepareToPlay(); bereit[d.path] = p }
+        }
+        let ordner = FileManager.default.temporaryDirectory.appendingPathComponent("sqz-stimme", isDirectory: true)
+        try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+        for n in namen where gesprochen[n] == nil { schreibe(n, nach: ordner) }
+    }
+
+    private func utterance(_ text: String, laut: Float) -> AVSpeechUtterance {
+        let u = AVSpeechUtterance(string: text)
+        u.voice = AVSpeechSynthesisVoice(language: "de-DE"); u.volume = laut; u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
+        return u
+    }
+
+    private func schreibe(_ name: String, nach ordner: URL) {
+        let ziel = ordner.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-") + ".caf")
+        var datei: AVAudioFile?
+        schreiber.write(utterance(name, laut: 1)) { [weak self] puffer in
+            guard let pcm = puffer as? AVAudioPCMBuffer else { return }
+            if pcm.frameLength == 0 {   // fertig
+                datei = nil
+                DispatchQueue.main.async {
+                    if let p = try? AVAudioPlayer(contentsOf: ziel) { p.prepareToPlay(); self?.gesprochen[name] = p }
+                }
+                return
+            }
+            if datei == nil { try? FileManager.default.removeItem(at: ziel); datei = try? AVAudioFile(forWriting: ziel, settings: pcm.format.settings, commonFormat: pcm.format.commonFormat, interleaved: pcm.format.isInterleaved) }
+            try? datei?.write(from: pcm)
+        }
+    }
+
+    private func spiele(_ p: AVAudioPlayer) { p.stop(); p.currentTime = 0; p.volume = tonLautstaerke; p.play() }
+
     /// Tondatei abspielen (Lautstärke „Töne“). Mehrere dürfen sich überlappen.
     func ton(_ datei: URL) {
+        if let p = bereit[datei.path] { spiele(p); return }
         let p = AVPlayer(url: datei); p.volume = tonLautstaerke
         toene.append(p)
         var beob: Any?
@@ -229,9 +270,8 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
 
     /// Ersatz für fehlende Buzzernamen: die Computerstimme spricht den Namen (deutsche Stimme).
     func sprich(_ text: String) {
-        let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(language: "de-DE"); u.volume = tonLautstaerke; u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
-        stimme.speak(u)
+        if let p = gesprochen[text] { spiele(p); return }
+        stimme.speak(utterance(text, laut: tonLautstaerke))
     }
 
     /// Ziel für „springe“ in Sekunden (setzt die Brücke vor dem Aufruf).
