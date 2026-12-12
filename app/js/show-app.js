@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612120144";
-import { kopf } from "./kopf.js?v=202612120144";
-import { setzeOrdner } from "./ordner.js?v=202612120144";
-import * as A from "./abend-werk.js?v=202612120144";
-import * as S from "./spieler-werk.js?v=202612120144";
-import * as H from "./handybilder.js?v=202612120144";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120144";
-import * as L from "./live.js?v=202612120144";
-import * as W from "./show-werk.js?v=202612120144";
-import * as T from "./technik-werk.js?v=202612120144";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120144";
+import { isMac, mac, readBlob } from "./mac.js?v=202612120205";
+import { kopf } from "./kopf.js?v=202612120205";
+import { setzeOrdner } from "./ordner.js?v=202612120205";
+import * as A from "./abend-werk.js?v=202612120205";
+import * as S from "./spieler-werk.js?v=202612120205";
+import * as H from "./handybilder.js?v=202612120205";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120205";
+import * as L from "./live.js?v=202612120205";
+import * as W from "./show-werk.js?v=202612120205";
+import * as T from "./technik-werk.js?v=202612120205";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120205";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -177,6 +177,7 @@ function oeffentlich() {
   pub.leinwand = { vorfilm: pub.phase === "foyer" && (mitEinlass ? !!b?.vorfilm && st.phase === "block" : !gespielt), ...(wlan?.name ? { wlan: { name: wlan.name, pass: wlan.pass || "" } } : {}) };
   // Rundenstart: das Logo blendet aus, „Jetzt kommt …“ ein und bleibt stehen, bis WEITER Frage 1 startet
   if (b?.type === "runde" && st.phase === "start") pub.leinwand.jetzt = b.title;
+  if (s.qrLeinwand) pub.leinwand.qr = true;
   // Während „Start the Show“ läuft, zeigen die Handys „Willkommen bei SQUIZZZzZ“ (wie beim Öffnen der App)
   // „Willkommen“ nur, solange der Anfangsfilm läuft; ist er vorbei, steht das Pult noch beim Block (Martin entscheidet mit WEITER)
   if (st.phase === "block" && istStartFilm(b) && mitEinlass && !/^(ende|gestoppt)$/.test(film.stand)) pub.willkommen = true;
@@ -409,7 +410,8 @@ const TUN = {
   abbrechen: () => { const v = vorDerRunde(); if (!v || !confirm(`Runde „${eintrag().block.title}“ abbrechen und zurück zu „${s.plan[v.bi].block.title}“? Die Runde lässt sich später ganz normal starten.`)) return; s.hist.push(s.st); s.st = { ...v }; zeichne(); veroeffentliche(); },
   beenden: () => { if (confirm("Runde wirklich vorzeitig beenden? Die restlichen Fragen werden übersprungen.")) { springe({ phase: "end" }); ton(TON.ende); } },
   plus: (v) => stelle(v, +1), minus: (v) => stelle(v, -1),
-  qr: () => { s.qrGross = !s.qrGross; zeichne(); },
+  // QR-Code zum Mitspielen auf der Leinwand ein- und ausblenden (Martin, 12.12.2026: nicht auf dem Pult-Bildschirm)
+  qr: () => { s.qrLeinwand = !s.qrLeinwand; zeichne(); veroeffentliche(); },
   zwei: () => { s.st = { ...s.st, zwei: !W.zweiJetzt(s.plan, s.st) }; zeichne(); veroeffentliche(); },
   zeitN: () => { s.st = { ...s.st, zeitN: !W.zeitNaechste(s.plan, s.st) }; zeichne(); veroeffentliche(); },
   ansicht: () => { s.ansicht = s.ansicht === "team" ? "spieler" : "team"; zeichne(); },
@@ -525,7 +527,7 @@ function seite(oben) {
   const nrRunde = s.plan.slice(0, st.bi + 1).filter((x) => x.block.type === "runde").length, alleRunden = s.plan.filter((x) => x.block.type === "runde").length;
   const art = inFrage ? L.ART_KURZ[f.art] : "", da = s.sp.players.filter((p) => !p.fehlt && p.name), on = pidOnline();
   const uhr = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  const rechts = `<span class="small muted">${esc(s.x.abend.name)}</span><button type="button" class="qrknopf" data-a="qr" aria-pressed="${!!s.qrGross}" title="QR-Code groß einblenden (Taste Q)">QR</button><span class="code" title="${da.length - on.size} Handys nicht verbunden"><span><i class="pt ${on.size === da.length ? "g" : "w"}"></i>${on.size}/${da.length} Handys · <span id="uhr">${uhr}</span></span><b>${esc(s.code)}</b></span>`;
+  const rechts = `<span class="small muted">${esc(s.x.abend.name)}</span><button type="button" class="qrknopf ${s.qrLeinwand ? "an" : ""}" data-a="qr" aria-pressed="${!!s.qrLeinwand}" title="${s.qrLeinwand ? "QR-Code auf der Leinwand ausblenden (Taste Q)" : "QR-Code zum Mitspielen auf der Leinwand einblenden (Taste Q)"}">${s.qrLeinwand ? "QR auf Leinwand" : "QR"}</button><span class="code wer" tabindex="0" aria-label="${on.size} von ${da.length} Handys eingewählt"><span><i class="pt ${on.size === da.length ? "g" : "w"}"></i>${on.size}/${da.length} Handys · <span id="uhr">${uhr}</span></span><b>${esc(s.code)}</b>${werListe(da, on)}</span>`;
   const leiste = `<nav class="leiste" aria-label="Ablauf">${s.plan.map((x, k) => `<button type="button" data-a="sprung" data-v="${k}" class="${k === st.bi && st.phase !== "aus" ? "jetzt" : k < st.bi || st.phase === "aus" ? "war" : ""}" ${k === st.bi ? 'aria-current="step"' : ""} title="${esc(x.block.title)}">${k < st.bi || st.phase === "aus" ? "✓ " : ""}${esc(x.block.title)}</button>`).join("")}</nav>`;
   const art2 = runde ? `RUNDE ${nrRunde} VON ${alleRunden}${art ? " · " + art.toUpperCase() : ""}${inFrage ? ` · FRAGE ${st.qi + 1} VON ${e.fragen.length}` : ""}` : st.phase === "aus" ? "ENDE" : "RAHMEN · " + (b.vorfilm ? "EINLASS" : { film: "FILM", mod: "MODERATION", pause: "PAUSE", sieger: "SIEGERVERKÜNDUNG" }[b.type] || "");
   const stepper = (k, label) => `<span class="stp"><span>${label}</span><button type="button" data-a="minus" data-v="${k}" aria-label="${label} weniger">−</button><b>${st[k]}${k === "dauer" ? " s" : ""}</b><button type="button" data-a="plus" data-v="${k}" aria-label="${label} mehr">+</button></span>`;
@@ -558,11 +560,13 @@ function seite(oben) {
   return `<div class="page show">${kopf("show", rechts, "", `<button type="button" class="quiet o" data-a="vonvorn">Show von vorn<small>nur für den Testmodus</small></button>`)}${oben}${leiste}
     <div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span></div>
     <div class="sh"><main>${einlass}${karte}${knoepfe}</main>
-    <aside class="rsp"><section class="box handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></section>${filmKasten()}<section class="box liste">${rechteListe()}</section></aside></div>${s.qrGross ? qrGross() : ""}</div>`;
+    <aside class="rsp"><section class="box handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></section>${filmKasten()}<section class="box liste">${rechteListe()}</section></aside></div></div>`;
 }
-/** QR-Code groß über dem Pult, jederzeit (Knopf „QR“ oder Taste Q); der Ablauf läuft darunter weiter. */
-function qrGross() {
-  return `<div class="qrgross" role="dialog" aria-label="QR-Code zum Mitspielen"><div class="qrkarte"><span class="kind">MITSPIELEN</span><div class="qrbild" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="muted">${esc(HANDY_URL.replace("https://", ""))}</span><button type="button" class="prim" data-a="qr">Ausblenden (esc)</button></div></div>`;
+/** Aufklappliste am Handy-Zähler (Maus drüber): erst wer fehlt, dann wer eingewählt ist, je nach Name. */
+function werListe(da, on) {
+  const nach = (l) => l.sort((a, b) => a.name.localeCompare(b.name, "de")).map((p) => `<li>${esc(p.name)}<small>${esc(s.sp.teams.find((t) => t.id === p.team)?.name || "")}</small></li>`).join("");
+  const fehlt = da.filter((p) => !on.has(p.id)), drin = da.filter((p) => on.has(p.id));
+  return `<div class="werpop" role="tooltip">${fehlt.length ? `<span class="kind w">Nicht eingewählt · ${fehlt.length}</span><ul class="fehlt">${nach(fehlt)}</ul>` : ""}${drin.length ? `<span class="kind g">${fehlt.length ? "Eingewählt" : "Alle eingewählt"} · ${drin.length}</span><ul>${nach(drin)}</ul>` : ""}</div>`;
 }
 function pidOnline() { const on = new Set(); for (const [pid, uid] of Object.entries(s.claims)) if (s.presence[uid]) on.add(pid); return on; }
 /**
@@ -613,7 +617,7 @@ function taste(ev) {
   else if (ev.key === "r" || ev.key === "R") rf(true);
   else if (ev.key === "f" || ev.key === "F") rf(false);
   else if (ev.key === "q" || ev.key === "Q") TUN.qr();
-  else if (ev.key === "Escape" && s.qrGross) TUN.qr();
+  else if (ev.key === "Escape" && s.qrLeinwand) TUN.qr();
 }
 /** Uhr, Countdown und Zahl der Antworten an Ort und Stelle, damit kein Klick verloren geht. */
 function ticke() {

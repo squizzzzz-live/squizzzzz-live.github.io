@@ -178,3 +178,13 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .fbalken.zieh:hover { background: rgba(255,255,255,.22); } .fbalken i { border-radius: 2px; }
 /* Spieler: läuft der Abend, steht bei Eingewählten „● eingewählt“ statt „fehlt heute“ */
 .spstat { display: inline-flex; } .spstat .ein { font-size: 13px; font-weight: 800; color: var(--g); white-space: nowrap; padding: 6px 10px; }
+/* QR-Knopf: leuchtet orange, solange der QR-Code auf der Leinwand steht */
+.qrknopf.an { background: var(--o); color: var(--bg); border-color: var(--o); }
+/* Handy-Zähler: Maus drüber zeigt, wer eingewählt ist und wer fehlt */
+.code.wer { position: relative; cursor: default; }
+.werpop { display: none; position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; min-width: 260px; max-height: 70vh; overflow: auto; padding: 14px 16px; border-radius: 16px; background: #0B106C; border: 1px solid rgba(255,255,255,.16); box-shadow: 0 18px 40px rgba(0,0,0,.5); white-space: normal; }
+.code.wer:hover .werpop, .code.wer:focus-within .werpop { display: block; }
+.werpop .kind { display: block; margin: 0 0 6px; } .werpop .kind.w { color: var(--w); } .werpop .kind.g { color: var(--g); }
+.werpop ul { list-style: none; margin: 0 0 12px; padding: 0; } .werpop ul:last-child { margin-bottom: 0; }
+.werpop li { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0; font-size: 15px; font-weight: 700; } .werpop li small { color: var(--m); font-weight: 400; font-size: 13px; }
+.werpop ul.fehlt li { color: var(--w); }

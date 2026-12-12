@@ -164,7 +164,7 @@ const ABEND = '_App/Abende/Testabend.json';
   M.technik.filme = [];
   await weiter(); ok('Start the Show: Film an die Leinwand', await pult.waitForFunction(() => true).then(() => M.technik.filme.length === 1 && M.technik.filme[0].pfad.endsWith('Sparkling Blue Background.mp4')), JSON.stringify(M.technik.filme));
   ok('Start the Show: Handys zeigen Willkommen', await handys.Anna.waitForSelector('.willkseite', { timeout: 8000 }).then(() => true, () => false) && (await db()).public.willkommen === true && (await db()).public.leinwand.vorfilm === false, await text(handys.Anna));
-  ok('Start the Show: Leinwand ohne Einlass-Schleife', await lw.waitForFunction(() => !document.querySelector('.qrbild') && document.querySelector('.szene.grund'), null, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
+  ok('Start the Show: Leinwand ohne Einlass-Schleife', await lw.waitForFunction(() => !document.querySelector('.szene.an .qrbild') && document.querySelector('.szene.grund.an'), null, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
   await shot(handys.Anna, '2d-willkommen');
   // Filmkasten rechts: immer da, gleich hoch wie „Auf den Handys“; Pause, Lautstärke, Stopp (weiter wie Filmende) und Nochmal
   { const h = async (sel) => pult.evaluate((s) => document.querySelector(s).getBoundingClientRect().height, sel);
@@ -199,7 +199,7 @@ const ABEND = '_App/Abende/Testabend.json';
     M.technik.filme = []; }
   ok('Handys zurück aus der Begrüßung', await handys.Anna.waitForFunction(() => !document.querySelector('.willkseite'), null, { timeout: 8000 }).then(() => true, () => false));
   ok('Runde Intro', (await text()).includes('Runde: ' + SP));
-  ok('Leinwand: beim Rundentitel nur das Grundbild, kein „Gleich kommt“', await lw.waitForFunction((t) => document.querySelector('.szene.grund.an') && !document.body.innerText.includes(t) && !document.body.innerText.includes('Gleich kommt') && !document.querySelector('.qrbild'), SP, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
+  ok('Leinwand: beim Rundentitel nur das Grundbild, kein „Gleich kommt“', await lw.waitForFunction((t) => document.querySelector('.szene.grund.an') && !document.body.innerText.includes(t) && !document.body.innerText.includes('Gleich kommt') && !document.querySelector('.szene.an .qrbild'), SP, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
   ok('Titelbild auf dem Handy', await handys.Anna.waitForSelector('img.tvoll', { timeout: 8000 }).then(() => true, () => false), await text(handys.Anna));
   // Versehentlich gestartet: Runde abbrechen führt zurück in den Block davor, danach startet sie normal
   await klick('[data-a=abbrechen]'); const ab = (await db()).private.stand;
@@ -233,12 +233,17 @@ const ABEND = '_App/Abende/Testabend.json';
   let st = (await db()).private.stand; ok('Punkte MC', st.pp[ANNA] === 8 && st.pp[BEN] === 4 && !st.pp[CARLA], JSON.stringify(st.pp));
   await shot(pult, '3-schnellste');
 
-  // QR-Code jederzeit: Taste Q mitten in der Runde, Knopf in der Kopfzeile, esc schließt
-  await pult.keyboard.press('q'); await pult.waitForTimeout(150);
-  ok('QR groß per Q', await pult.isVisible('.qrgross') && (await pult.locator('.qrgross svg').count()) === 1 && (await pult.innerText('.qrgross')).includes('TEST'));
-  await shot(pult, '3b-qr');
-  await pult.keyboard.press('Escape'); await pult.waitForTimeout(150); ok('QR zu per esc', !(await pult.isVisible('.qrgross')));
-  await klick('.qrknopf'); ok('QR per Knopf', await pult.isVisible('.qrgross')); await klick('.qrgross [data-a=qr]'); ok('QR zu per Knopf', !(await pult.isVisible('.qrgross')));
+  // QR-Code jederzeit auf der Leinwand (nicht auf dem Pult): Taste Q oder Knopf, esc oder Knopf blendet aus
+  const lwQr = () => lw.evaluate(() => !!document.querySelector('.szene.spiel.an svg') && document.querySelector('.szene.spiel.an').innerText.includes('TEST'));
+  await pult.keyboard.press('q'); await pult.waitForTimeout(300);
+  ok('QR per Q auf der Leinwand, nicht im Pult', (await db()).public.leinwand.qr === true && await lw.waitForFunction(() => !!document.querySelector('.szene.spiel.an svg'), null, { timeout: 3000 }).then(() => true, () => false) && await lwQr() && !(await pult.isVisible('.qrgross')) && (await pult.innerText('.qrknopf')).includes('Leinwand'));
+  await lw.waitForTimeout(4500); await shot(lw, 'leinwand-qr');
+  await pult.keyboard.press('Escape'); await pult.waitForTimeout(300); ok('QR weg per esc', !(await db()).public.leinwand.qr && await lw.waitForFunction(() => !document.querySelector('.szene.spiel.an'), null, { timeout: 3000 }).then(() => true, () => false));
+  await klick('.qrknopf'); await pult.waitForTimeout(300); ok('QR per Knopf', (await db()).public.leinwand.qr === true); await klick('.qrknopf'); await pult.waitForTimeout(300); ok('QR weg per Knopf', !(await db()).public.leinwand.qr);
+  // Maus über dem Handy-Zähler: wer eingewählt ist
+  await pult.hover('.code.wer'); await pult.waitForTimeout(200);
+  ok('Handy-Zähler zeigt Namen', await pult.isVisible('.werpop') && (await pult.innerText('.werpop')).includes('Anna'), await pult.innerText('.werpop').catch(() => ''));
+  await shot(pult, '3b-wer'); await pult.mouse.move(5, 500);
   // F2 Buchstabe, Schalter je Frage im Pult: Zeit gleich mit starten, Auflösung in einem Schritt, Punkte 5
   await klick('[data-a=zeitN]'); ok('Schalter Zeit', (await text()).includes('Frage 2 mit Zeit starten'), await text());
   await weiter(); ok('F2 startet mit Zeit', (await db()).private.stand.phase === 'time' && await warte(handys.Carla, ' s') && !(await handys.Carla.isDisabled('[data-wert=K]')));

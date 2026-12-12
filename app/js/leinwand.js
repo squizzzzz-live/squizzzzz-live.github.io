@@ -2,11 +2,11 @@
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
 // Filme spielt die Mac-App selbst als Ebene über diesem Fenster (Pult → Mac-App → AVPlayer).
-import { auth, db, HANDY_URL } from "./fb.js?v=202612120144";
-import * as L from "./live.js?v=202612120144";
-import { startLinien } from "./linien.js?v=202612120144";
-import { startFunkeln } from "./funkeln.js?v=202612120144";
-import * as VB from "./vollbild.js?v=202612120144";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612120205";
+import * as L from "./live.js?v=202612120205";
+import { startLinien } from "./linien.js?v=202612120205";
+import { startFunkeln } from "./funkeln.js?v=202612120205";
+import * as VB from "./vollbild.js?v=202612120205";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -42,12 +42,12 @@ const DAUER = { grund: 16000, jetzt: 1, titel: 1, willkommen: 9000, teams: 12000
 function szeneJetzt(namen) { const runde = namen.reduce((a, n) => a + DAUER[n], 0); let t = Date.now() % runde; for (const [i, n] of namen.entries()) { if (t < DAUER[n]) return i; t -= DAUER[n]; } return 0; }
 
 function vorfilm() {
-  const w = pub.leinwand?.wlan, spiel = `${HANDY_URL}?g=${code}`;
+  const w = pub.leinwand?.wlan;
   const sz = [["willkommen", `<span class="kick">Willkommen bei</span>${LOGO}${pub.abend ? `<span class="unter">${esc(pub.abend)}</span>` : ""}`]];
   // Die Teams des Abends: Wappen (oder Kürzel in Teamfarbe) und Name, ohne Spielernamen
   if (Object.keys(teams).length) sz.push(["teams", `<span class="kick">Die Teams des Abends</span>${teamReihe()}`]);
   if (w?.name) sz.push(["wlan", `<span class="kick">Ins WLAN</span><span class="icon">${ICON.wlan}</span><div class="qrbild">${qr(wifi(w))}</div>`]);
-  sz.push(["spiel", `<span class="kick">Mitspielen</span><span class="icon">${ICON.spiel}</span><div class="qrbild">${qr(spiel)}</div><p class="zeile"><span>${esc(HANDY_URL.replace("https://", ""))}</span><span>Spielcode <b class="code">${esc(code)}</b></span></p>`]);
+  sz.push(["spiel", mitspielen()]);
   const spalte = (icon, wer, browser, weg, zusatz = "") => `<div class="vbk"><h2><span class="vbwer">${VB.ICON[icon]}</span>${wer}<small>${browser}</small></h2>${VB.schritte(weg)}${zusatz}</div>`;
   sz.push(["vollbild", `<span class="kick">Im Vollbild spielen</span><p class="vbintro">Vor der Namenswahl SQUIZZZzZ als App auf den Home-Bildschirm legen, dann über das neue Symbol öffnen.</p><div class="vbs">${spalte("iphone", "iPhone", "Safari", "ios26", `<p class="vbalt">Bis iOS 18: unten direkt auf ${VB.ICON.teilen} Teilen tippen.</p>`)}${spalte("android", "Android", "Chrome", "android")}</div>`]);
   const punkt = (icon, text) => `<li><span class="hbi">${HB[icon]}</span>${text}</li>`;
@@ -55,6 +55,8 @@ function vorfilm() {
   sz.push(["q", Q]);
   return sz;
 }
+/** QR-Code zum Mitspielen mit Adresse und Spielcode: im Einlass und jederzeit per Knopf „QR“ im Pult. */
+function mitspielen() { return `<span class="kick">Mitspielen</span><span class="icon">${ICON.spiel}</span><div class="qrbild">${qr(`${HANDY_URL}?g=${code}`)}</div><p class="zeile"><span>${esc(HANDY_URL.replace("https://", ""))}</span><span>Spielcode <b class="code">${esc(code)}</b></span></p>`; }
 /** Teams mit Wappen (oder Kürzel in Teamfarbe) und Name. */
 function teamReihe() {
   const tl = Object.entries(teams).sort((a, b) => a[1].name.localeCompare(b[1].name, "de"));
@@ -66,12 +68,13 @@ function teamReihe() {
  * Auch beim Rundentitel und während der Fragen kein „Gleich kommt …“ mehr (Martin 12.12.2026): Lissis Erklärfilm
  * kündigt die Runde an, sonst bleibt die Leinwand ruhig.
  */
-function grundbild() { return [["grund", LOGO], ["jetzt", `<span class="kick">Jetzt kommt</span><span class="titel"></span>`]]; }
+function grundbild() { return [["grund", LOGO], ["jetzt", `<span class="kick">Jetzt kommt</span><span class="titel"></span>`], ["spiel", mitspielen()]]; }
 function male() {
   if (!code) { if (!lw.querySelector(".start")) lw.innerHTML = `<div class="start"><form>${WORT}<label>Spielcode <input name="g" autocomplete="off" autocapitalize="characters" maxlength="8"></label><button>Leinwand starten</button></form></div>`; return; }
   const vf = !pub.phase || pub.leinwand?.vorfilm, sz = vf ? vorfilm() : grundbild(), jetzt = !vf && pub.leinwand?.jetzt;
   // Rundenstart: Logo weich aus, „Jetzt kommt …“ weich ein (beide Szenen bleiben im Bild, nur „an“ wechselt)
-  const an = vf ? szeneJetzt(sz.map(([n]) => n)) : jetzt ? 1 : 0;
+  // QR per Knopf im Pult: die Mitspielen-Szene blendet weich über alles, bis sie wieder ausgeschaltet wird
+  const an = pub.leinwand?.qr ? sz.findIndex(([n]) => n === "spiel") : vf ? szeneJetzt(sz.map(([n]) => n)) : jetzt ? 1 : 0;
   linien.zeige(!!vf); funkeln.zeige(!vf); faeden.zeige(!vf);
   const key = JSON.stringify([vf, sz]);
   if (key !== gemalt) { gemalt = key; lw.innerHTML = sz.map(([n, h], i) => `<section class="szene ${n}" data-i="${i}">${h}</section>`).join(""); }
