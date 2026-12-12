@@ -1,6 +1,6 @@
 // Host: Inhalte der Warteseite (global für alle Abende) – Bilder, Spruch-Folien, Lauftext, Einstellungen.
-import { db } from "./fb.js?v=202612120205";
-import { shrink } from "./images.js?v=202612120205";
+import { db } from "./fb.js?v=202612130035";
+import { shrink } from "./images.js?v=202612130035";
 import { ref, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const $ = (id) => document.getElementById(id);

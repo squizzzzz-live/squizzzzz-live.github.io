@@ -1,11 +1,11 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612120205";
-import * as L from "./live.js?v=202612120205";
-import { startRibbons } from "../../js/ribbons.js?v=202612120205";
-import { startLinien } from "./linien.js?v=202612120205";
-import { startFunkeln } from "./funkeln.js?v=202612120205";
-import * as VB from "./vollbild.js?v=202612120205";
+import { auth, db } from "./fb.js?v=202612130035";
+import * as L from "./live.js?v=202612130035";
+import { startRibbons } from "../../js/ribbons.js?v=202612130035";
+import { startLinien } from "./linien.js?v=202612130035";
+import { startFunkeln } from "./funkeln.js?v=202612130035";
+import * as VB from "./vollbild.js?v=202612130035";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -148,7 +148,9 @@ function diashow(p) {
   const da = p.dia.filter((b) => b.logo || holeBild(b.k)); if (!da.some((b) => !b.logo)) return null;
   const b = da[Math.floor(Date.now() / DIA_TAKT) % da.length];
   if (b.logo) return { key: "dia-" + b.k, html: seite(`<span class="marke dialogo"><img class="logo" src="../img/logo.png" alt="SQUIZZZzZ"></span>`, "dia frei") };
-  return { key: "dia-" + b.k, html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>` : `<img class="tvoll" src="${bild[b.k]}" alt="">`, `dia ${b.team ? "wappen frei" : ""}`) };
+  // Staff mit durchsichtigem Hintergrund (Bühne mit Figur, PNG): steht unten auf dem Funkeln, oben scheinen die Sterne durch
+  const buehne = !b.team && bild[b.k].startsWith("data:image/png");
+  return { key: "dia-" + b.k, html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>` : `<img class="tvoll${buehne ? " buehne" : ""}" src="${bild[b.k]}" alt="">`, `dia ${b.team ? "wappen frei" : buehne ? "frei buehne" : ""}`) };
 }
 setInterval(() => { if (z.pub?.dia?.length && z.pub.phase === "foyer") male(); }, 1000);
 // Goldene Linien als Bündel hinter dem Einlass (Namenswahl), wie auf der Leinwand

@@ -149,3 +149,5 @@ body:has(.sc.dia) { background: #03041f; }
 @keyframes sanft { from { opacity: 0; } to { opacity: 1; } }
 @keyframes logoein { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sc.sanft, .sc.stufen .kick, .sc.stufen .marke { animation: none; } .sc.raus { transition: none; } }
+/* Staff auf der Bühne (durchsichtiger Hintergrund): Bühnenboden immer ganz unten im Bild, darüber das Funkeln */
+.sc.dia.buehne { display: block; } .tvoll.buehne { object-position: 50% 100%; }

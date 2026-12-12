@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612120205";
-import { kopf } from "./kopf.js?v=202612120205";
-import { setzeOrdner } from "./ordner.js?v=202612120205";
-import * as A from "./abend-werk.js?v=202612120205";
-import * as S from "./spieler-werk.js?v=202612120205";
-import * as H from "./handybilder.js?v=202612120205";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120205";
-import * as L from "./live.js?v=202612120205";
-import * as W from "./show-werk.js?v=202612120205";
-import * as T from "./technik-werk.js?v=202612120205";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120205";
+import { isMac, mac, readBlob } from "./mac.js?v=202612130035";
+import { kopf } from "./kopf.js?v=202612130035";
+import { setzeOrdner } from "./ordner.js?v=202612130035";
+import * as A from "./abend-werk.js?v=202612130035";
+import * as S from "./spieler-werk.js?v=202612130035";
+import * as H from "./handybilder.js?v=202612130035";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612130035";
+import * as L from "./live.js?v=202612130035";
+import * as W from "./show-werk.js?v=202612130035";
+import * as T from "./technik-werk.js?v=202612130035";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612130035";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -117,7 +117,8 @@ async function diaHoch() {
     const k = "d" + i;
     if (b.logo) { dia.liste.push({ k, logo: true }); continue; }
     try {
-      const url = await klein(URL.createObjectURL(await readBlob(b.path)), 1200); if (!url) continue;
+      // Staff-Bilder (Bühne mit Figur, Hintergrund durchsichtig) füllen den Handy-Bildschirm: 1600 px und durchsichtig lassen
+      const url = await klein(URL.createObjectURL(await readBlob(b.path)), b.team ? 1200 : 1600, !b.team); if (!url) continue;
       await set(ref(db, pfad("bilder/" + k)), url);
       dia.liste.push(b.team ? { k, team: b.team } : { k });
       const t = s.sp.teams.find((x) => wap[x.id] === b.path); if (t) dia.wappen[t.id] = k;
@@ -128,9 +129,11 @@ async function diaHoch() {
 /**
  * Bild für die Handys verkleinern: höchstens 900 px (Titelbild 1600 px, weil es den ganzen Bildschirm füllt), JPEG.
  * Hat das Bild durchsichtige Stellen (Wappen, Logos als PNG), bleibt es PNG und damit durchsichtig; JPEG kennt keine
- * Durchsichtigkeit und füllt sie schwarz. Damit die Datei klein bleibt, dann höchstens 600 px.
+ * Durchsichtigkeit und füllt sie schwarz. Damit die Datei klein bleibt, dann höchstens 600 px; außer bei bildschirmfüllenden
+ * Bildern (voll, z. B. Staff auf der Bühne): die bleiben groß. WebP wäre kleiner, aber Safari (und damit die Mac-App) kann es
+ * nicht erzeugen und liefert still PNG (geprüft 13.12.2026).
  */
-function klein(src, max = 900) {
+function klein(src, max = 900, voll = false) {
   return new Promise((ok) => {
     if (!src) return ok(null);
     const im = new Image();
@@ -138,7 +141,7 @@ function klein(src, max = 900) {
       const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
       const masse = (m) => { const k = Math.min(1, m / Math.max(im.width, im.height)); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); g.clearRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); };
       masse(max);
-      if (durchsichtig(g, c.width, c.height)) { if (max > 600) masse(600); return ok(c.toDataURL("image/png")); }
+      if (durchsichtig(g, c.width, c.height)) { if (max > 600 && !voll) masse(600); return ok(c.toDataURL("image/png")); }
       ok(c.toDataURL("image/jpeg", 0.8));
     };
     im.onerror = () => ok(null); im.src = src;

@@ -37,7 +37,18 @@ const ABEND = '_App/Abende/Testabend.json';
     const ih = Buffer.alloc(13); ih.writeUInt32BE(N, 0); ih.writeUInt32BE(N, 4); ih[8] = 8; ih[9] = 6;
     fs.writeFileSync(path.join(w, 'team orange.png'), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), stk('IHDR', ih), stk('IDAT', zl.deflateSync(roh)), stk('IEND', Buffer.alloc(0))])); }
   // Eigene kleine Handy-Bilder statt der echten: der Datenbank-Nachbau im Browser hat nur rund 5 MB Platz
-  for (const [u, n] of [['SQUIZZZzZ', 'Logo.png'], ['Staff', 'Moderator.png'], ['Staff', 'Technik.png']]) { const d = path.join(path.dirname(NEU), '05 App/10 Grafik/12 Handy-Bilder', u); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(NEU, SP, 'Titelbild.png'), path.join(d, n)); } }
+  for (const [u, n] of [['SQUIZZZzZ', 'Logo.png'], ['Staff', 'Moderator.png']]) { const d = path.join(path.dirname(NEU), '05 App/10 Grafik/12 Handy-Bilder', u); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(NEU, SP, 'Titelbild.png'), path.join(d, n)); }
+    // Staff auf der Bühne: Hochformat, oben durchsichtig, unten ein Boden (wie Elsas Bilder, nur winzig)
+    fs.writeFileSync(path.join(path.dirname(NEU), '05 App/10 Grafik/12 Handy-Bilder/Staff/Buehne.png'), process.env.BUEHNE ? fs.readFileSync(process.env.BUEHNE) : pngBuehne(54, 96)); }
+// Kleines PNG ohne Hilfsbibliothek: oben durchsichtig, unteres Viertel deckend braun
+function pngBuehne(w, h) {
+  const zlib = require('zlib'), roh = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 4 + 1) + 1 + x * 4; if (y > h * 0.75) { roh[o] = 90; roh[o + 1] = 50; roh[o + 2] = 30; roh[o + 3] = 255; } }
+  const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); } return ~c >>> 0; };
+  const teil = (typ, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(typ), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), teil('IHDR', ihdr), teil('IDAT', zlib.deflateSync(roh)), teil('IEND', Buffer.alloc(0))]);
+}
 
 (async () => {
   const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 1440, height: 1000 } }), errs = [];
@@ -324,6 +335,8 @@ const ABEND = '_App/Abende/Testabend.json';
   { const d = (await db()).public.dia || [], art = (x) => (x.logo ? 'L' : x.team ? 'W' : 'S'), kette = d.map(art).join('');
     ok('Diashow: beginnt mit Logo, gut gemischt', d[0]?.logo && !/LL/.test(kette) && !/WW|SS/.test(kette.replace(/L/g, '').slice(0, 2 * Math.min(...['W', 'S'].map((x) => kette.split(x).length - 1)))) && await handys.Anna.waitForSelector('.sc.dia', { timeout: 10000 }).then(() => true, () => false), kette);
     ok('Diashow: Funkeln sichtbar, Einlass-Linien aus', await handys.Anna.waitForFunction(() => { const c = [...document.querySelectorAll('canvas')]; return c.some((x) => x.style.opacity === '1' && x.style.transition.includes('2.4s ease-in-out') && !x.style.display); }, null, { timeout: 5000 }).then(() => true, () => false));
+  ok('Diashow: Staff auf der Bühne durchsichtig über dem Funkeln, Boden unten', await handys.Anna.waitForSelector('.sc.dia.buehne img.tvoll.buehne', { timeout: 45000 }).then(() => true, () => false) && await handys.Anna.evaluate(() => { const s = getComputedStyle(document.querySelector('.sc.dia.buehne')), i = getComputedStyle(document.querySelector('img.tvoll.buehne')); return s.backgroundColor === 'rgba(0, 0, 0, 0)' && i.objectPosition === '50% 100%' && document.querySelector('img.tvoll.buehne').src.startsWith('data:image/png'); }));
+  await handys.Anna.waitForTimeout(1800); if (process.env.BUEHNE) await handys.Anna.waitForFunction(() => document.querySelector('img.tvoll.buehne')?.naturalHeight > 500, null, { timeout: 45000 }).catch(() => {}), await handys.Anna.waitForTimeout(1800); await shot(handys.Anna, 'handy-buehne');
     await handys.Anna.waitForTimeout(2500); await shot(handys.Anna, '8b-diashow-funkeln'); }
   await weiter(); ok('Sieger im Pult', (await text()).includes('Siegerteam: Team Blau') && (await text()).includes('14,5'), await text());
   ok('Handys verraten nichts', !/14,5|Sieger/.test(await text(handys.Anna)), await text(handys.Anna));
