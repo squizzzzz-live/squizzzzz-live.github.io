@@ -244,6 +244,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             else { leinwand.film(datei, id: fid, halten: (args["halten"] as? Bool) == true) }
             replyHandler(["ok": true], nil)
 
+        case "ton":
+            // Ton ohne Bild: { pfad } (Datei unter SQUIZZZzZ) oder { sprich: "Name" } (Computerstimme)
+            if let s = args["sprich"] as? String, !s.isEmpty { leinwand.sprich(String(s.prefix(60))); replyHandler(["ok": true], nil); return }
+            guard let p = args["pfad"] as? String, let datei = resolve(p), MediaFile.resolve(p, root: ROOT) != nil else { replyHandler(nil, "Ton nicht gefunden."); return }
+            leinwand.ton(datei); replyHandler(["ok": true], nil)
+
         case "leinwandSteuer":
             // Eingriff in den laufenden Film: { was: pause | spiel | zurueck | leiser | lauter | springe, zu: Sekunden }
             leinwand.sprungZiel = (args["zu"] as? NSNumber)?.doubleValue

@@ -1,6 +1,6 @@
 // Show am Abend: der Ablauf als reine Zustandsmaschine, ohne Oberfläche und ohne Datenbank, damit er sich testen lässt.
 // Ein Schritt nach dem anderen, wie im Entwurf: Runde = Titel, je Frage die Schritte ihrer Art, am Ende „Runde beendet“.
-import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612120107";
+import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612120126";
 
 /** Erster Schritt eines Blocks. */
 export const erster = (b) => (b.type === "runde" ? "intro" : b.type === "sieger" ? "check" : "block");
@@ -32,7 +32,9 @@ export function naechster(plan, st) {
   if (p === "aus") return null;
   if (p === "block" || p === "check" || p === "end") return blockWeiter();
   const zeit = zeitNaechste(plan, st);
-  if (p === "intro") return e.fragen?.length ? { phase: frageStart(e.fragen[0], b, zeit), qi: 0 } : blockWeiter();
+  // Rundentitel (Erklärfilm, Nachfragen) → Rundenstart („Jetzt kommt …“ und Jingle) → Frage 1
+  if (p === "intro") return e.fragen?.length ? { phase: "start" } : blockWeiter();
+  if (p === "start") return { phase: frageStart(e.fragen[0], b, zeit), qi: 0 };
   const naechsteFrage = () => (st.qi + 1 < e.fragen.length ? { phase: frageStart(e.fragen[st.qi + 1], b, zeit), qi: st.qi + 1 } : { phase: "end" });
   if (f?.art === "buzzin") {
     if (p === "open") return { phase: "solved", buzz: null };          // keiner wusste es

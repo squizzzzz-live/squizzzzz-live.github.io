@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612120107";
-import { kopf } from "./kopf.js?v=202612120107";
-import { setzeOrdner } from "./ordner.js?v=202612120107";
-import * as A from "./abend-werk.js?v=202612120107";
-import * as S from "./spieler-werk.js?v=202612120107";
-import * as H from "./handybilder.js?v=202612120107";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120107";
-import * as L from "./live.js?v=202612120107";
-import * as W from "./show-werk.js?v=202612120107";
-import * as T from "./technik-werk.js?v=202612120107";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120107";
+import { isMac, mac, readBlob } from "./mac.js?v=202612120126";
+import { kopf } from "./kopf.js?v=202612120126";
+import { setzeOrdner } from "./ordner.js?v=202612120126";
+import * as A from "./abend-werk.js?v=202612120126";
+import * as S from "./spieler-werk.js?v=202612120126";
+import * as H from "./handybilder.js?v=202612120126";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612120126";
+import * as L from "./live.js?v=202612120126";
+import * as W from "./show-werk.js?v=202612120126";
+import * as T from "./technik-werk.js?v=202612120126";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612120126";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -156,7 +156,7 @@ function oeffentlich() {
   const pub = { v: 1, abend: s.x.abend.name, foyer, phase: "foyer", state: null };
   if (dia.wappen && Object.keys(dia.wappen).length) pub.wappen = dia.wappen;
   if (st.phase === "aus") pub.phase = "ende";
-  else if (b?.type === "runde" && st.phase === "intro") { pub.phase = "titel"; pub.runde = { titel: b.title, deck: b.deck || "", ...(bereit.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; }
+  else if (b?.type === "runde" && (st.phase === "intro" || st.phase === "start")) { pub.phase = "titel"; pub.runde = { titel: b.title, deck: b.deck || "", ...(bereit.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; }
   else if (f && ["show", "time", "sol", "fast", "open", "buzzed", "solved"].includes(st.phase)) {
     const { q, key } = handyFrage();
     pub.phase = "frage"; pub.runde = { titel: b.title, ...(bereit.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; pub.q = { ...q, bild: bereit.has(qid()) ? true : datei(e.w, f.nummer, "bild") ? "kommt" : false }; pub.dauer = st.dauer;
@@ -172,9 +172,11 @@ function oeffentlich() {
   // Leinwand: vor der ersten Runde läuft die Einlass-Schleife (Feld heißt weiter „vorfilm“, damit Leinwand und Datenbank passen)
   // Mit Einlass-Block: die Schleife läuft genau, solange er dran ist; danach (ab „Start the Show“) das Grundbild.
   // Ältere Abende ohne Einlass-Block: bis zur ersten Runde.
-  const gespielt = s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && st.phase !== "intro" && st.phase !== "block")));
+  const gespielt = s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && !["intro", "start", "block"].includes(st.phase))));
   const mitEinlass = s.plan.some((x) => x.block.vorfilm);
   pub.leinwand = { vorfilm: pub.phase === "foyer" && (mitEinlass ? !!b?.vorfilm && st.phase === "block" : !gespielt), ...(wlan?.name ? { wlan: { name: wlan.name, pass: wlan.pass || "" } } : {}) };
+  // Rundenstart: das Logo blendet aus, „Jetzt kommt …“ ein und bleibt stehen, bis WEITER Frage 1 startet
+  if (b?.type === "runde" && st.phase === "start") pub.leinwand.jetzt = b.title;
   // Während „Start the Show“ läuft, zeigen die Handys „Willkommen bei SQUIZZZzZ“ (wie beim Öffnen der App)
   // „Willkommen“ nur, solange der Anfangsfilm läuft; ist er vorbei, steht das Pult noch beim Block (Martin entscheidet mit WEITER)
   if (st.phase === "block" && istStartFilm(b) && mitEinlass && !/^(ende|gestoppt)$/.test(film.stand)) pub.willkommen = true;
@@ -193,7 +195,7 @@ const istStartFilm = (b) => b?.type === "film" && !b.vorfilm && (b.id === "f1" |
 // Die Leinwand spielt Filme über die Mac-App (Befehl direkt, nicht über die Datenbank):
 // Film-Blöcke, beim Rundentitel Lissis Erklärfilm, in Runden der Clip je Frage und danach die Auflösung (Film oder Bild).
 // Nach einem Film zeigt die Leinwand das Grundbild und das Pult wartet auf WEITER (nie von selbst weiter, Martin 12.12.2026).
-const film = { key: "", id: "", stand: "", text: "", vor: false, t: 0, d: 0, pause: false, laut: null, nochmal: null, art: "", titel: "", bild: false, buzzPause: false, zieh: false };
+const film = { key: "", id: "", stand: "", text: "", vor: false, t: 0, d: 0, pause: false, laut: null, tonLaut: null, nochmal: null, art: "", titel: "", bild: false, buzzPause: false, zieh: false };
 /** Erklärfilm einer Runde (im Fragenmanager beim SQUIZZZzZ hinterlegt), sonst "". */
 const erklaerDatei = (bi) => { const e = s.plan?.[bi]; return e?.block.type === "runde" && e.w ? rundenDatei(e.w, "erklaerfilm")?.path || "" : ""; };
 const naechsterTitel = () => { const nb = s.plan[s.st.bi + 1]?.block; return nb ? `WEITER geht zu „${nb.title}“, wenn Du so weit bist.` : "WEITER beendet die Show."; };
@@ -249,8 +251,9 @@ addEventListener("sqz-leinwand", (ev) => {
 });
 /** Zeitmeldung der Mac-App (zweimal je Sekunde): Balken und Zeit direkt setzen, ganz neu zeichnen nur bei Pause oder Lautstärke. */
 function filmZeit(d) {
-  const neu = d.laut !== undefined && d.laut !== film.laut;
+  const neu = (d.laut !== undefined && d.laut !== film.laut) || (d.tonLaut !== undefined && d.tonLaut !== film.tonLaut);
   if (d.laut !== undefined) film.laut = d.laut;
+  if (d.tonLaut !== undefined) film.tonLaut = d.tonLaut;
   if (d.id && d.id === film.id) {
     const umschalt = !!d.pause !== film.pause || (!film.d && !!d.d); film.t = d.t || 0; film.d = d.d || 0; film.pause = !!d.pause;
     if (film.zieh) return;   // Martin zieht gerade am Balken
@@ -272,13 +275,15 @@ function filmKasten() {
   const rest = film.stand === "startet" ? "startet …" : l && film.bild ? "Bild" : l ? filmZeitText() : film.stand === "ende" && titel ? "steht" : "";
   const zieh = l && !film.bild && film.d > 0;
   const k = (a, text, an, titelText) => `<button type="button" class="fk-k" data-a="${a}" ${an ? "" : "disabled"} title="${esc(titelText)}" aria-label="${esc(titelText)}">${text}</button>`;
-  const laut = isMac() && film.laut !== null;
+  // Kleines Mischpult: Filme und Töne (Buzzernamen, Jingles) getrennt, damit die Namen über der Musik zu hören sind
+  const regler = (name, a, wert, wofuer) => { const da = isMac() && wert !== null && wert !== undefined;
+    return `<span class="flaut" title="${esc(wofuer)}"><em>${name}</em>${k(a + "leiser", "−", da && wert > 0, name + " leiser")}<span>${da ? Math.round(wert * 100) + " %" : "– %"}</span>${k(a + "lauter", "+", da && wert < 1, name + " lauter (höchstens wie in der Datei)")}</span>`; };
   return `<section class="box fkasten" aria-label="Film auf der Leinwand"><span class="kind">FILM AUF DER LEINWAND</span>
     <div class="fzeile"><b class="${titel ? "" : "muted"}">${esc(titel || "Kein Film")}</b><span id="fzeit">${esc(rest)}</span></div>
     <div class="fbalken${zieh ? " zieh" : ""}" ${zieh ? `title="Klicken oder ziehen: an diese Stelle springen"` : ""}><i id="fbar" style="width:${l ? filmAnteil() : "0%"}"></i></div>
     <div class="fknoepfe">${k("fpause", l && film.pause ? "▶" : "❚❚", l && !film.bild, l && film.pause ? "Film weiter abspielen" : "Film anhalten, das Bild bleibt stehen")}${k("fzurueck", "↺ 10 s", l && !film.bild, "10 Sekunden zurück")}
-      <span class="flaut">${k("fleiser", "−", laut, "Filme leiser")}<span title="Lautstärke der Filme">${laut ? Math.round(film.laut * 100) + " %" : "– %"}</span>${k("flauter", "+", laut && film.laut < 1, "Filme lauter (höchstens wie in der Datei)")}</span>
-      ${gestoppt && !l ? k("fnochmal", "↻ Nochmal", true, "Den Film noch einmal von vorn") : k("fstopp", "■ Stopp", l || film.stand === "startet", "Weich ausblenden, die Leinwand zeigt das Grundbild")}</div></section>`;
+      ${gestoppt && !l ? k("fnochmal", "↻ Nochmal", true, "Den Film noch einmal von vorn") : k("fstopp", "■ Stopp", l || film.stand === "startet", "Weich ausblenden, die Leinwand zeigt das Grundbild")}</div>
+    <div class="fmisch" aria-label="Mischpult">${regler("Film", "f", film.laut, "Filme und Clips")}${regler("Töne", "t", film.tonLaut, "Namen beim Buzzern, Jingles, Korrekt und Falsch")}</div></section>`;
 }
 // Balken im Filmkasten: klicken oder ziehen springt an diese Stelle (beim Loslassen)
 {
@@ -315,7 +320,7 @@ function hoereFrage() {
 function buzzKam() {
   if (s.st.phase !== "open") return zeichne();
   const b = W.ersterBuzz(s.buzzes, s.st.locks, pidByUid()); if (!b) return zeichne();
-  s.hist.push(s.st); s.st = { ...s.st, phase: "buzzed", buzz: { uid: b.uid, pid: b.pid, t: b.t } };
+  s.hist.push(s.st); s.st = { ...s.st, phase: "buzzed", buzz: { uid: b.uid, pid: b.pid, t: b.t } }; buzzName(b.pid);
   zeichne(); veroeffentliche();
 }
 // Antwortzeit: nach Ablauf sind die Antworten zu. Läuft auch nach Neuladen des Pults weiter.
@@ -328,6 +333,23 @@ function zeitUm() {
   zeitTimer = setTimeout(() => { if (s.st.phase === "time" && !s.st.zu) { s.st = { ...s.st, zu: true }; zeichne(); veroeffentliche(); } }, Math.max(0, rest));
 }
 
+// ---------- Töne (Soundscheme, Buzzernamen) ----------
+// Über die Mac-App auf den Lautsprecher aus Technik, gleiche Lautstärke wie die Filme. Nur bei Schritten nach vorn.
+const SOUND = "05 App/20 Sound/22 Soundscheme/Conformed Files/", BUZZNAMEN = "05 App/20 Sound/21 Buzzernamen";
+const TON = { start: SOUND + "Runde_Start.mp3", ende: SOUND + "Runde_Ende.mp3", korrekt: SOUND + "Korrekt.mp3", falsch: SOUND + "Nicht_Korrekt.mp3" };
+function ton(pfad) { if (isMac()) mac("ton", { pfad }).catch(() => {}); }
+// „Günter“ ↔ „Guenter“, „Rüdi“ ↔ „Ruedi“; ganzer Name, sonst Vorname
+const normName = (x) => String(x || "").toLowerCase().trim().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9-]/g, "");
+let namenListe = null;
+async function buzzName(pid) {
+  const name = spieler(pid)?.name; if (!name || !isMac()) return;
+  if (!namenListe) namenListe = await mac("list", { path: BUZZNAMEN }).then((l) => l.filter((x) => !x.dir && /\.(mp3|m4a|wav|aiff?)$/i.test(x.name)).map((x) => x.name)).catch(() => []);
+  const voll = normName(name), vor = normName(name.split(/\s+/)[0]), basis = (f) => normName(f.replace(/\.[^.]+$/, ""));
+  const f = namenListe.find((x) => basis(x) === voll) || namenListe.find((x) => basis(x) === vor);
+  // Eingesprochener Name, sonst spricht ersatzweise die Computerstimme
+  mac("ton", f ? { pfad: `${BUZZNAMEN}/${f}` } : { sprich: name.split(/\s+/)[0] }).catch(() => {});
+}
+
 // ---------- Schritte ----------
 function weiter() {
   const nx = W.naechster(s.plan, s.st); if (!nx) return;
@@ -336,6 +358,7 @@ function weiter() {
   let n = W.gehe(s.plan, s.st, { ...nx, ...extra }, { antworten: s.answers, pidByUid: pidByUid(), key: nx.phase === "sol" || (nx.phase === "fast" && s.st.phase === "time") ? handyFrage().key : null });
   if (n.phase !== "time") delete n.seit;
   s.hist.push(s.st); s.hist = s.hist.slice(-200); s.st = n; film.vor = true;
+  if (n.phase === "start") ton(TON.start); else if (n.phase === "end") ton(TON.ende);
   vorbereiten(n); zeichne(); veroeffentliche();
 }
 /** Bild einer Frage schon hochladen, wenn sie gleich kommt. */
@@ -347,13 +370,13 @@ function vorbereiten(st) {
   const e = s.plan?.[st.bi]; if (!e?.fragen) return;
   for (const qi of [st.qi, st.qi + 1]) if (e.fragen[qi]) bildHoch({ bi: st.bi, qi }).then((neu) => { if (neu && s.st?.bi === st.bi && s.st.qi === qi) veroeffentliche(); });
 }
-function rf(gut) { const n = gut ? W.richtigGebuzzert(s.st) : W.falschGebuzzert(s.st, [...pidOnline()].map((pid) => s.claims[pid])); if (!n) return; s.hist.push(s.st); s.st = n; film.vor = true; zeichne(); veroeffentliche(); }
+function rf(gut) { const n = gut ? W.richtigGebuzzert(s.st) : W.falschGebuzzert(s.st, [...pidOnline()].map((pid) => s.claims[pid])); if (!n) return; s.hist.push(s.st); s.st = n; film.vor = true; ton(gut ? TON.korrekt : TON.falsch); zeichne(); veroeffentliche(); }
 function springe(patch) { s.hist.push(s.st); s.st = W.gehe(s.plan, s.st, { ...patch, zu: false, ...(patch.phase === "time" ? { seit: Date.now() } : {}) }); if (s.st.phase !== "time") delete s.st.seit; vorbereiten(s.st); zeichne(); veroeffentliche(); }
 const TUN = {
   // Wird die Leinwand geöffnet, während ein Film dran ist, startet er dann (die Seite braucht kurz zum Laden)
   leinwand: () => tue("Öffne die Leinwand …", async () => { await T.oeffneLeinwand(T.geraete().leinwand, s.code); s.leinwandZu = false; if (film.key && film.stand !== "laeuft") setTimeout(() => { film.key = ""; film.vor = true; filmSteuern(); zeichne(); }, 2500); }),
   fpause: () => filmSteuer(film.pause ? "spiel" : "pause"), fzurueck: () => filmSteuer("zurueck"),
-  fleiser: () => filmSteuer("leiser"), flauter: () => filmSteuer("lauter"),
+  fleiser: () => filmSteuer("leiser"), flauter: () => filmSteuer("lauter"), tleiser: () => filmSteuer("tonLeiser"), tlauter: () => filmSteuer("tonLauter"),
   // Stopp: weich ausblenden und weiter, als wäre der Film zu Ende; „Nochmal“ geht zurück und spielt ihn von vorn
   fstopp: () => {
     if (!/^(startet|laeuft)$/.test(film.stand)) return; const vorher = s.st; mac("leinwandFilm", { aus: true }).catch(() => {}); film.stand = "gestoppt";
@@ -374,7 +397,7 @@ const TUN = {
   vor: () => { const e = eintrag(); if (s.st.qi + 1 < (e.fragen?.length || 0)) springe({ qi: s.st.qi + 1, phase: W.frageStart(e.fragen[s.st.qi + 1], e.block) }); },
   rueck: () => { const e = eintrag(); if (s.st.qi > 0) springe({ qi: s.st.qi - 1, phase: W.frageStart(e.fragen[s.st.qi - 1], e.block) }); },
   abbrechen: () => { const v = vorDerRunde(); if (!v || !confirm(`Runde „${eintrag().block.title}“ abbrechen und zurück zu „${s.plan[v.bi].block.title}“? Die Runde lässt sich später ganz normal starten.`)) return; s.hist.push(s.st); s.st = { ...v }; zeichne(); veroeffentliche(); },
-  beenden: () => { if (confirm("Runde wirklich vorzeitig beenden? Die restlichen Fragen werden übersprungen.")) springe({ phase: "end" }); },
+  beenden: () => { if (confirm("Runde wirklich vorzeitig beenden? Die restlichen Fragen werden übersprungen.")) { springe({ phase: "end" }); ton(TON.ende); } },
   plus: (v) => stelle(v, +1), minus: (v) => stelle(v, -1),
   qr: () => { s.qrGross = !s.qrGross; zeichne(); },
   zwei: () => { s.st = { ...s.st, zwei: !W.zweiJetzt(s.plan, s.st) }; zeichne(); veroeffentliche(); },
@@ -402,7 +425,7 @@ function stelle(k, r) { const [a, b, d] = GRENZE[k]; const v = Math.min(b, Math.
 function modText(e, phase) {
   if (!e) return "";
   const m = e.w?.block?.moderation || {};
-  if (phase === "intro") return [m.anmoderation, m.regeln && "Regeln: " + m.regeln].filter(Boolean).join("\n\n");
+  if (phase === "intro" || phase === "start") return [m.anmoderation, m.regeln && "Regeln: " + m.regeln].filter(Boolean).join("\n\n");
   if (phase === "end") return m.abmoderation || "";
   return e.block?.moderation || "";
 }
@@ -423,14 +446,15 @@ function info() {
   if (p === "check") { const l = W.sieger(s.sp.teams, s.sp.players, st.pp), gleich = l.length > 1 && Math.abs(l[0].schnitt - l[1].schnitt) < 1e-9; return { nr: "🏆", titel: !l.length ? "Siegerverkündung" : gleich ? "Gleichstand an der Spitze" : "Siegerteam: " + l[0].name, hilfe: "Das sieht nur das Pult. Der Siegerfilm kommt später dazu.", handy: ["Foyer", "Verrät noch nichts."] }; }
   if (e?.fehlt) return { nr: "!", titel: b.title, hilfe: `Diese Runde kann die Show noch nicht spielen (${e.fehlt}). WEITER überspringt sie.`, handy: ["Foyer", ""] };
   if (p === "intro") {
-    const ef = !erklaerDatei(st.bi) ? "Kein Erklärfilm hinterlegt (Fragenmanager). Anmoderieren, dann WEITER."
-      : film.stand === "fehler" ? `Der Erklärfilm läuft nicht: ${film.text} Anmoderieren, dann WEITER.`
-      : film.stand === "laeuft" ? "Der Erklärfilm läuft auf der Leinwand. Danach bleibt das Grundbild stehen: Nachfragen klären, dann WEITER."
+    const ef = !erklaerDatei(st.bi) ? "Kein Erklärfilm hinterlegt (Fragenmanager). Anmoderieren."
+      : film.stand === "fehler" ? `Der Erklärfilm läuft nicht: ${film.text} Anmoderieren.`
+      : film.stand === "laeuft" ? "Der Erklärfilm läuft auf der Leinwand. Danach bleibt das Grundbild stehen: Nachfragen klären."
       : film.stand === "startet" ? "Der Erklärfilm startet auf der Leinwand …"
-      : film.stand === "still" ? "Der Erklärfilm läuft nicht (zurückgesprungen oder Pult neu geladen). „Nochmal“ im Filmkasten startet ihn, WEITER geht zu Frage 1."
-      : "Erklärfilm vorbei. Nachfragen klären, dann WEITER zu Frage 1.";
-    return { nr: "1", titel: "Runde: " + b.title, hilfe: `${n} Fragen. ${ef}`, handy: ["Titel", "Titel der Runde."] };
+      : film.stand === "still" ? "Der Erklärfilm läuft nicht (zurückgesprungen oder Pult neu geladen). „Nochmal“ im Filmkasten startet ihn."
+      : "Erklärfilm vorbei. Nachfragen klären.";
+    return { nr: "1", titel: "Runde: " + b.title, hilfe: `${n} Fragen. ${ef} WEITER startet die Runde mit dem Jingle.`, handy: ["Titel", "Titel der Runde."] };
   }
+  if (p === "start") return { nr: "2", titel: "Runde startet: " + b.title, hilfe: "Auf der Leinwand „Jetzt kommt " + b.title + "“, der Jingle läuft. Es bleibt stehen, bis WEITER Frage 1 startet.", handy: ["Titel", "Titel der Runde."] };
   if (p === "end") return { nr: "✓", titel: "Runde beendet", hilfe: "WEITER geht zum nächsten Block.", handy: ["Foyer", "Zwischen den Runden."] };
   if (p === "show") return { nr: "3a", titel: `Frage ${nr} zeigen`, hilfe: "Frage steht auf den Handys, Antworten noch gesperrt. misterQ liest vor.", handy: [`Frage ${nr}`, "Frage sichtbar, Antwortfelder noch gesperrt."] };
   if (p === "time") return { nr: "3b", titel: st.zu ? "Zeit ist um" : "Zeit läuft", hilfe: st.zu ? "Die Antworten sind zu. WEITER zeigt die Lösung." : `Countdown ${st.dauer} s auf den Handys. WEITER schließt vorzeitig und zeigt die Lösung.`, handy: [st.zu ? "Zeit ist um" : "Antworten!", st.zu ? "" : `Countdown ${st.dauer} s läuft.`] };
@@ -472,7 +496,7 @@ function zustand() {
 function kurz(st, vorher = null) {
   if (!st) return "Ende der Show";
   const e = s.plan[st.bi], f = e?.fragen?.[st.qi], nr = st.qi + 1;
-  return { aus: "Show beenden", block: e?.block.title, check: "Zur Siegerverkündung", intro: "Runde " + (e?.block.title || ""), end: "Runde beenden", show: `Frage ${nr} zeigen`, time: vorher === "show" ? "Zeit starten" : `Frage ${nr} mit Zeit starten`, sol: "Lösung zeigen", fast: vorher === "time" ? (f?.art === "nearest" ? "Lösung und Nächsten zeigen" : "Lösung und Schnellste Kuh zeigen") : f?.art === "nearest" ? "Nächsten zeigen" : "Schnellste Kuh zeigen", open: `Frage ${nr} starten`, solved: "Auflösung" }[st.phase] || "";
+  return { aus: "Show beenden", block: e?.block.title, check: "Zur Siegerverkündung", intro: "Runde " + (e?.block.title || ""), start: "Runde starten", end: "Runde beenden", show: `Frage ${nr} zeigen`, time: vorher === "show" ? "Zeit starten" : `Frage ${nr} mit Zeit starten`, sol: "Lösung zeigen", fast: vorher === "time" ? (f?.art === "nearest" ? "Lösung und Nächsten zeigen" : "Lösung und Schnellste Kuh zeigen") : f?.art === "nearest" ? "Nächsten zeigen" : "Schnellste Kuh zeigen", open: `Frage ${nr} starten`, solved: "Auflösung" }[st.phase] || "";
 }
 
 // ---------- Zeichnen ----------
@@ -487,7 +511,7 @@ function zeichne() {
 }
 function seite(oben) {
   const st = s.st, e = eintrag(), b = e?.block, f = frage(), i = info(), nx = W.naechster(s.plan, st);
-  const runde = b?.type === "runde", inFrage = !!f && !["intro", "end", "aus"].includes(st.phase) && !e.fehlt;
+  const runde = b?.type === "runde", inFrage = !!f && !["intro", "start", "end", "aus"].includes(st.phase) && !e.fehlt;
   const nrRunde = s.plan.slice(0, st.bi + 1).filter((x) => x.block.type === "runde").length, alleRunden = s.plan.filter((x) => x.block.type === "runde").length;
   const art = inFrage ? L.ART_KURZ[f.art] : "", da = s.sp.players.filter((p) => !p.fehlt && p.name), on = pidOnline();
   const uhr = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
@@ -517,7 +541,7 @@ function seite(oben) {
   const buzzRunde = f?.art === "buzzin" && inFrage;
   const knoepfe = `<div class="steuer">${steppers}${zweiTog}${zeitTog}</div><div class="wbar"><button type="button" class="weiter" data-a="weiter" ${nx ? "" : "disabled"}><span>Weiter, Leertaste</span><b>${esc(nx ? kurz({ ...st, ...nx }, st.phase) : st.phase === "buzzed" ? "Erst R oder F" : "Ende der Show")}</b></button>
     ${buzzRunde ? `<button type="button" class="rf r" data-a="richtig" ${st.phase === "buzzed" ? "" : "disabled"}><b>R</b><span>Richtig</span></button><button type="button" class="rf f" data-a="falsch" ${st.phase === "buzzed" ? "" : "disabled"}><b>F</b><span>Falsch</span></button>` : ""}</div>
-    <div class="row nav2">${runde && st.phase === "intro" && st.bi > 0 ? `<button type="button" class="quiet" data-a="abbrechen">✕ Runde abbrechen, zurück zu „${esc(s.plan[st.bi - 1].block.title)}“</button>` : ""}${runde && e.fragen?.length && !["intro", "end"].includes(st.phase) ? `<button type="button" class="quiet" data-a="rueck" ${st.qi ? "" : "disabled"}>◀ Vorherige Frage</button><button type="button" class="quiet" data-a="vor" ${st.qi + 1 < e.fragen.length ? "" : "disabled"}>Nächste Frage ▶</button><button type="button" class="quiet" data-a="beenden">Runde vorzeitig beenden</button>` : ""}<span style="flex:1"></span>
+    <div class="row nav2">${runde && (st.phase === "intro" || st.phase === "start") && st.bi > 0 ? `<button type="button" class="quiet" data-a="abbrechen">✕ Runde abbrechen, zurück zu „${esc(s.plan[st.bi - 1].block.title)}“</button>` : ""}${runde && e.fragen?.length && !["intro", "end"].includes(st.phase) ? `<button type="button" class="quiet" data-a="rueck" ${st.qi ? "" : "disabled"}>◀ Vorherige Frage</button><button type="button" class="quiet" data-a="vor" ${st.qi + 1 < e.fragen.length ? "" : "disabled"}>Nächste Frage ▶</button><button type="button" class="quiet" data-a="beenden">Runde vorzeitig beenden</button>` : ""}<span style="flex:1"></span>
       <button type="button" class="quiet" data-a="zurueck" ${s.hist.length ? "" : "disabled"}>Zurück</button></div>`;
   const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<button type="button" class="quiet" data-a="frei" data-v="${p.id}" title="Handy freigeben, z. B. bei Handywechsel oder leerem Akku">freigeben</button>` : `<span class="muted small">fehlt noch</span>`}</span>`).join("")}</div>`).join("")}</div></div>
     <div class="qr"><div id="qr" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="small muted">${esc(HANDY_URL.replace("https://", ""))}</span></div></section>` : "";

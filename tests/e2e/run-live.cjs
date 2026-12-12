@@ -206,6 +206,11 @@ const ABEND = '_App/Abende/Testabend.json';
   ok('Runde abbrechen', ab.bi === 1 && (await db()).public.phase === 'foyer' && (await text()).includes('Start the Show'), JSON.stringify(ab));
   await weiter(); { const st = (await db()).private.stand; ok('Runde wieder gestartet', st.phase === 'intro' && st.bi === 2 && M.technik.filme.filter((f) => f.pfad).length === 1 && M.technik.filme.find((f) => f.pfad).pfad.endsWith('Erklärfilm.mp4'), JSON.stringify({ st, filme: M.technik.filme })); }
   // F1 Multiple Choice: Anna und Ben richtig (B), Carla falsch, Dora antwortet nicht
+  // Rundenstart: „Jetzt kommt …“ auf der Leinwand (bleibt stehen) und der Jingle; erst WEITER startet Frage 1
+  M.technik.toene = []; await weiter(); await pult.waitForTimeout(300);
+  ok('Rundenstart: Jingle und Jetzt kommt', (await db()).private.stand.phase === 'start' && (await db()).public.leinwand.jetzt === SP && M.technik.toene.some((x) => x.pfad?.endsWith('Soundscheme/Conformed Files/Runde_Start.mp3')), JSON.stringify({ st: (await db()).private.stand, t: M.technik.toene }));
+  ok('Leinwand: Jetzt kommt', await lw.waitForFunction((t) => document.querySelector('.szene.jetzt.an')?.innerText.includes(t), SP, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
+  await lw.waitForTimeout(4500); await shot(lw, 'leinwand-jetzt');
   await weiter(); ok('Frage zeigen', (await text()).includes('Wartet auf Freigabe') && await warte(handys.Anna, 'noch gesperrt') && await handys.Anna.isDisabled('[data-wert=B]'));
   ok('Lösung nur im Pult', (await text()).toLowerCase().includes('lösung, nur im pult') && !(await text(handys.Anna)).toLowerCase().includes('lösung'));
   await weiter(); ok('Zeit läuft', await warte(handys.Anna, ' s') && !(await handys.Anna.isDisabled('[data-wert=B]')));
@@ -287,6 +292,7 @@ const ABEND = '_App/Abende/Testabend.json';
   { const t = await handys.Ben.innerText('.sc.dran p'); ok('Spruch aus dem Pool', t.length > 3 && !/Sag laut/.test(t), t); }
   await pult.keyboard.press('f'); await pult.waitForTimeout(200);
   ok('Ben gesperrt', await warte(handys.Ben, 'Gesperrt') && (await text()).includes('1 gesperrt'), await text(handys.Ben));
+  ok('Töne: Name beim Buzz (Computerstimme, keine Datei für Ben), Falsch-Ton', M.technik.toene.some((x) => x.sprich === 'Ben') && M.technik.toene.some((x) => x.pfad?.endsWith('Nicht_Korrekt.mp3')), JSON.stringify(M.technik.toene));
   ok('Falsch: Clip läuft weiter', M.technik.steuer.at(-1) === 'spiel' && !M.technik.filme.some((f) => f.aus), JSON.stringify({ s: M.technik.steuer, f: M.technik.filme }));
   await klick('[data-a=ansicht]'); ok('Spieler mit Status', (await pult.locator('.rang li', { hasText: 'Ben' }).innerText()).includes('gesperrt') && (await pult.locator('.rang li', { hasText: 'Carla' }).innerText()).includes('offen'), await text());
   // Martin entscheidet: Klick auf „gesperrt“ entsperrt (Ben darf wieder buzzern); Zurück nimmt es zurück
@@ -297,7 +303,7 @@ const ABEND = '_App/Abende/Testabend.json';
   await pult.reload(); await ruhe(); await warte(pult, 'Buzzer frei', 15000); ok('Stand nach Neuladen', (await text()).includes('FRAGE 6 VON 6') && (await text()).includes('1 gesperrt'), await text());
   await warte(handys.Carla, 'BUZZ'); await tippe('Carla', '[data-buzz]'); await warte(pult, 'Carla ist dran'); ok('Reihenfolge des Buzzerns', (await text()).includes('Reihenfolge des Buzzerns') && (await pult.locator('.rang li', { hasText: 'Ben' }).innerText()).includes('gesperrt'), await text());
   await pult.keyboard.press('r'); await pult.waitForTimeout(200);
-  ok('Carla hat es gewusst', await warte(handys.Anna, 'Carla hat es gewusst') && await warte(handys.Carla, 'Richtig, stark!'));
+  ok('Carla hat es gewusst', await warte(handys.Anna, 'Carla hat es gewusst') && await warte(handys.Carla, 'Richtig') && M.technik.toene.some((x) => x.pfad?.endsWith('/Korrekt.mp3')));
   ok('Richtig: Auflösung auf die Leinwand', M.technik.filme.filter((f) => f.pfad).pop()?.pfad.endsWith('Medien/F0006 Auflösung.png'), JSON.stringify(M.technik.filme));
   st = (await db()).private.stand; ok('Punkte Buzzin', st.pp[CARLA] === 21 && st.pp[BEN] === 12 && st.pp[ANNA] === 16, JSON.stringify(st.pp));
   // Zurück nimmt R wieder zurück, dann noch einmal R
@@ -305,7 +311,8 @@ const ABEND = '_App/Abende/Testabend.json';
   await pult.keyboard.press('r'); await pult.waitForTimeout(150);
 
   // 4 Runde beenden, Siegerverkündung: Orange (Anna 16, Ben 12) = 14; Blau (Carla 21, Dora 8; Emil fehlt) = 14,5
-  await weiter(); ok('Runde beendet', (await text()).includes('Runde beendet') && await handys.Anna.waitForSelector('.sc.dia img', { timeout: 10000 }).then(() => true, () => false), await text(handys.Anna));
+  M.technik.toene = []; await weiter(); ok('End-Jingle', M.technik.toene.some((x) => x.pfad?.endsWith('Runde_Ende.mp3')), JSON.stringify(M.technik.toene));
+  ok('Runde beendet', (await text()).includes('Runde beendet') && await handys.Anna.waitForSelector('.sc.dia img', { timeout: 10000 }).then(() => true, () => false), await text(handys.Anna));
   { const d = (await db()).public.dia || []; ok('Diashow: Standardbilder und Wappen', d.length === 4 && d.some((b) => b.team === 'Team Orange') && !d.some((b) => b.team === 'Team Blau'), JSON.stringify(d));
     await handys.Anna.waitForTimeout(500); await shot(handys.Anna, '8-diashow'); }
   { const d = (await db()).public.dia || [], art = (x) => (x.logo ? 'L' : x.team ? 'W' : 'S'), kette = d.map(art).join('');

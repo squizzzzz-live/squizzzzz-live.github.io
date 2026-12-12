@@ -2,11 +2,11 @@
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
 // Filme spielt die Mac-App selbst als Ebene über diesem Fenster (Pult → Mac-App → AVPlayer).
-import { auth, db, HANDY_URL } from "./fb.js?v=202612120107";
-import * as L from "./live.js?v=202612120107";
-import { startLinien } from "./linien.js?v=202612120107";
-import { startFunkeln } from "./funkeln.js?v=202612120107";
-import * as VB from "./vollbild.js?v=202612120107";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612120126";
+import * as L from "./live.js?v=202612120126";
+import { startLinien } from "./linien.js?v=202612120126";
+import { startFunkeln } from "./funkeln.js?v=202612120126";
+import * as VB from "./vollbild.js?v=202612120126";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -38,7 +38,7 @@ const wifi = (w) => { const e = (t) => String(t).replace(/([\;,:"])/g, "\\$1"); 
 function qr(text) { if (!globalThis.qrcode) return ""; const q = globalThis.qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
 
 // Einlass-Schleife: Szenen im Wechsel (Dauer in ms). Takt aus der Uhrzeit, damit Neuladen nichts verschiebt.
-const DAUER = { grund: 16000, titel: 1, willkommen: 9000, teams: 12000, wlan: 12000, spiel: 15000, vollbild: 20000, handy: 11000, q: 7000 };
+const DAUER = { grund: 16000, jetzt: 1, titel: 1, willkommen: 9000, teams: 12000, wlan: 12000, spiel: 15000, vollbild: 20000, handy: 11000, q: 7000 };
 function szeneJetzt(namen) { const runde = namen.reduce((a, n) => a + DAUER[n], 0); let t = Date.now() % runde; for (const [i, n] of namen.entries()) { if (t < DAUER[n]) return i; t -= DAUER[n]; } return 0; }
 
 function vorfilm() {
@@ -66,13 +66,16 @@ function teamReihe() {
  * Auch beim Rundentitel und während der Fragen kein „Gleich kommt …“ mehr (Martin 12.12.2026): Lissis Erklärfilm
  * kündigt die Runde an, sonst bleibt die Leinwand ruhig.
  */
-function grundbild() { return [["grund", LOGO]]; }
+function grundbild() { return [["grund", LOGO], ["jetzt", `<span class="kick">Jetzt kommt</span><span class="titel"></span>`]]; }
 function male() {
   if (!code) { if (!lw.querySelector(".start")) lw.innerHTML = `<div class="start"><form>${WORT}<label>Spielcode <input name="g" autocomplete="off" autocapitalize="characters" maxlength="8"></label><button>Leinwand starten</button></form></div>`; return; }
-  const vf = !pub.phase || pub.leinwand?.vorfilm, sz = vf ? vorfilm() : grundbild(), an = szeneJetzt(sz.map(([n]) => n));
+  const vf = !pub.phase || pub.leinwand?.vorfilm, sz = vf ? vorfilm() : grundbild(), jetzt = !vf && pub.leinwand?.jetzt;
+  // Rundenstart: Logo weich aus, „Jetzt kommt …“ weich ein (beide Szenen bleiben im Bild, nur „an“ wechselt)
+  const an = vf ? szeneJetzt(sz.map(([n]) => n)) : jetzt ? 1 : 0;
   linien.zeige(!!vf); funkeln.zeige(!vf); faeden.zeige(!vf);
   const key = JSON.stringify([vf, sz]);
   if (key !== gemalt) { gemalt = key; lw.innerHTML = sz.map(([n, h], i) => `<section class="szene ${n}" data-i="${i}">${h}</section>`).join(""); }
+  if (jetzt) { const t = lw.querySelector(".szene.jetzt .titel"); if (t && t.textContent !== jetzt) t.textContent = jetzt; }
   for (const el of lw.querySelectorAll(".szene")) el.classList.toggle("an", +el.dataset.i === an);
 }
 setInterval(male, 500);

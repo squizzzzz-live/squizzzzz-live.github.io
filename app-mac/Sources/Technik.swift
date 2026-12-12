@@ -181,9 +181,9 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
 
     /// Zeit, Länge, Pause und Lautstärke des laufenden Films
     private func stand() -> [String: Any] {
-        guard let p = player, let id = filmId else { return ["art": "zeit", "laut": lautstaerke] }
+        guard let p = player, let id = filmId else { return ["art": "zeit", "laut": lautstaerke, "tonLaut": tonLautstaerke] }
         let t = p.currentTime().seconds, d = p.currentItem?.duration.seconds ?? 0
-        return ["art": "zeit", "id": id, "t": t.isFinite ? t : 0, "d": d.isFinite ? d : 0, "pause": p.rate == 0, "laut": lautstaerke]
+        return ["art": "zeit", "id": id, "t": t.isFinite ? t : 0, "d": d.isFinite ? d : 0, "pause": p.rate == 0, "laut": lautstaerke, "tonLaut": tonLautstaerke]
     }
 
     /// Eingriffe aus dem Pult: pause, spiel, zurueck (10 s), leiser, lauter. Antwortet mit dem neuen Stand.
@@ -197,6 +197,10 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
             let neu = (lautstaerke * 10 + (was == "lauter" ? 1 : -1)).rounded() / 10
             lautstaerke = min(1, max(0, neu)); player?.volume = lautstaerke
             UserDefaults.standard.set(lautstaerke, forKey: "filmLautstaerke")
+        case "tonLeiser", "tonLauter":
+            let neu = (tonLautstaerke * 10 + (was == "tonLauter" ? 1 : -1)).rounded() / 10
+            tonLautstaerke = min(1, max(0, neu)); for p in toene { p.volume = tonLautstaerke }
+            UserDefaults.standard.set(tonLautstaerke, forKey: "tonLautstaerke")
         case "springe":
             if let p = player, let zu = sprungZiel {
                 let d = p.currentItem?.duration.seconds ?? 0
@@ -206,6 +210,30 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
         }
         return stand()
     }
+    // MARK: Töne (Jingles, Korrekt/Falsch, Buzzernamen): nur Ton, kein Bild, auch ohne offene Leinwand.
+    private var toene: [AVPlayer] = []
+    /// Eigener Regler für Töne (Jingles, Korrekt/Falsch, Buzzernamen), getrennt von den Filmen: kleines Mischpult im Pult.
+    var tonLautstaerke: Float = (UserDefaults.standard.object(forKey: "tonLautstaerke") as? NSNumber)?.floatValue ?? 1
+    private let stimme = AVSpeechSynthesizer()
+
+    /// Tondatei abspielen (Lautstärke „Töne“). Mehrere dürfen sich überlappen.
+    func ton(_ datei: URL) {
+        let p = AVPlayer(url: datei); p.volume = tonLautstaerke
+        toene.append(p)
+        var beob: Any?
+        beob = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: p.currentItem, queue: .main) { [weak self] _ in
+            self?.toene.removeAll { $0 === p }; if let b = beob { NotificationCenter.default.removeObserver(b) }
+        }
+        p.play()
+    }
+
+    /// Ersatz für fehlende Buzzernamen: die Computerstimme spricht den Namen (deutsche Stimme).
+    func sprich(_ text: String) {
+        let u = AVSpeechUtterance(string: text)
+        u.voice = AVSpeechSynthesisVoice(language: "de-DE"); u.volume = tonLautstaerke; u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
+        stimme.speak(u)
+    }
+
     /// Ziel für „springe“ in Sekunden (setzt die Brücke vor dem Aufruf).
     var sprungZiel: Double?
 

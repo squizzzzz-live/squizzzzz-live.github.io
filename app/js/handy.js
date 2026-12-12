@@ -1,11 +1,11 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612120107";
-import * as L from "./live.js?v=202612120107";
-import { startRibbons } from "../../js/ribbons.js?v=202612120107";
-import { startLinien } from "./linien.js?v=202612120107";
-import { startFunkeln } from "./funkeln.js?v=202612120107";
-import * as VB from "./vollbild.js?v=202612120107";
+import { auth, db } from "./fb.js?v=202612120126";
+import * as L from "./live.js?v=202612120126";
+import { startRibbons } from "../../js/ribbons.js?v=202612120126";
+import { startLinien } from "./linien.js?v=202612120126";
+import { startFunkeln } from "./funkeln.js?v=202612120126";
+import * as VB from "./vollbild.js?v=202612120126";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -47,13 +47,21 @@ let hoerer = [];
 // Spruch unter „Du bist dran!“: je Buzz einer aus dem Pool, nie zweimal hintereinander derselbe (Ausbau: im Pult pflegen, APP-004)
 const SPRUECHE = ["Zeig, was Du weißt.", "Feuer frei!", "Hau rein!", "Raus damit!", "Spuck's aus!", "Die Bühne gehört Dir.", "Jetzt zählt's.", "Volltreffer oder Daneben?", "Lass hören!", "Mut zur Antwort.",
   "Dein großer Moment.", "Jetzt oder nie.", "Wir sind ganz Ohr.", "Kopf an, Mund auf.", "Ab dafür!", "Erster! Jetzt noch richtig.", "Butter bei die Fische.", "Show us what you got.", "Schnell gedrückt, jetzt schlau gesagt.", "Ran an den Speck!"];
+// Wer bei Buzzin richtig geantwortet hat: zufällig einer davon, nie zweimal hintereinander derselbe (Martin, 12.12.2026)
+const RICHTIG = ["Richtig stark!", "Richtig cool!", "Richtig gut!", "Richtig klasse!", "Richtig stark gemacht!", "Richtig genial!", "Richtig spitze!", "Richtig schlau!", "Richtig fix!", "Richtig souverän!",
+  "Richtig lässig!", "Richtig großartig!", "Richtig brillant!", "Richtig flott!", "Richtig glänzend!", "Richtig sauber!", "Richtig on fire!", "Richtig scharf erkannt!", "Richtig, Volltreffer!", "Richtig, Hammer!"];
 const spruchFuer = {};
+/** Zufälliger Spruch aus einem Pool, je Buzz fest, nie zweimal hintereinander derselbe. */
+function zieh(pool, merk, bid) {
+  const k = merk + "|" + bid; if (spruchFuer[k]) return spruchFuer[k];
+  let alt = -1; try { alt = +(localStorage.getItem(merk) ?? -1); } catch {}
+  if (!(alt < pool.length)) alt = -1;
+  let i = Math.floor(Math.random() * (alt >= 0 ? pool.length - 1 : pool.length)); if (alt >= 0 && i >= alt) i++;
+  try { localStorage.setItem(merk, String(i)); } catch {}
+  return (spruchFuer[k] = pool[i]);
+}
 function spruch(bid) {
-  if (spruchFuer[bid]) return spruchFuer[bid];
-  let alt = -1; try { alt = +(localStorage.getItem("sqz-spruch") ?? -1); } catch {}
-  let i = Math.floor(Math.random() * (alt >= 0 ? SPRUECHE.length - 1 : SPRUECHE.length)); if (alt >= 0 && i >= alt) i++;
-  try { localStorage.setItem("sqz-spruch", String(i)); } catch {}
-  return (spruchFuer[bid] = SPRUECHE[i]);
+  return zieh(SPRUECHE, "sqz-spruch", bid);
 }
 const meine = {}, seit = {}, bild = {}; let eingabe = { qid: null, zahl: "", folge: [] }, gebuzzt = {}, geblitzt = null, zeitRaf = 0, praesenz = false;
 
@@ -268,7 +276,7 @@ async function sende(wert) {
 // ---------- Buzzer ----------
 function buzzer(kopfz, pos, txt, pid) {
   const p = z.pub, st = p.state, sperre = p.locks?.[z.uid], bid = p.buzzId;
-  if (st === "solved") { const r = p.reveal || {}, w = p.buzz; return { key: `bz-solved-${bid}-${JSON.stringify([r, w])}`, html: seite(`${kopfz}${pos}<div class="mitte aufl"><div class="ergebnis"><span class="bigi ${w ? "gut" : "nix"}">${w ? (w.uid === z.uid ? "✓" : "★") : "–"}</span><h1>${w ? (w.uid === z.uid ? "Richtig, stark!" : `${esc(w.name)} hat es gewusst`) : "Keiner wusste es"}</h1></div><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p></div>`) };
+  if (st === "solved") { const r = p.reveal || {}, w = p.buzz; return { key: `bz-solved-${bid}-${JSON.stringify([r, w])}`, html: seite(`${kopfz}${pos}<div class="mitte aufl"><div class="ergebnis"><span class="bigi ${w ? "gut" : "nix"}">${w ? (w.uid === z.uid ? "✓" : "★") : "–"}</span><h1>${w ? (w.uid === z.uid ? esc(zieh(RICHTIG, "sqz-richtig", bid)) : `${esc(w.name)} hat es gewusst`) : "Keiner wusste es"}</h1></div><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p></div>`) };
   }
   if (st === "buzzed" && p.buzz) {
     if (p.buzz.uid === z.uid) { if (geblitzt !== bid) { geblitzt = bid; const b = $("#blitz"); b.classList.remove("an"); void b.offsetWidth; b.classList.add("an"); navigator.vibrate?.([150, 80, 150]); } return { key: `bz-ich-${bid}`, html: seite(`${kopfz}${pos}<div class="mitte"><h1 class="riesig">Du bist dran!</h1><p>${esc(spruch(bid))}</p></div>`, "dran") }; }
