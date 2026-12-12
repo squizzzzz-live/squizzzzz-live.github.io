@@ -1,13 +1,13 @@
 // Host-App: Anmeldung, Spiel anlegen, Seiten Spieler / Rezeption / Spiel.
-import { startRibbons } from "./ribbons.js?v=202612120102";
-import { auth, db, HOST_UID, APP_URL } from "./fb.js?v=202612120102";
-import { initRound } from "./host-round.js?v=202612120102";
-import { initLobby } from "./host-lobby.js?v=202612120102";
-import { initPlan } from "./host-plan.js?v=202612120102";
-import { initGames } from "./host-games.js?v=202612120102";
-import { isMac } from "./mac.js?v=202612120102";
-import { buzzerList, matchBuzzer, playBuzzer, unlockAudio, onAudioChange } from "./buzzer.js?v=202612120102";
-import { shrink } from "./images.js?v=202612120102";
+import { startRibbons } from "./ribbons.js?v=202612120107";
+import { auth, db, HOST_UID, APP_URL } from "./fb.js?v=202612120107";
+import { initRound } from "./host-round.js?v=202612120107";
+import { initLobby } from "./host-lobby.js?v=202612120107";
+import { initPlan } from "./host-plan.js?v=202612120107";
+import { initGames } from "./host-games.js?v=202612120107";
+import { isMac } from "./mac.js?v=202612120107";
+import { buzzerList, matchBuzzer, playBuzzer, unlockAudio, onAudioChange } from "./buzzer.js?v=202612120107";
+import { shrink } from "./images.js?v=202612120107";
 import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, set, update, remove, onValue, serverTimestamp }

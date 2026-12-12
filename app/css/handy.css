@@ -14,6 +14,8 @@ p { margin: 0; line-height: 1.45; }
 .sc.mitte { justify-content: center; }
 #screen { position: relative; z-index: 1; }
 #screen p, #screen h1 { text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
+/* Auf dem orangen „Du bist dran“ keinen dunklen Schein: dort sah die Schrift unscharf aus (Martin, 12.12.2026) */
+#screen .sc.dran p, #screen .sc.dran h1, #screen .sc.dran * { text-shadow: none; }
 /* App auf dem Home-Bildschirm: iOS zeichnet unter der Statusleiste weich; die Kopfzeile rückt darunter */
 /* Home-Bildschirm-App: iOS legt unter die Statusleiste einen Weichzeichner. Ein fester Streifen in Hintergrundfarbe deckt die
    Statusleiste ab, die Kopfzeile beginnt deutlich darunter, damit sie nie in den unscharfen Bereich rutscht. */
