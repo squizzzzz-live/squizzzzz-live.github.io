@@ -197,13 +197,37 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
             let neu = (lautstaerke * 10 + (was == "lauter" ? 1 : -1)).rounded() / 10
             lautstaerke = min(1, max(0, neu)); player?.volume = lautstaerke
             UserDefaults.standard.set(lautstaerke, forKey: "filmLautstaerke")
+        case "springe":
+            if let p = player, let zu = sprungZiel {
+                let d = p.currentItem?.duration.seconds ?? 0
+                p.seek(to: CMTime(seconds: max(0, d.isFinite && d > 0 ? min(zu, d - 0.1) : zu), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            }
         default: break
         }
         return stand()
     }
+    /// Ziel für „springe“ in Sekunden (setzt die Brücke vor dem Aufruf).
+    var sprungZiel: Double?
+
+    /// Bild (z. B. Auflösung) statt Film: weich einblenden und stehen lassen, bis filmAus kommt.
+    func bild(_ datei: URL, id: String) {
+        filmWeg()
+        guard let box = window?.contentView, let img = NSImage(contentsOf: datei) else {
+            melde?(["art": "fehler", "id": id, "text": "Das Bild lässt sich nicht öffnen."]); return
+        }
+        let v = NSView(frame: box.bounds); v.autoresizingMask = [.width, .height]; v.wantsLayer = true
+        v.layer?.backgroundColor = NSColor.black.cgColor
+        let iv = NSImageView(frame: v.bounds); iv.image = img; iv.imageScaling = .scaleProportionallyUpOrDown
+        iv.autoresizingMask = [.width, .height]; v.addSubview(iv); v.alphaValue = 0
+        box.addSubview(v, positioned: .above, relativeTo: nil)
+        filmEbene = v; filmId = id
+        NSAnimationContext.runAnimationGroup { c in c.duration = 1.2; v.animator().alphaValue = 1 }
+        melde?(["art": "laeuft", "id": id, "bild": true])
+    }
 
     /// Weich zum ersten Bild einblenden, nach 1,7 s abspielen. Meldet „laeuft“, „ende“ oder „fehler“ mit der id.
-    func film(_ datei: URL, id: String) {
+    /// halten: am Ende auf dem letzten Bild stehen bleiben (Clips in Runden), sonst ins Grundbild zurück.
+    func film(_ datei: URL, id: String, halten: Bool = false) {
         filmWeg()
         guard let box = window?.contentView else { return }
         let item = AVPlayerItem(url: datei), p = AVPlayer(playerItem: item)
@@ -224,7 +248,7 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
         }
         endeBeob = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             guard let self, self.filmId == id else { return }
-            self.melde?(["art": "ende", "id": id]); self.filmAus()
+            self.melde?(["art": "ende", "id": id]); if !halten { self.filmAus() }
         }
     }
 

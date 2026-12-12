@@ -239,11 +239,14 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             guard leinwand.offen else { replyHandler(nil, "Die Leinwand ist nicht offen."); return }
             if (args["aus"] as? Bool) == true { leinwand.filmAus(dauer: 4); replyHandler(["ok": true], nil); return }
             guard let p = args["pfad"] as? String, let datei = resolve(p), MediaFile.resolve(p, root: ROOT) != nil else { replyHandler(nil, "Film nicht gefunden."); return }
-            leinwand.film(datei, id: (args["id"] as? String) ?? String(Int(Date().timeIntervalSince1970 * 1000)))
+            let fid = (args["id"] as? String) ?? String(Int(Date().timeIntervalSince1970 * 1000))
+            if ["jpg", "jpeg", "png", "gif", "webp", "heic", "tif", "tiff"].contains(datei.pathExtension.lowercased()) { leinwand.bild(datei, id: fid) }
+            else { leinwand.film(datei, id: fid, halten: (args["halten"] as? Bool) == true) }
             replyHandler(["ok": true], nil)
 
         case "leinwandSteuer":
-            // Eingriff in den laufenden Film: { was: pause | spiel | zurueck | leiser | lauter }
+            // Eingriff in den laufenden Film: { was: pause | spiel | zurueck | leiser | lauter | springe, zu: Sekunden }
+            leinwand.sprungZiel = (args["zu"] as? NSNumber)?.doubleValue
             replyHandler(leinwand.steuer((args["was"] as? String) ?? ""), nil)
 
         default:

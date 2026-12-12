@@ -13,7 +13,7 @@ const FR = [
   frage('F0003', 'zahl', 'Platzhalter Zahl', { richtig: 1234, loesung: '1.234', einheit: 'm' }),
   frage('F0004', 'reihenfolge', 'Platzhalter Sequence', { antworten: ['Eins', 'Zwei', 'Drei', 'Vier'], loesung: 'Eins → Zwei → Drei → Vier', braucht: ['bild'], medien: { bild: { datei: 'F0004 Bild.png', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' } } }),
   frage('F0005', 'nearest', 'Platzhalter Nearest', { richtig: 100, loesung: '100' }),
-  frage('F0006', 'buzzin', 'Platzhalter Buzzin', { loesung: 'Buzzlösung' }),
+  frage('F0006', 'buzzin', 'Platzhalter Buzzin', { loesung: 'Buzzlösung', braucht: ['clip', 'aufloesung'], medien: { clip: { datei: 'F0006 Clip.mp4', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' }, aufloesung: { datei: 'F0006 Auflösung.png', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' } } }),
 ];
 for (const f of FR) schreib(`${SP}/_App/Fragen/${f.nummer}.json`, f);
 schreib(DECK, { format: 1, name: 'Deck 1', squizzzzz: SP, fragen: FR.map((f) => f.nummer), filme: [], quelle: null, vorschlag: {}, bedarf: {}, filmVorschlag: {}, filmFuer: null, moderation: { anmoderation: '', regeln: '', abmoderation: '' }, arthur: null, freigabe: null });
@@ -172,6 +172,8 @@ const ABEND = '_App/Abende/Testabend.json';
     await ev({ art: 'laeuft', id: id0 }); await ev({ art: 'zeit', id: id0, t: 30, d: 335, pause: false, laut: 1 }); await pult.waitForTimeout(150);
     const k = await pult.innerText('.fkasten');
     ok('Filmkasten: Titel und Restzeit, gleich hoch wie Handy-Kasten', k.includes('Start the Show') && k.includes('noch 5:05') && Math.abs(await h('.rsp > .box.handy') - await h('.rsp > .box.fkasten')) < 1, k);
+    await pult.click('.fbalken.zieh'); await pult.waitForTimeout(150);
+    ok('Balken anklicken: springen', M.technik.steuer?.includes('springe'), JSON.stringify(M.technik.steuer));
     await klick('[data-a=fleiser]'); await pult.waitForTimeout(150);
     ok('Filmkasten: leiser', (await pult.innerText('.fkasten')).includes('90 %') && M.technik.steuer.includes('leiser'), await pult.innerText('.fkasten'));
     await klick('[data-a=fpause]'); ok('Filmkasten: Pause an die Mac-App', M.technik.steuer.includes('pause'));
@@ -270,15 +272,22 @@ const ABEND = '_App/Abende/Testabend.json';
   st = (await db()).private.stand; ok('Punkte Nearest', st.pp[CARLA] === 17 && st.pp[DORA] === 8, JSON.stringify(st.pp));
 
   // F6 Buzzin: Ben buzzt, falsch, gesperrt; dann Carla, richtig
+  M.technik.filme = []; M.technik.steuer = [];
   await weiter(); ok('Buzzer frei', (await text()).includes('Buzzer frei') && await warte(handys.Ben, 'BUZZ'));
+  // Clip je Frage: startet mit „Buzzer frei“ und bleibt am Ende stehen (halten)
+  { const c = M.technik.filme.filter((f) => f.pfad).pop(); ok('Clip startet mit der Frage', c && c.pfad.endsWith('Medien/F0006 Clip.mp4') && c.halten === true, JSON.stringify(M.technik.filme));
+    await pult.evaluate((id) => dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'laeuft', id } })), c.id); await pult.waitForTimeout(150);
+    ok('Filmkasten zeigt den Clip', (await pult.innerText('.fkasten')).includes('Frage 6: Clip'), await pult.innerText('.fkasten')); }
   await shot(handys.Ben, '6-buzzer');
   await tippe('Ben', '[data-buzz]'); ok('Buzz im Pult', await warte(pult, 'Ben ist dran'), await text());
+  ok('Buzz: genau dieser Clip pausiert', M.technik.steuer.at(-1) === 'pause', JSON.stringify(M.technik.steuer));
   ok('Ben ist dran', await warte(handys.Ben, 'Du bist dran!') && await warte(handys.Anna, 'ist dran'));
   ok('Du bist dran: Bildschirm orange', (await handys.Ben.locator('.sc.dran').count()) === 1 && (await handys.Anna.locator('.sc.dran').count()) === 0);
   await handys.Ben.waitForTimeout(1000); await shot(handys.Ben, '7-dran');
   { const t = await handys.Ben.innerText('.sc.dran p'); ok('Spruch aus dem Pool', t.length > 3 && !/Sag laut/.test(t), t); }
   await pult.keyboard.press('f'); await pult.waitForTimeout(200);
   ok('Ben gesperrt', await warte(handys.Ben, 'Gesperrt') && (await text()).includes('1 gesperrt'), await text(handys.Ben));
+  ok('Falsch: Clip läuft weiter', M.technik.steuer.at(-1) === 'spiel' && !M.technik.filme.some((f) => f.aus), JSON.stringify({ s: M.technik.steuer, f: M.technik.filme }));
   await klick('[data-a=ansicht]'); ok('Spieler mit Status', (await pult.locator('.rang li', { hasText: 'Ben' }).innerText()).includes('gesperrt') && (await pult.locator('.rang li', { hasText: 'Carla' }).innerText()).includes('offen'), await text());
   // Martin entscheidet: Klick auf „gesperrt“ entsperrt (Ben darf wieder buzzern); Zurück nimmt es zurück
   await klick('.rang li:has-text("Ben") [data-a=entsperren]'); await pult.waitForTimeout(200);
@@ -289,6 +298,7 @@ const ABEND = '_App/Abende/Testabend.json';
   await warte(handys.Carla, 'BUZZ'); await tippe('Carla', '[data-buzz]'); await warte(pult, 'Carla ist dran'); ok('Reihenfolge des Buzzerns', (await text()).includes('Reihenfolge des Buzzerns') && (await pult.locator('.rang li', { hasText: 'Ben' }).innerText()).includes('gesperrt'), await text());
   await pult.keyboard.press('r'); await pult.waitForTimeout(200);
   ok('Carla hat es gewusst', await warte(handys.Anna, 'Carla hat es gewusst') && await warte(handys.Carla, 'Richtig, stark!'));
+  ok('Richtig: Auflösung auf die Leinwand', M.technik.filme.filter((f) => f.pfad).pop()?.pfad.endsWith('Medien/F0006 Auflösung.png'), JSON.stringify(M.technik.filme));
   st = (await db()).private.stand; ok('Punkte Buzzin', st.pp[CARLA] === 21 && st.pp[BEN] === 12 && st.pp[ANNA] === 16, JSON.stringify(st.pp));
   // Zurück nimmt R wieder zurück, dann noch einmal R
   await klick('[data-a=zurueck]'); st = (await db()).private.stand; ok('Zurück', st.phase === 'buzzed' && st.pp[CARLA] === 17, JSON.stringify(st));

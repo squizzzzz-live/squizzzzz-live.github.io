@@ -170,3 +170,6 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .flaut { display: inline-flex; align-items: center; gap: 3px; margin: 0 auto; } .flaut > span { min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
 /* Show: „gesperrt“ ist ein Knopf (Klick entsperrt) */
 .stt.sperr { border: 1px solid rgba(255,255,255,.18); cursor: pointer; font-family: inherit; } .stt.sperr:hover { border-color: var(--o); color: var(--t, #F4F5FF); }
+/* Balken zum Springen: größere Greiffläche als der dünne Strich */
+.fbalken.zieh { position: relative; overflow: visible; cursor: pointer; } .fbalken.zieh::after { content: ""; position: absolute; inset: -8px 0; }
+.fbalken.zieh:hover { background: rgba(255,255,255,.22); } .fbalken i { border-radius: 2px; }
