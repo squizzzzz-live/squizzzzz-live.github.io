@@ -75,3 +75,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); fo
 .lteams b { font-size: 2.2vw; font-weight: 900; text-align: center; }
 /* Film über allem: weich ein- und ausblenden, Bild ganz zeigen (schwarze Ränder, wenn das Format nicht passt) */
 /* Grundbild: Wappen etwas größer, ohne Überschrift */
+/* Rundenstart: „Jetzt kommt“ weiß, der Rundenname in SQUIZZZzZ-Orange (Martin, 12.12.2026, zum Ausprobieren) */
+.szene.jetzt .kick { color: var(--t); }
+.szene.jetzt .titel { color: var(--o); }
