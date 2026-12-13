@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612131318";
-import { kopf } from "./kopf.js?v=202612131318";
-import { setzeOrdner } from "./ordner.js?v=202612131318";
-import * as A from "./abend-werk.js?v=202612131318";
-import * as S from "./spieler-werk.js?v=202612131318";
-import * as H from "./handybilder.js?v=202612131318";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612131318";
-import * as L from "./live.js?v=202612131318";
-import * as W from "./show-werk.js?v=202612131318";
-import * as T from "./technik-werk.js?v=202612131318";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612131318";
+import { isMac, mac, readBlob } from "./mac.js?v=202612131339";
+import { kopf } from "./kopf.js?v=202612131339";
+import { setzeOrdner } from "./ordner.js?v=202612131339";
+import * as A from "./abend-werk.js?v=202612131339";
+import * as S from "./spieler-werk.js?v=202612131339";
+import * as H from "./handybilder.js?v=202612131339";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612131339";
+import * as L from "./live.js?v=202612131339";
+import * as W from "./show-werk.js?v=202612131339";
+import * as T from "./technik-werk.js?v=202612131339";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612131339";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -114,11 +114,14 @@ async function diaHoch() {
   const wap = await H.wappen(ordner, s.sp.teams), folge = H.folge(std, wap, s.sp.teams);
   for (const [i, b] of folge.entries()) {
     if (n !== dia.lauf) return;
-    const k = "d" + i;
-    if (b.logo) { dia.liste.push({ k, logo: true }); continue; }
+    if (b.logo) { dia.liste.push({ k: "logo" + i, logo: true }); continue; }
     try {
+      // Fester Schlüssel je Datei (Pfad und Größe), nicht je Platz in der Reihenfolge: Die Reihenfolge wird bei jedem Laden
+      // neu gemischt, die Handys merken sich Bilder aber unter ihrem Schlüssel. Mit „d0, d1, …“ zeigte ein Handy nach dem
+      // Neuladen des Pults Lissi im Rahmen eines Wappens (Martin, 13.12.2026).
+      const blob = await readBlob(b.path), k = "d" + kurzHash(b.path + "|" + blob.size);
       // Staff-Bilder (Bühne mit Figur, Hintergrund durchsichtig) füllen den Handy-Bildschirm: 1600 px und durchsichtig lassen
-      const url = await klein(URL.createObjectURL(await readBlob(b.path)), b.team ? 1200 : 1600, !b.team); if (!url) continue;
+      const url = await klein(URL.createObjectURL(blob), b.team ? 1200 : 1600, !b.team); if (!url) continue;
       await set(ref(db, pfad("bilder/" + k)), url);
       const frei = !b.team && await durchsichtigUrl(url);
       dia.liste.push(b.team ? { k, team: b.team } : frei ? { k, frei: true } : { k });
@@ -126,7 +129,16 @@ async function diaHoch() {
       veroeffentliche();
     } catch { /* Bild nicht lesbar: auslassen */ }
   }
+  // Alte Diashow-Bilder (frühere Schlüssel) aus der Datenbank räumen
+  if (n !== dia.lauf) return;
+  try {
+    const da = new Set(dia.liste.map((x) => x.k)), alt = Object.keys((await get(ref(db, pfad("bilder")))).val() || {});
+    const weg = Object.fromEntries(alt.filter((k) => /^d/.test(k) && !da.has(k)).map((k) => ["bilder/" + k, null]));
+    if (Object.keys(weg).length) await update(ref(db, pfad()), weg);
+  } catch { /* nicht schlimm */ }
 }
+/** Kurzer, fester Schlüssel aus einem Text (FNV-1a, 32 Bit, Basis 36). */
+function kurzHash(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36); }
 /**
  * Bilder für die Handys als AVIF (Martin, 13.12.2026): rund 60 % kleiner als JPEG, durchsichtige Bilder über 90 % kleiner als PNG.
  * Safari kann AVIF nicht erzeugen, deshalb wandelt die Mac-App um (macOS ImageIO). Kann sie es nicht (ältere Mac-App,
