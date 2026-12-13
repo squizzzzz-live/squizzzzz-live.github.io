@@ -1,6 +1,7 @@
 // Arthur prüft vor (APP-007, Abschnitt 10): die App startet Claude Code im Hintergrund über Martins Claude-Abo.
 // Arthur bekommt seinen Systemprompt aus „CH-008 Arthur“ im Vault, dazu nur Websuche und Webseiten.
 // Er hat in diesem Lauf keinen Dateizugriff; seine Antwort prüft die App und legt sie selbst nach „_Arthur/Ergebnisse“.
+// Seit 1.0.25 geht es auch ohne Dateien („direkt“): Der Auftrag kommt mit dem Start, das Ergebnis bleibt im Speicher und kommt über status().
 
 import Foundation
 
@@ -65,19 +66,24 @@ final class Arthur {
 
     func status(_ name: String) -> [String: Any] { stand[name] ?? ["stand": "unbekannt"] }
 
-    /// Startet Arthur für einen Auftrag in „_Arthur/Aufträge“. Antwortet sofort; der Stand kommt über status().
-    func start(_ name: String, fertig: @escaping (String?) -> Void) {
+    /// Startet Arthur für einen Auftrag in „_Arthur/Aufträge“, oder direkt mit dem mitgegebenen Auftrag (ohne Dateien).
+    /// Antwortet sofort; der Stand kommt über status().
+    func start(_ name: String, auftrag direkt: String? = nil, fertig: @escaping (String?) -> Void) {
         if (stand[name]?["stand"] as? String) == "laeuft" { fertig(nil); return }
         guard let claude = Arthur.claudePfad() else { fertig("Claude Code ist auf diesem Mac nicht installiert. Bitte Arthur den Auftrag von Hand geben."); return }
         storeQueue.async {
             do {
-                _ = try Store.parts("\(Store.arthurDir)/Aufträge/\(name)")
-                guard let a = try self.store.read("\(Store.arthurDir)/Aufträge/\(name)") else { throw StoreError("Den Auftrag gibt es nicht.") }
-                guard let ad = a.text.data(using: .utf8), let auf = (try? JSONSerialization.jsonObject(with: ad)) as? [String: Any], let id = auf["auftrag"] as? String else { throw StoreError("Der Auftrag ist nicht lesbar.") }
+                let text: String
+                if let direkt { text = direkt } else {
+                    _ = try Store.parts("\(Store.arthurDir)/Aufträge/\(name)")
+                    guard let a = try self.store.read("\(Store.arthurDir)/Aufträge/\(name)") else { throw StoreError("Den Auftrag gibt es nicht.") }
+                    text = a.text
+                }
+                guard let ad = text.data(using: .utf8), let auf = (try? JSONSerialization.jsonObject(with: ad)) as? [String: Any], let id = auf["auftrag"] as? String else { throw StoreError("Der Auftrag ist nicht lesbar.") }
                 let noteText = try String(contentsOf: self.vault.appendingPathComponent(Arthur.note), encoding: .utf8)
                 let prompt = try Arthur.systemprompt(ausNote: noteText)
                 DispatchQueue.main.async {
-                    do { try self.lauf(name, id: id, auftrag: a.text, prompt: prompt, claude: claude); fertig(nil) }
+                    do { try self.lauf(name, id: id, auftrag: text, direkt: direkt != nil, prompt: prompt, claude: claude); fertig(nil) }
                     catch { fertig(error.localizedDescription) }
                 }
             } catch {
@@ -87,7 +93,7 @@ final class Arthur {
         }
     }
 
-    private func lauf(_ name: String, id: String, auftrag: String, prompt: String, claude: URL) throws {
+    private func lauf(_ name: String, id: String, auftrag: String, direkt: Bool, prompt: String, claude: URL) throws {
         let fm = FileManager.default, leer = fm.temporaryDirectory.appendingPathComponent("sqz-arthur-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: leer, withIntermediateDirectories: true)
         let p = Process(), rein = Pipe(), raus = Pipe(), fehler = Pipe()
@@ -111,8 +117,10 @@ final class Arthur {
                     let data: Data
                     do { data = try Arthur.ergebnis(ausAusgabe: out, auftrag: id) }
                     catch where out.isEmpty { throw StoreError("Arthur konnte nicht arbeiten: \(String(decoding: err.suffix(400), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))") }
-                    _ = try self.store.writeArthurResult(name, data: data)
                     neu = ["stand": "fertig", "seit": seit.timeIntervalSince1970 * 1000, "ende": Date().timeIntervalSince1970 * 1000]
+                    // Direkt: Auftrag und Ergebnis als Text zurück an den Fragenmanager, keine Datei
+                    if direkt { neu["ergebnisText"] = String(decoding: data, as: UTF8.self); neu["auftragText"] = auftrag }
+                    else { _ = try self.store.writeArthurResult(name, data: data) }
                 } catch {
                     neu = ["stand": "fehler", "fehler": error.localizedDescription, "seit": seit.timeIntervalSince1970 * 1000]
                 }

@@ -80,15 +80,21 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   ok('Übersicht', t.includes('1 in Ordnung, 1 mit Hinweis') && t.includes('nicht geprüft') && t.includes('Testhinweis') && t.includes('Testfrage neu') && t.includes('1 Frage wurde seit dem Auftrag geändert'), t.slice(0, 600)); await shot('13-arthur-ergebnis');
   ok('Ergebnisdatei unberührt, Freigaben unberührt', fs.readFileSync(ERG, 'utf8').includes('Testhinweis') && !json(DA).freigabe);
   await klick('[data-a=arthurneu][data-v="0"]'); const nrsB = json(DA).fragen; ok('neue Frage von Arthur', nrsB.length === 4 && FD(nrsB[3]).text === 'Testfrage neu' && FD(nrsB[3]).loesung === 'TN' && json(DA).arthur.neu[0].angelegt === nrsB[3] && json(DA).arthur.neu.length === 1);
-  await klick(`[data-a=zurpruefung][data-v=${nrsA[1]}]`); t = await text(); ok('Hinweis beim Prüfen', t.includes('Fragen prüfen') && t.includes('Arthur: Testhinweis') && t.includes('Lösung: Waiting'.replace('Waiting', '')) );
-  await klick(`.warn [data-a=arthurja][data-v=${nrsA[1]}]`); ok('Vorschlag übernommen', FD(nrsA[1]).loesung === 'Testlösung' && FD(nrsA[1]).pruefung.arthur.ergebnis === 'ok' && !!FD(nrsA[1]).pruefung.arthur.uebernommen && (await text()).includes('Arthur: in Ordnung'));
+  await klick(`[data-a=zurpruefung][data-v=${nrsA[1]}]`); t = await text(); ok('Hinweis beim Prüfen', t.includes('Fragen prüfen') && /arthur meint\s*testhinweis/i.test(t) && t.includes('Lösung: Waiting'.replace('Waiting', '')) );
+  t = await text(); ok('Kasten „Arthur meint“', t.includes('ARTHUR MEINT') || t.includes('Arthur meint'), t.slice(300, 1500) + errs.join());
+  await klick('[data-a=edit]'); ok('Arthur auch beim Ändern', !!(await page.$('.arthur [data-a=arthurhinweis]')));
+  await klick('.arthur [data-a=arthurhinweis]'); ok('Hinweis ins Feld', (await page.inputValue('[data-e=stichworte]')).includes('Testhinweis'));
+  await klick('[data-a=verwerfen]');
+  await klick('.arthur [data-a=arthurerledigt]'); ok('erledigt gemerkt', !!FD(nrsA[1]).pruefung.arthur.erledigt && !(await page.$('.arthur')));
+  await klick('[data-a=arthurwieder]'); ok('wieder gezeigt', !FD(nrsA[1]).pruefung.arthur.erledigt && !!(await page.$('.arthur')));
+  await klick(`.arthur [data-a=arthurja][data-v=${nrsA[1]}]`); ok('Vorschlag übernommen', FD(nrsA[1]).loesung === 'Testlösung' && FD(nrsA[1]).pruefung.arthur.ergebnis === 'ok' && !!FD(nrsA[1]).pruefung.arthur.uebernommen && (await text()).includes('Arthur: in Ordnung'));
   await klick('[data-a=zurueck]'); ok('zurück bei Arthur ohne Hinweise', (await text()).includes('2 in Ordnung, 0 mit Hinweis'), (await text()).slice(0, 400));
   await page.evaluate(async ([v, nr]) => { const W = await import('/app/js/fragen-werk.js?v=' + v); const w = await W.oeffne('Dalli-SQUIZZZzZ/_App/Decks/Aus Dateien.json'); await W.aendereFrage(w, nr, { loesung: 'geändert' }); }, [V_, nrsA[0]]); ok('Änderung löscht Arthurs Ergebnis', FD(nrsA[0]).pruefung.arthur === null);
   // 3d Arthur automatisch: die Mac-App startet ihn im Hintergrund, die Seite liest das Ergebnis selbst ein
   M.arthur.auto = true; M.arthur.modus = 'fehler'; await start(); await klick(`[data-a=oeffne][data-v="${DA}"]`); if (!(await text()).includes('Arthur prüft vor')) { await klick('[data-a=zurueck]'); }
   ok('Arthur-Schritt offen', (await text()).includes('Arthur prüft vor'), (await text()).slice(0, 300));
   page.removeAllListeners('dialog'); page.on('dialog', (d) => d.accept());
-  await klick('[data-a=anarthur]'); const A2 = json(DA).arthur; ok('Auftrag automatisch gestartet', A2.auto === true && M.arthur.starts === 1 && A2.datei !== AB.datei && (await text()).includes('Arthur prüft gerade'), (await text()).slice(0, 500)); await shot('14-arthur-laeuft');
+  await klick('[data-a=anarthur]'); const A2 = json(DA).arthur; ok('Auftrag automatisch gestartet, ohne Datei', A2.direkt === true && !fs.existsSync(path.join(NEU, '_Arthur/Aufträge', A2.datei)) && A2.auto === true && M.arthur.starts === 1 && A2.datei !== AB.datei && (await text()).includes('Arthur prüft gerade'), (await text()).slice(0, 500)); await shot('14-arthur-laeuft');
   await page.waitForFunction(() => document.body.innerText.includes('Testfehler'), null, { timeout: 15000 }); t = await text(); ok('Fehler angezeigt', t.includes('Noch einmal versuchen') && t.includes('von Hand beauftragen') && !json(DA).arthur.gelesen);
   M.arthur.modus = 'gut'; await klick('[data-a=arthurlos]'); ok('neu gestartet', M.arthur.starts === 2);
   await page.waitForFunction(() => document.body.innerText.includes('Arthur ist fertig'), null, { timeout: 15000 }); t = await text(); const nrsC = json(DA).fragen;

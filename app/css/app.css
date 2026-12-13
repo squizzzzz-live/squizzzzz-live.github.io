@@ -245,3 +245,8 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .stp.anders { box-shadow: inset 0 0 0 2px var(--o); } .stp.anders .zf { color: var(--o); }
 .steuer.naechste { margin-top: -4px; } .nfk { align-self: center; font-size: 14px; font-weight: 800; color: var(--m, rgba(244,245,255,.72)); }
 .weiter .wloes { font-size: 15px; font-weight: 700; opacity: .8; }
+/* Arthurs Hinweis an der Frage: deutlich als sein Kommentar, ruhig gegenüber Fehlern */
+.arthur { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; border-radius: 16px; background: rgba(255,178,85,.10); border-left: 4px solid var(--w); }
+.arthurkopf { font-size: 13px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: var(--w); }
+.arthurtext { font-weight: 700; white-space: pre-line; } .arthurvor { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.arthur a { color: var(--w); word-break: break-all; }

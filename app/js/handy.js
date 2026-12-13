@@ -1,12 +1,12 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612132249";
-import * as L from "./live.js?v=202612132249";
-import { startRibbons } from "../../js/ribbons.js?v=202612132249";
-import { startLinien } from "./linien.js?v=202612132249";
-import { startBeruehrung } from "./beruehrung.js?v=202612132249";
-import { startFunkeln } from "./funkeln.js?v=202612132249";
-import * as VB from "./vollbild.js?v=202612132249";
+import { auth, db } from "./fb.js?v=202612132313";
+import * as L from "./live.js?v=202612132313";
+import { startRibbons } from "../../js/ribbons.js?v=202612132313";
+import { startLinien } from "./linien.js?v=202612132313";
+import { startBeruehrung } from "./beruehrung.js?v=202612132313";
+import { startFunkeln } from "./funkeln.js?v=202612132313";
+import * as VB from "./vollbild.js?v=202612132313";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -279,7 +279,7 @@ function frage(kopfz, pid) {
   }
   // Kein grüner Haken (wirkt wie „richtig“, Martin 13.12.2026): neutraler Papierflieger
   if (ant) return { key: `frage-sent-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi weg" aria-hidden="true"><svg viewBox="0 0 24 24" width="50" height="50" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span><h1>Antwort ist abgeschickt</h1><p class="muted">${esc(L.zeigeAntwort(q, ant.value))}</p></div>`) };
-  if (st === "closed") return { key: `frage-zu-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi nix">⏱</span><h1>Zeit ist um</h1></div>`) };
+  if (st === "closed") return { key: `frage-zu-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi uhr" aria-hidden="true">⏱</span><h1>Zeit ist um</h1></div>`) };
   const offen = st === "open";
   if (offen && !seit[id]) seit[id] = performance.now();
   // Bildfrage: gesperrt das Titelbild mit Fragenummer, freigegeben das Bild im Vollbild; Tippen führt zu den Antworten, zurück geht es nicht

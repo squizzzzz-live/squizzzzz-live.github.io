@@ -1,13 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612132249";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612132249";
-import { kopf } from "./kopf.js?v=202612132249";
-import { findeRunden } from "./fragen-ablage.js?v=202612132249";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612132249";
-import { setzeOrdner } from "./ordner.js?v=202612132249";
-import { waehleDatei } from "./dateiwahl.js?v=202612132249";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612132249";
-import * as W from "./fragen-werk.js?v=202612132249";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612132313";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612132313";
+import { kopf } from "./kopf.js?v=202612132313";
+import { findeRunden } from "./fragen-ablage.js?v=202612132313";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612132313";
+import { setzeOrdner } from "./ordner.js?v=202612132313";
+import { waehleDatei } from "./dateiwahl.js?v=202612132313";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612132313";
+import * as W from "./fragen-werk.js?v=202612132313";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -42,7 +42,7 @@ async function ladeStart() {
   if (!info.rootFound) throw new Error("Der Ordner SQUIZZZzZ auf dem Schreibtisch wurde nicht gefunden.");
   s.taschen = taschen(parseGames((await mac("sqNotes").catch(() => ({ notes: [] }))).notes).games);
   const { liste, fehler } = await W.alleBloecke();
-  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
+  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurDirekt = !!info.arthurDirekt; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
 }
 async function ladeAuswahl() {
   const [{ dateien, fehler }, notes] = [await findeRunden((n) => { const el = document.getElementById("busy"); if (el) el.textContent = `Suche Rundendateien … ${n}`; }), await mac("sqNotes").catch(() => ({ notes: [] }))];
@@ -238,13 +238,29 @@ function check() {
   const w = s.werk, nrs = w.block.fragen, f = frage(), o = W.offen(f, w), frei = W.frei(f, w), i = nrs.indexOf(s.nr);
   const dots = nrs.map((nr, k) => `<button type="button" class="dot ${W.frei(w.fragen.get(nr).f, w) ? "ok" : ""}" data-a="frage" data-v="${nr}" aria-current="${nr === s.nr}" title="${nr}">${k + 1}</button>`).join("");
   const kopf = `<div class="qh"><b>Frage ${i + 1} von ${nrs.length}</b><span class="muted">${ART_NAME[f.art] || f.art}</span><span class="sp"></span><span class="muted">${f.nummer}${f.verknuepft ? ", verknüpft mit " + f.verknuepft : ""}</span></div>`;
-  if (s.edit) return `<div class="dots">${dots}</div><section class="card">${kopf}${formular(f)}</section><div class="row"><button type="button" class="prim big" data-a="sichern">Speichern</button><button type="button" class="quiet c" data-a="verwerfen">Verwerfen</button></div>`;
+  if (s.edit) return `<div class="dots">${dots}</div><section class="card">${kopf}${arthurKasten(f, true)}${formular(f)}</section><div class="row"><button type="button" class="prim big" data-a="sichern">Speichern</button><button type="button" class="quiet c" data-a="verwerfen">Verwerfen</button></div>`;
   const opts = f.antworten.length ? `<div class="two">${f.antworten.map((a, k) => `<span class="opt ${f.art === "multiplechoice" && f.richtig === k ? "r" : ""}"><strong>${f.art === "reihenfolge" ? k + 1 : String.fromCharCode(65 + k)}</strong>${esc(a)}</span>`).join("")}</div>` : "";
   const sol = f.art === "multiplechoice" || f.art === "reihenfolge" ? (f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : "") : `<span class="sol">Lösung: <strong>${esc([f.loesung, f.einheit].filter(Boolean).join(" ") || "fehlt")}</strong>${f.art === "buchstabe" && f.richtig ? ` (${esc(f.richtig)})` : ""}</span>${f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : ""}`;
   const media = medienTeil(f), x = f.pruefung.arthur;
-  const arthur = x?.ergebnis === "hinweis" ? `<div class="warn">Arthur: ${esc([x.hinweis, x.vorschlag ? "Vorschlag: " + Object.values(x.vorschlag).join(", ") : "", x.quelle ? "Quelle: " + x.quelle : ""].filter(Boolean).join(" · "))}${x.vorschlag ? ` <button type="button" class="quiet rim" data-a="arthurja" data-v="${f.nummer}">Übernehmen</button>` : ""}</div>` : x?.ergebnis === "ok" ? `<span class="muted">Arthur: in Ordnung</span>` : "";
+  const arthur = arthurKasten(f, false);
   return `<div class="dots">${dots}<span style="flex:1"></span><button type="button" class="quiet c" data-a="folge">Reihenfolge</button></div><section class="card">${kopf}<span class="qt">${esc(f.text) || `<span class="muted">${f.film || f.braucht.some((x) => x === "clip" || x === "ton") ? "Der Clip stellt die Frage" : f.braucht.includes("bild") ? "Das Bild stellt die Frage" : "(ohne Text)"}</span>`}</span>${opts}${sol}${arthur}${media}${frei ? `<span class="muted">Freigegeben am ${tag(f.pruefung.freigabe.am)}</span>` : o.length ? `<span class="warn">${esc(o.join(", "))}</span>` : ""}</section>
     <div class="row"><button type="button" class="prim big" data-a="ok" ${frei || o.length ? "disabled" : ""}>${frei ? "Freigegeben" : "Passt"}</button><button type="button" class="quiet c" data-a="edit">Ändern</button><button type="button" class="quiet c" data-a="spaeter">${frei ? "Nächste" : "Später"}</button><button type="button" class="quiet c" data-a="neufrage">+ Neue Frage</button><button type="button" class="quiet c" data-a="raus" ${nrs.length < 2 ? "disabled" : ""}>Herausnehmen</button></div>`;
+}
+/**
+ * Arthurs Hinweis an der Frage (Martin, 13.12.2026): deutlich als Arthurs Kommentar, in der Prüfansicht und beim Ändern.
+ * Nur im Fragenmanager, nie in der Show. Ins Hinweisfeld kommt er erst, wenn Martin es will.
+ */
+const ARTHUR_FELD = { loesung: "Lösung", text: "Frage", zusatz: "Erklärung" };
+function arthurKasten(f, imEdit) {
+  const x = f.pruefung.arthur;
+  if (!x) return "";
+  if (x.ergebnis === "ok") return `<span class="muted small">Arthur: in Ordnung${x.uebernommen ? ", sein Vorschlag ist übernommen" : ""}</span>`;
+  if (x.erledigt) return `<span class="muted small">Arthurs Hinweis ist erledigt. <button type="button" class="quiet rim" data-a="arthurwieder">Wieder zeigen</button></span>`;
+  const vor = Object.entries(x.vorschlag || {}).map(([k, v]) => `<span><b>${ARTHUR_FELD[k] || k}:</b> ${esc(v)}</span>`).join("");
+  const quelle = x.quelle ? (/^https?:\/\//.test(x.quelle) ? `<a href="${esc(x.quelle)}" target="_blank" rel="noopener">${esc(x.quelle)}</a>` : esc(x.quelle)) : "";
+  const imHinweis = imEdit ? (s.edit.stichworte || "").includes(x.hinweis) : (f.moderation?.stichworte || "").includes(x.hinweis);
+  return `<div class="arthur" role="note" aria-label="Arthurs Hinweis"><span class="arthurkopf">Arthur meint</span><span class="arthurtext">${esc(x.hinweis) || "(ohne Text)"}</span>${vor ? `<span class="arthurvor">Vorschlag: ${vor}</span>` : ""}${quelle ? `<span class="small muted">Quelle: ${quelle}</span>` : ""}
+    <div class="row">${x.vorschlag ? `<button type="button" class="quiet rim" data-a="arthurja" data-v="${f.nummer}">${imEdit ? "Vorschlag eintragen" : "Vorschlag übernehmen"}</button>` : ""}${x.hinweis ? `<button type="button" class="quiet rim" data-a="arthurhinweis" ${imHinweis ? "disabled" : ""}>${imHinweis ? "Steht im Hinweis" : "In Hinweis übernehmen"}</button>` : ""}<button type="button" class="quiet rim" data-a="arthurerledigt">Erledigt</button></div></div>`;
 }
 function formular(f) {
   const e = s.edit, mc = e.art === "multiplechoice", mitOpt = mc || e.art === "reihenfolge";
@@ -268,7 +284,7 @@ async function arthurPruefen() {
   let st; try { st = await W.arthurLaeuft(s.werk); } catch { return; }
   if (s.werk?.block.arthur !== a) return;
   const vorher = JSON.stringify(s.arthurLauf); s.arthurLauf = st;
-  if (st.stand === "fertig" || st.stand === "unbekannt") { const r = await W.liesArthur(s.werk).catch((e) => ({ fehler: e.message })); if (r?.fehler) { s.arthurLauf = { stand: "fehler", fehler: r.fehler }; return zeichne(); } if (r) { s.hinweis = `Arthur ist fertig: ${r.ok} in Ordnung, ${r.hinweise} mit Hinweis${r.neu ? `, ${r.neu} neue ${r.neu === 1 ? "Frage" : "Fragen"} vorgeschlagen` : ""}.`; s.arthurLauf = null; return zeichne(); } }
+  if (st.stand === "fertig" || st.stand === "unbekannt") { const r = await W.liesArthur(s.werk, st).catch((e) => ({ fehler: e.message })); if (r?.fehler) { s.arthurLauf = { stand: "fehler", fehler: r.fehler }; return zeichne(); } if (r) { s.hinweis = `Arthur ist fertig: ${r.ok} in Ordnung, ${r.hinweise} mit Hinweis${r.neu ? `, ${r.neu} neue ${r.neu === 1 ? "Frage" : "Fragen"} vorgeschlagen` : ""}.`; s.arthurLauf = null; return zeichne(); } }
   if (JSON.stringify(st) !== vorher || st.stand === "laeuft") zeichne();
 }
 const dauer = (ms) => { const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? "weniger als einer Minute" : m === 1 ? "einer Minute" : m + " Minuten"; };
@@ -279,7 +295,8 @@ function arthurTeil() {
   if (!nrs.length) return `<section class="card"><span class="help">Noch keine Fragen im Deck.</span></section>`;
   if (!a?.datei) return `<section class="card"><span class="help">${s.arthurAuto ? `Arthur bekommt alle ${nrs.length} Fragen und prüft sie im Hintergrund, über Dein Claude-Abo. Sein Ergebnis erscheint hier von selbst.` : `Die App legt einen Auftrag mit allen ${nrs.length} Fragen in den Ordner „00 SQUIZZZzZe/_Arthur/Aufträge“. Danach sagst Du Arthur Bescheid, und er legt sein Ergebnis daneben.`}</span><span><button type="button" class="prim big" data-a="anarthur">An Arthur geben</button></span></section>`;
   const lauf = s.arthurLauf, von = `<span class="help">Auftrag vom ${tag(a.am)}: <b>${esc(a.datei.replace(/\.json$/, ""))}</b></span>`;
-  const handweg = `<details><summary>Arthur von Hand beauftragen</summary><div><span class="help">Sag Arthur:</span><span class="note" id="satz">${esc(satzArthur(a))}</span><div class="row"><button type="button" class="quiet c" data-a="satzkopie">Satz kopieren</button><button type="button" class="quiet c" data-a="liesarthur">Ergebnis einlesen</button></div></div></details>`;
+  // Automatischer Auftrag ohne Datei: für den Weg von Hand erst einen Auftrag als Datei ablegen
+  const handweg = a.direkt ? `<details><summary>Arthur von Hand beauftragen</summary><div><span class="help">Dafür legt die App den Auftrag als Datei in „00 SQUIZZZzZe/_Arthur/Aufträge“. Danach sagst Du Arthur Bescheid.</span><div class="row"><button type="button" class="quiet c" data-a="anarthurhand">Auftrag als Datei ablegen</button></div></div></details>` : `<details><summary>Arthur von Hand beauftragen</summary><div><span class="help">Sag Arthur:</span><span class="note" id="satz">${esc(satzArthur(a))}</span><div class="row"><button type="button" class="quiet c" data-a="satzkopie">Satz kopieren</button><button type="button" class="quiet c" data-a="liesarthur">Ergebnis einlesen</button></div></div></details>`;
   const offen = !a.auto ? `<span class="help">Sag Arthur:</span><span class="note" id="satz">${esc(satzArthur(a))}</span><div class="row"><button type="button" class="prim" data-a="liesarthur">Ergebnis einlesen</button><button type="button" class="quiet c" data-a="satzkopie">Satz kopieren</button><button type="button" class="quiet c" data-a="anarthur">Neuen Auftrag geben</button></div>`
     : lauf?.stand === "fehler" ? `<div class="warn">${esc(lauf.fehler || "Arthur ist nicht fertig geworden.")}</div><div class="row"><button type="button" class="prim" data-a="arthurlos">Noch einmal versuchen</button><button type="button" class="quiet c" data-a="anarthur">Neuen Auftrag geben</button></div>${handweg}`
     : lauf?.stand === "laeuft" ? `<div class="note" id="arthurlaeuft" role="status"><b>Arthur prüft gerade</b>, seit ${dauer(lauf.seit)}. Er sucht im Netz nach Belegen; bei vielen Fragen dauert das einige Minuten. Das Ergebnis wird hier automatisch eingelesen. Die App bitte so lange offen lassen.</div>`
@@ -328,11 +345,23 @@ const A = {
   folge: () => (s.schritt === "bauen" ? bau(async () => { s.folge = true; }) : (s.folge = true, s.rolle = null, zeichne())), folgefertig: () => { s.folge = false; zeichne(); },
   raussammeln: (nr) => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { await W.herausnehmen(s.werk, nr); if (s.nr === nr) s.nr = s.werk.block.fragen[0] || null; }); },
   ausdateien: () => ausDateien(),
-  anarthur: () => { if (!s.kannArthur) { s.fehler = "Dafür bitte die App einmal beenden (⌘Q) und neu öffnen. Die neue Version ist schon installiert."; return zeichne(); } if (s.werk.block.arthur?.datei && !confirm("Neuen Auftrag an Arthur geben? Das bisherige Ergebnis bleibt an den Fragen stehen, bis Arthur neu geantwortet hat.")) return; tue(s.arthurAuto ? "Beauftrage Arthur …" : "Lege den Auftrag ab …", async () => { await W.anArthur(s.werk, { auto: s.arthurAuto }); if (s.arthurAuto) await arthurLos(); }); },
+  anarthur: () => { if (!s.kannArthur) { s.fehler = "Dafür bitte die App einmal beenden (⌘Q) und neu öffnen. Die neue Version ist schon installiert."; return zeichne(); } if (s.werk.block.arthur?.datei && !confirm("Neuen Auftrag an Arthur geben? Das bisherige Ergebnis bleibt an den Fragen stehen, bis Arthur neu geantwortet hat.")) return; tue(s.arthurAuto ? "Beauftrage Arthur …" : "Lege den Auftrag ab …", async () => { await W.anArthur(s.werk, { auto: s.arthurAuto, direkt: s.arthurAuto && s.arthurDirekt }); if (s.arthurAuto) await arthurLos(); }); },
   arthurlos: () => tue("Starte Arthur …", arthurLos),
   liesarthur: () => tue("Lese Arthurs Ergebnis …", async () => { const r = await W.liesArthur(s.werk); s.hinweis = r ? [`Eingelesen: ${r.ok} in Ordnung, ${r.hinweise} mit Hinweis.`, r.geaendert.length ? `${r.geaendert.length} ${r.geaendert.length === 1 ? "Frage wurde" : "Fragen wurden"} seit dem Auftrag geändert und nicht übernommen.` : "", r.neu ? `Arthur schlägt ${r.neu} neue ${r.neu === 1 ? "Frage" : "Fragen"} vor.` : ""].filter(Boolean).join(" ") : "Arthurs Ergebnis ist noch nicht da."; }),
   satzkopie: () => { navigator.clipboard?.writeText(satzArthur(s.werk.block.arthur)).then(() => { s.hinweis = "Satz kopiert. In Arthurs Chat mit ⌘V einfügen."; zeichne(); }, () => { s.fehler = "Kopieren ging nicht. Bitte den Satz markieren und mit ⌘C kopieren."; zeichne(); }); },
-  arthurja: (nr) => tue("Übernehme Arthurs Vorschlag …", async () => { const neu = await W.uebernimmArthur(s.werk, nr); if (s.nr === nr) s.nr = neu; }),
+  arthurja: (nr) => {
+    // Beim Ändern: Vorschlag nur in die Felder schreiben, gespeichert wird mit „Speichern“
+    if (s.edit) { liesFelder(); Object.assign(s.edit, frage().pruefung.arthur?.vorschlag || {}); return zeichne(); }
+    return tue("Übernehme Arthurs Vorschlag …", async () => { const neu = await W.uebernimmArthur(s.werk, nr); if (s.nr === nr) s.nr = neu; });
+  },
+  arthurhinweis: () => {
+    const h = frage().pruefung.arthur?.hinweis || "", dazu = (alt) => [String(alt || "").trim(), h].filter(Boolean).join("\n");
+    if (s.edit) { liesFelder(); s.edit.stichworte = dazu(s.edit.stichworte); return zeichne(); }
+    return tue("Übernehme den Hinweis …", async () => { const f = frage(); await W.aendereFrage(s.werk, s.nr, { moderation: { ...f.moderation, stichworte: dazu(f.moderation?.stichworte) } }); });
+  },
+  arthurerledigt: () => { if (s.edit) liesFelder(); return tue("Speichere …", () => W.merkeArthur(s.werk, s.nr, { erledigt: new Date().toISOString() })); },
+  arthurwieder: () => { if (s.edit) liesFelder(); return tue("Speichere …", () => W.merkeArthur(s.werk, s.nr, { erledigt: null })); },
+  anarthurhand: () => tue("Lege den Auftrag ab …", () => W.anArthur(s.werk, { auto: false })),
   arthurneu: (i) => tue("Lege die Frage an …", async () => { await W.neuVonArthur(s.werk, +i); s.hinweis = "Die Frage steht jetzt am Ende des Decks."; }),
   zurpruefung: (nr) => (s.flow === "neu" ? tue("Öffne …", async () => { await gehe("check"); s.nr = nr; }) : (Object.assign(s, { folge: false, schritt: "check", nr, rolle: null, edit: null, fehler: "", hinweis: "" }), zeichne())),
   neufrage: () => (s.schritt === "bauen" ? bau(neueFrage) : tue("Lege an …", async () => { await neueFrage(); await oeffneEdit(); })),

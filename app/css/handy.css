@@ -167,3 +167,5 @@ body:has(.sc.dia) { background: #03041f; }
 .bigi.weg svg { transform: translate(-2px, 2px); }
 /* Zweiter Schritt der Auflösung: nur die schnellste Kuh, groß in der Mitte */
 .aufl.nurkuh { justify-content: center; } .aufl.nurkuh .schnell { padding: 26px 22px; gap: 8px; } .aufl.nurkuh .schnell b { font-size: 40px; } .aufl.nurkuh .schnell .muted { font-size: 18px; }
+/* „Zeit ist um“: Stoppuhr ohne Kreis, so groß wie sonst der Kreis (Martin, 13.12.2026) */
+.bigi.uhr { background: none; font-size: 96px; line-height: 1; font-weight: 400; }

@@ -1,10 +1,10 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612132249";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612132249";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612132249";
-import { NEU } from "./ordner.js?v=202612132249";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612132249";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612132313";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612132313";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612132313";
+import { NEU } from "./ordner.js?v=202612132313";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612132313";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -552,6 +552,8 @@ export async function schreibeVerzeichnis() {
 // ---------- Arthur (APP-007, Abschnitt 10) ----------
 // Die App legt einen Auftrag in „_Arthur/Aufträge“, Arthur antwortet mit einer Datei gleichen Namens in „_Arthur/Ergebnisse“.
 // Arthur schreibt nie in Fragen oder Decks; eingelesen wird nur, was noch zum Stand beim Auftrag passt.
+// Automatisch (Mac-App ab 1.0.25, „direkt“) ganz ohne Dateien: Der Auftrag geht mit dem Start an die Mac-App,
+// das Ergebnis kommt über den Stand zurück und landet nur an den Fragen (Martin, 13.12.2026).
 export const ARTHUR = "_Arthur";
 const auftragPfad = (datei) => `${ARTHUR}/Aufträge/${datei}`, ergebnisPfad = (datei) => `${ARTHUR}/Ergebnisse/${datei}`;
 /** Inhalt einer Frage als Vergleichswert: ändert sich etwas davon, gilt Arthurs Ergebnis nicht mehr. */
@@ -564,31 +566,46 @@ const ANLEITUNG = [
   "Aufbau: { \"format\": 1, \"auftrag\": <Wert von „auftrag“>, \"von\": \"Arthur\", \"am\": <Datum>, \"fragen\": [ { \"nummer\": \"F0001\", \"ergebnis\": \"ok\" } oder { \"nummer\": \"F0002\", \"ergebnis\": \"hinweis\", \"hinweis\": <kurz, auf Deutsch>, \"quelle\": <Link oder Werk>, \"vorschlag\": { \"loesung\": <bessere Lösung> } } ], \"neu\": [ optional weitere Fragen: { \"art\", \"text\", \"loesung\", \"quelle\" } ] }.",
   "„vorschlag“ ist freiwillig und darf „loesung“, „text“ oder „zusatz“ enthalten. Jede Frage aus dem Auftrag bekommt genau einen Eintrag.",
 ];
-/** Auftrag für das ganze Deck ablegen. Liefert den Dateinamen. */
-export async function anArthur(w, { auto = false } = {}) {
-  const d = new Date(), z = (n) => String(n).padStart(2, "0");
-  const zeit = `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()} ${z(d.getHours())}.${z(d.getMinutes())}`;
-  const fragen = w.block.fragen.map((nr) => {
+const auftraege = new Map();   // direkte Aufträge dieser Sitzung, Name → Auftrag
+function arthurFragen(w) {
+  return w.block.fragen.map((nr) => {
     const f = w.fragen.get(nr).f, c = datei(w, nr, "clip");
     return { nummer: nr, art: f.art, frage: f.text, clipStelltFrage: !f.text && !!(c || f.film), antworten: f.antworten, loesung: f.loesung, richtig: f.richtig, zusatz: f.zusatz, einheit: f.einheit, clip: c ? (f.medien.clip?.original || c.path || "").split("/").pop() : null, stand: arthurStand(f) };
   });
+}
+const auftragVon = (w, name, fragen) => ({ format: FORMAT, auftrag: name.replace(/\.json$/, ""), erstellt: jetzt(), squizzzzz: w.spiel, steckbrief: w.spielInfo?.steckbrief || null, deck: w.block.name, anleitung: ANLEITUNG, ergebnisDatei: ergebnisPfad(name), fragen });
+/** Auftrag für das ganze Deck geben. direkt: ohne Datei (automatischer Lauf), sonst in „_Arthur/Aufträge“. Liefert den Namen. */
+export async function anArthur(w, { auto = false, direkt = false } = {}) {
+  const d = new Date(), z = (n) => String(n).padStart(2, "0");
+  const zeit = `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()} ${z(d.getHours())}.${z(d.getMinutes())}`;
+  const fragen = arthurFragen(w);
   // Zwei Aufträge in derselben Minute: zweiter bekommt „(2)“ angehängt, nie überschreiben
   let name, id;
   for (let k = 1; ; k++) {
     name = `${sichererName(w.spiel)}, ${sichererName(w.block.name)} (${zeit})${k > 1 ? ` (${k})` : ""}.json`; id = name.replace(/\.json$/, "");
-    if (!(await gameRead(auftragPfad(name)))) break;
+    if (!auftraege.has(name) && !(await gameRead(auftragPfad(name)))) break;
     if (k > 50) throw new Error("Zu viele Aufträge in einer Minute.");
   }
-  await gameWrite(auftragPfad(name), { format: FORMAT, auftrag: id, erstellt: jetzt(), squizzzzz: w.spiel, steckbrief: w.spielInfo?.steckbrief || null, deck: w.block.name, anleitung: ANLEITUNG, ergebnisDatei: ergebnisPfad(name), fragen }, "");
-  await schreibeBlock(w, (b) => { b.arthur = { datei: name, am: jetzt(), gelesen: null, neu: [], auto }; });
+  if (direkt) auftraege.set(name, auftragVon(w, name, fragen));
+  else await gameWrite(auftragPfad(name), auftragVon(w, name, fragen), "");
+  await schreibeBlock(w, (b) => { b.arthur = { datei: name, am: jetzt(), gelesen: null, neu: [], auto, ...(direkt ? { direkt: true } : {}) }; });
   return name;
 }
 /** Arthurs Ergebnis einlesen. Liefert null, solange es fehlt, sonst eine Übersicht. */
-export async function liesArthur(w) {
+export async function liesArthur(w, st) {
   const a = w.block.arthur; if (!a?.datei) throw new Error("Es gibt noch keinen Auftrag an Arthur.");
-  let r; try { r = await gameRead(ergebnisPfad(a.datei)); } catch (e) { throw new Error("Arthurs Ergebnis ist nicht lesbar: " + (e.message || e)); }
-  if (!r) return null;
-  const auf = (await gameRead(auftragPfad(a.datei)))?.data, e = r.data;
+  let r, auf;
+  if (a.direkt) {
+    // Ergebnis und Auftrag kommen von der Mac-App, nicht aus Dateien
+    st ||= await arthurLaeuft(w).catch(() => null);
+    if (!st?.ergebnisText) return null;
+    try { r = { data: JSON.parse(st.ergebnisText) }; auf = JSON.parse(st.auftragText); } catch (e) { throw new Error("Arthurs Ergebnis ist nicht lesbar: " + (e.message || e)); }
+  } else {
+    try { r = await gameRead(ergebnisPfad(a.datei)); } catch (e) { throw new Error("Arthurs Ergebnis ist nicht lesbar: " + (e.message || e)); }
+    if (!r) return null;
+    auf = (await gameRead(auftragPfad(a.datei)))?.data;
+  }
+  const e = r.data;
   if (!auf) throw new Error("Der Auftrag an Arthur fehlt.");
   if (!e || !Array.isArray(e.fragen)) throw new Error("Arthurs Ergebnis hat keine Liste „fragen“.");
   if (e.auftrag && e.auftrag !== auf.auftrag) throw new Error("Arthurs Ergebnis gehört zu einem anderen Auftrag.");
@@ -624,5 +641,13 @@ export async function neuVonArthur(w, i) {
   return nr;
 }
 /** Arthur im Hintergrund starten (Mac-App mit Claude Code). Liefert den Stand: laeuft, fertig, fehler, unbekannt. */
-export async function starteArthur(w) { return mac("arthurStart", { datei: w.block.arthur.datei }); }
+export async function starteArthur(w) {
+  const a = w.block.arthur;
+  if (!a.direkt) return mac("arthurStart", { datei: a.datei });
+  // Seite neu geladen: Auftrag aus dem jetzigen Stand der Fragen neu bauen
+  const auf = auftraege.get(a.datei) || auftragVon(w, a.datei, arthurFragen(w)); auftraege.set(a.datei, auf);
+  return mac("arthurStart", { datei: a.datei, auftrag: JSON.stringify(auf) });
+}
+/** Arthurs Hinweis an einer Frage merken (erledigt, ins Hinweisfeld übernommen). Ändert den Inhalt der Frage nicht. */
+export async function merkeArthur(w, nr, felder) { await schreibeFrage(w, nr, (f) => { if (f.pruefung.arthur) f.pruefung.arthur = { ...f.pruefung.arthur, ...felder }; }); }
 export async function arthurLaeuft(w) { return mac("arthurStatus", { datei: w.block.arthur.datei }); }
