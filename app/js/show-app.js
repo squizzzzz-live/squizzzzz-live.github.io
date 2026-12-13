@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612140035";
-import { kopf } from "./kopf.js?v=202612140035";
-import { setzeOrdner } from "./ordner.js?v=202612140035";
-import * as A from "./abend-werk.js?v=202612140035";
-import * as S from "./spieler-werk.js?v=202612140035";
-import * as H from "./handybilder.js?v=202612140035";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612140035";
-import * as L from "./live.js?v=202612140035";
-import * as W from "./show-werk.js?v=202612140035";
-import * as T from "./technik-werk.js?v=202612140035";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612140035";
+import { isMac, mac, readBlob } from "./mac.js?v=202612140047";
+import { kopf } from "./kopf.js?v=202612140047";
+import { setzeOrdner } from "./ordner.js?v=202612140047";
+import * as A from "./abend-werk.js?v=202612140047";
+import * as S from "./spieler-werk.js?v=202612140047";
+import * as H from "./handybilder.js?v=202612140047";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612140047";
+import * as L from "./live.js?v=202612140047";
+import * as W from "./show-werk.js?v=202612140047";
+import * as T from "./technik-werk.js?v=202612140047";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612140047";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -369,7 +369,10 @@ function filmKasten() {
   });
 }
 function veroeffentliche() {
+  const vorher = film.key + "|" + film.stand;
   filmSteuern();   // zuerst: der Filmstand bestimmt mit, was die Handys zeigen („Willkommen“)
+  // Hat sich der Film geändert (z. B. Zurück zum Pausenfilm: er steht wieder mit „Nochmal“ im Kasten), neu zeichnen (Martin, 14.12.2026)
+  if (film.key + "|" + film.stand !== vorher) zeichne();
   const st = s.st, pub = oeffentlich();
   hoereFrage(); titelVorbereiten(st); vorbereiten(st);
   schreibt = schreibt.then(async () => {
@@ -678,8 +681,7 @@ function seite(oben) {
     ${buzzRunde ? `<button type="button" class="rf r" data-a="richtig" ${st.phase === "buzzed" ? "" : "disabled"}><b>R</b><span>Richtig</span></button><button type="button" class="rf f" data-a="falsch" ${st.phase === "buzzed" ? "" : "disabled"}><b>F</b><span>Falsch</span></button>` : ""}</div>
     <div class="row nav2">${runde && (st.phase === "intro" || st.phase === "start") && st.bi > 0 ? `<button type="button" class="quiet" data-a="abbrechen">✕ Runde abbrechen, zurück zu „${esc(s.plan[st.bi - 1].block.title)}“</button>` : ""}${runde && e.fragen?.length && !["intro", "end"].includes(st.phase) ? `<button type="button" class="quiet" data-a="rueck" ${st.qi ? "" : "disabled"}>◀ Vorherige Frage</button><button type="button" class="quiet" data-a="vor" ${st.qi + 1 < e.fragen.length ? "" : "disabled"}>Nächste Frage ▶</button><button type="button" class="quiet" data-a="beenden">Runde vorzeitig beenden</button>` : ""}<span style="flex:1"></span>
       <button type="button" class="quiet" data-a="zurueck" ${s.hist.length ? "" : "disabled"}>Zurück</button></div>`;
-  const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span> <a class="small evw" href="#spieler">Spieler verwalten</a></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<span class="spstat"><span class="ein">● eingewählt</span></span>` : `<span class="muted small">nicht eingewählt</span>`}</span>`).join("")}</div>`).join("")}</div></div>
-    <div class="qr"><div id="qr" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="small muted">${esc(HANDY_URL.replace("https://", ""))}</span></div></section>` : "";
+  const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span> <a class="small evw" href="#spieler">Spieler verwalten</a></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<span class="spstat"><span class="ein">● eingewählt</span></span>` : `<span class="muted small">nicht eingewählt</span>`}</span>`).join("")}</div>`).join("")}</div></div></section>` : "";   // ohne QR-Code: den zeigt Martin bei Bedarf per Knopf „QR“ auf der Leinwand (14.12.2026)
   return `<div class="page show">${kopf("show", rechts, "", `<button type="button" class="quiet o" data-a="vonvorn">Show von vorn<small>nur für den Testmodus</small></button>`)}${oben}${leiste}
     <div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span></div>
     <div class="sh"><main>${einlass}${karte}${knoepfe}</main>

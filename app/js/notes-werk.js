@@ -6,7 +6,7 @@
 // offener Punkt abgehakt und ✅ im Verzeichnis SQ-000. Verliert ein Deck die Freigabe, wird alles wieder zurückgenommen.
 // Martins Bemerkungen in der Spalte „Prüfen“ bleiben unberührt.
 
-import { cells } from "./games.js?v=202612140035";
+import { cells } from "./games.js?v=202612140047";
 
 export const VERZEICHNIS_NOTE = "SQ-000-SQUIZZZzZ-Verzeichnis.md";
 const nfc = (s) => String(s ?? "").normalize("NFC");

@@ -388,6 +388,11 @@ function pngBuehne(w, h) {
   await lw.waitForTimeout(2600); await shot(lw, '9-pause');
   ok('Pause um: „Gleich geht\'s weiter“, Uhr weg', await lw.waitForFunction(() => { const g = document.querySelector('.szene.grund.pause.um'); return g && g.querySelector('.ptext').textContent === "Gleich geht’s weiter" && g.querySelector('.puhr').textContent === ''; }, null, { timeout: 9000 }).then(() => true, () => false), await lw.innerText('body'));
   await shot(lw, '9b-pause-um');
+  // Zurück zum Pausenfilm (Martin, 14.12.2026): der Film steht wieder im Filmkasten und lässt sich nochmal abspielen
+  await klick('[data-a=zurueck]'); { const k = await pult.innerText('.fkasten'); ok('Zurück zum Film: Film im Kasten, Nochmal', k.includes('Jovis tanzt') && !!(await pult.$('[data-a=fnochmal]:not([disabled])')), k); }
+  M.technik.filme = []; await klick('[data-a=fnochmal]'); ok('Nochmal spielt den Pausenfilm', M.technik.filme.length === 1, JSON.stringify(M.technik.filme));
+  await pult.evaluate((id) => { dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'laeuft', id } })); dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })); }, M.technik.filme[0].id); await pult.waitForTimeout(400);
+  ok('nach dem Nochmal wieder in der Pause, Countdown läuft weiter', (await text()).includes('Countdown auf der Leinwand bis'), await text());
   await weiter(); ok('nach der Pause: Leinwand wieder ohne Pausentext', await lw.waitForFunction(() => !document.querySelector('.szene.grund.pause'), null, { timeout: 5000 }).then(() => true, () => false));
   ok('Sieger im Pult', (await text()).includes('Siegerteam: Team Blau') && (await text()).includes('14,5'), await text());
   ok('Handys verraten nichts', !/14,5|Sieger/.test(await text(handys.Anna)), await text(handys.Anna));
