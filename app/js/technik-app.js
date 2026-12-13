@@ -1,11 +1,11 @@
 // Bereich „Technik“: wohin Leinwand und Ton gehen, WLAN für den QR-Code auf der Leinwand. Später kommt mehr Technik dazu.
-import { isMac, mac } from "./mac.js?v=202612131404";
-import { kopf } from "./kopf.js?v=202612131404";
-import { setzeOrdner } from "./ordner.js?v=202612131404";
-import * as A from "./abend-werk.js?v=202612131404";
-import * as L from "./live.js?v=202612131404";
-import * as T from "./technik-werk.js?v=202612131404";
-import * as H from "./handybilder.js?v=202612131404";
+import { isMac, mac } from "./mac.js?v=202612131411";
+import { kopf } from "./kopf.js?v=202612131411";
+import { setzeOrdner } from "./ordner.js?v=202612131411";
+import * as A from "./abend-werk.js?v=202612131411";
+import * as L from "./live.js?v=202612131411";
+import * as T from "./technik-werk.js?v=202612131411";
+import * as H from "./handybilder.js?v=202612131411";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

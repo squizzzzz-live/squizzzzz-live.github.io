@@ -108,8 +108,8 @@ body:has(.sc.dia) { background: #03041f; }
 @keyframes licht { from { filter: brightness(.9); } to { filter: brightness(1.12); } }
 .sc.dia.raus, .sc.dia.sanft.raus { animation-duration: 1.6s; } .sc.dia.sanft { animation-duration: 1.8s; }
 @media (prefers-reduced-motion: reduce) { .dialogo, .dialogo .logo { animation: none; } }
-/* Wappen in der Diashow halb so groß wie früher, ohne Teamnamen (Martin, 13.12.2026) */
-.dwappen { display: block; width: 50%; max-height: 31dvh; object-fit: contain; }
+/* Wappen in der Diashow ohne Teamnamen; erst halb so groß wie früher, dann wieder 25 % größer (Martin, 13.12.2026) */
+.dwappen { display: block; width: 62.5%; max-height: 39dvh; object-fit: contain; }
 .twappen { object-fit: contain; background: transparent; box-shadow: none; border-radius: 0; }
 
 /* Begrüßung beim Öffnen: Lichtlinien entstehen, dann „Willkommen bei SQUIZZZzZ“ */
