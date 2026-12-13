@@ -6,7 +6,7 @@ enum MediaFile {
     static let types: [String: String] = [
         "mp4": "video/mp4", "m4v": "video/x-m4v", "mov": "video/quicktime",
         "mp3": "audio/mpeg", "m4a": "audio/mp4", "aac": "audio/aac", "wav": "audio/wav", "aif": "audio/aiff", "aiff": "audio/aiff",
-        "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp", "heic": "image/heic",
+        "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp", "heic": "image/heic", "heif": "image/heif", "avif": "image/avif", "tif": "image/tiff", "tiff": "image/tiff", "bmp": "image/bmp",
     ]
 
     /// Pfad → Datei innerhalb von root; Verknüpfungen nach draußen, Ordner und andere Dateiarten werden abgelehnt.

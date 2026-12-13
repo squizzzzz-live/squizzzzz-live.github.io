@@ -5,7 +5,7 @@
 
 export const AUDIO = /\.(mp3|wav|aiff?|m4a|aac)$/i;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;
-export const IMAGE = /\.(jpe?g|png|gif|tiff?|heic)$/i;
+export const IMAGE = /\.(jpe?g|png|gif|webp|heic|heif|avif|tiff?|bmp)$/i;
 const NUM = /^(\d+)(?:\.(\d+))?(?=[\s_-]|\.[A-Za-z0-9]+$)/;
 const sortNames = (a, b) => a.localeCompare(b, "de", { numeric: true, sensitivity: "base" });
 

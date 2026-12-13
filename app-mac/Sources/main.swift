@@ -115,11 +115,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let u = resolve((args["path"] as? String) ?? "") else { replyHandler(nil, "Pfad liegt außerhalb von SQUIZZZzZ."); return }
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
+                    let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
                     let items = try FileManager.default.contentsOfDirectory(at: u, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
                     let out: [[String: Any]] = items.map { f in
                         let v = try? f.resourceValues(forKeys: Set(keys))
-                        return ["name": f.lastPathComponent, "dir": v?.isDirectory ?? false, "size": v?.fileSize ?? 0]
+                        return ["name": f.lastPathComponent, "dir": v?.isDirectory ?? false, "size": v?.fileSize ?? 0, "mtime": Int((v?.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000)]
                     }.sorted { ($0["name"] as! String).localizedStandardCompare($1["name"] as! String) == .orderedAscending }
                     DispatchQueue.main.async { replyHandler(out, nil) }
                 } catch {
@@ -240,7 +240,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             if (args["aus"] as? Bool) == true { leinwand.filmAus(dauer: 4); replyHandler(["ok": true], nil); return }
             guard let p = args["pfad"] as? String, let datei = resolve(p), MediaFile.resolve(p, root: ROOT) != nil else { replyHandler(nil, "Film nicht gefunden."); return }
             let fid = (args["id"] as? String) ?? String(Int(Date().timeIntervalSince1970 * 1000))
-            if ["jpg", "jpeg", "png", "gif", "webp", "heic", "tif", "tiff"].contains(datei.pathExtension.lowercased()) { leinwand.bild(datei, id: fid) }
+            if ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"].contains(datei.pathExtension.lowercased()) { leinwand.bild(datei, id: fid) }
             else { leinwand.film(datei, id: fid, halten: (args["halten"] as? Bool) == true) }
             replyHandler(["ok": true], nil)
 

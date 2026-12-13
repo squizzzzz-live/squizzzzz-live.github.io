@@ -1,10 +1,10 @@
 // Bilder, die die Handys zwischen den Runden zeigen: Staff- und SQUIZZZzZ-Bilder (für alle Abende gleich)
 // und die Teamwappen des Abends aus „06 Events/<Abend>/30 Show/31 Teams/Wappen/<Teamname>.png“ (Nummern egal; ältere Abende siehe wappenOrdner). Gelesen wird über die Mac-App.
-import { listDir } from "./mac.js?v=202612131812";
+import { listDir } from "./mac.js?v=202612132249";
 
 export const HANDYBILDER = "05 App/10 Grafik/12 Handy-Bilder";
 export const EVENTS = "06 Events";
-const BILD = /\.(png|jpe?g|webp|gif)$/i;
+const BILD = /\.(jpe?g|png|gif|webp|heic|heif|avif|tiff?|bmp)$/i;
 const norm = (t) => String(t || "").normalize("NFC").toLowerCase().replace(/^\d{8}\s+/, "").replace(/[^\p{L}\p{N}]+/gu, "");
 const liste = (dir) => listDir(dir).catch(() => []);
 

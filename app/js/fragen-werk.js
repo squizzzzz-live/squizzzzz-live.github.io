@@ -1,13 +1,14 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612131812";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612131812";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612131812";
-import { NEU } from "./ordner.js?v=202612131812";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612131812";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612132249";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612132249";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612132249";
+import { NEU } from "./ordner.js?v=202612132249";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612132249";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
-export const ROLLE_ART = { clip: /\.(mp4|mov|m4v)$/i, aufloesung: /\.(mp4|mov|m4v|jpe?g|png|gif|webp|heic)$/i, bild: /\.(jpe?g|png|gif|webp|heic)$/i, ton: /\.(mp3|wav|aiff?|m4a|aac)$/i };
+// Bilder: alle gängigen Formate (Martin, 13.12.2026)
+export const ROLLE_ART = { clip: /\.(mp4|mov|m4v)$/i, aufloesung: /\.(mp4|mov|m4v|jpe?g|png|gif|webp|heic|heif|avif|tiff?|bmp)$/i, bild: /\.(jpe?g|png|gif|webp|heic|heif|avif|tiff?|bmp)$/i, ton: /\.(mp3|wav|aiff?|m4a|aac)$/i };
 const VERZEICHNIS = "_App/System/Fragenverzeichnis.json";
 const jetzt = () => new Date().toISOString();
 const endung = (p) => (p.match(/\.[^./]+$/) || [""])[0].toLowerCase();
@@ -237,6 +238,7 @@ export async function oeffne(pfad) {
   }
   const s = await gameRead(`${w.spiel}/_App/squizzzzz.json`); if (!s) throw new Error("squizzzzz.json fehlt.");
   w.spielInfo = s.data; w.spielSha = s.sha;
+  w.imOrdner = await imOrdner(w.spiel);
   return w;
 }
 async function alteRunde(w) { return (w.alt ||= await leseRunde(await readText(w.block.quelle.datei), w.block.quelle.datei)); }
@@ -465,13 +467,34 @@ async function spielFreigabenWeg(w) {
   for (const x of (await alleBloecke()).liste) if (x.spiel === w.spiel && x.pfad !== w.pfad && x.block.freigabe) await gameWrite(x.pfad, { ...x.block, freigabe: null }, x.sha);
   await etikett(w.spiel);
 }
+/**
+ * Titelbild und Erklärfilm, die direkt im Ordner des SQUIZZZzZ liegen („Titelbild.png“, „Erklärfilm.mp4“), jede Dateiart.
+ * Bei mehreren gleichnamigen der jüngste. Liefert { titelbild: "Titelbild.png", … }.
+ */
+async function imOrdner(spiel) {
+  const l = await listDir(`${NEU}/${spiel}`).catch(() => []), o = {};
+  for (const [k, name] of Object.entries(RUNDE)) {
+    const passt = l.filter((x) => !x.dir && (k === "titelbild" ? ROLLE_ART.bild : ROLLE_ART.clip).test(x.name) && x.name.normalize("NFC").replace(/\.[^.]+$/, "").toLowerCase() === name.toLowerCase());
+    passt.sort((a, b) => (b.mtime || 0) - (a.mtime || 0)); if (passt[0]) o[k] = passt[0].name.normalize("NFC");
+  }
+  return o;
+}
+/**
+ * Datei für Titelbild bzw. Erklärfilm. Bestätigt gilt, solange im Ordner keine andere Datei dieses Namens liegt;
+ * hat Martin sie dort ersetzt (z. B. Titelbild.jpg → Titelbild.png), wird die neue vorgeschlagen.
+ * Sonst schlägt der Ordner vor dem alten Vorschlag aus der Fragensammlung.
+ */
 export function rundenDatei(w, k) {
-  const m = w.spielInfo[k]; if (m) return { path: `${NEU}/${w.spiel}/${m.datei}`, name: m.datei, bestaetigt: true };
+  const m = w.spielInfo[k], o = w.imOrdner?.[k];
+  if (m && (!o || o === m.datei.normalize("NFC"))) return { path: `${NEU}/${w.spiel}/${m.datei}`, name: m.datei, bestaetigt: true };
+  if (o) return { path: `${NEU}/${w.spiel}/${o}`, name: o, bestaetigt: false, imOrdner: true };
   const v = w.spielInfo.vorschlag?.[k]; return v ? { path: v, name: v.split("/").pop(), bestaetigt: false } : null;
 }
 export async function bestaetigeRunde(w, k, path) {
   if (!(k === "titelbild" ? ROLLE_ART.bild : ROLLE_ART.clip).test(path)) throw new Error(`Diese Datei passt nicht als ${RUNDE[k]}.`);
-  const datei = RUNDE[k] + endung(path), sha = await uebernimmDatei(path, `${w.spiel}/${datei}`), alt = w.spielInfo[k];
+  const datei = RUNDE[k] + endung(path), alt = w.spielInfo[k];
+  // Liegt die Datei schon an ihrem Platz im SQUIZZZzZ-Ordner, wird nichts kopiert
+  const sha = path.normalize("NFC") === `${NEU}/${w.spiel}/${datei}`.normalize("NFC") ? (await mediaHash(path)).sha : await uebernimmDatei(path, `${w.spiel}/${datei}`);
   if (alt && alt.sha256 !== sha) await spielFreigabenWeg(w);
   await schreibeSpiel(w, (s) => { s[k] = { datei, original: path, sha256: sha, bestaetigt: jetzt() }; });
 }

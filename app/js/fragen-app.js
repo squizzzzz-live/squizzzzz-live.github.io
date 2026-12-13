@@ -1,13 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612131812";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612131812";
-import { kopf } from "./kopf.js?v=202612131812";
-import { findeRunden } from "./fragen-ablage.js?v=202612131812";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612131812";
-import { setzeOrdner } from "./ordner.js?v=202612131812";
-import { waehleDatei } from "./dateiwahl.js?v=202612131812";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612131812";
-import * as W from "./fragen-werk.js?v=202612131812";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612132249";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612132249";
+import { kopf } from "./kopf.js?v=202612132249";
+import { findeRunden } from "./fragen-ablage.js?v=202612132249";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612132249";
+import { setzeOrdner } from "./ordner.js?v=202612132249";
+import { waehleDatei } from "./dateiwahl.js?v=202612132249";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612132249";
+import * as W from "./fragen-werk.js?v=202612132249";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -91,7 +91,7 @@ function zeichne() {
     if (media.tagName === "IMG" && media.complete && media.naturalWidth) ok();
   }
 }
-const rahmen = (inhalt) => `<div class="page">${kopf("fragen", s.ansicht !== "home" ? `<button type="button" class="quiet c" data-a="home">Zur Übersicht</button>` : "")}${inhalt}</div>`;
+const rahmen = (inhalt) => `<div class="page">${kopf("fragen", `<button type="button" class="quiet c" data-a="neulesen" title="Ordner neu einlesen, z. B. nach einem ausgetauschten Bild oder Film">↻ Neu einlesen</button>` + (s.ansicht !== "home" ? `<button type="button" class="quiet c" data-a="home">Zur Übersicht</button>` : ""))}${inhalt}</div>`;
 
 function home(oben) {
   const b = s.bloecke || [], offen = b.filter((x) => !x.block.freigabe), fertig = b.filter((x) => x.block.freigabe);
@@ -180,7 +180,7 @@ const modRunde = () => `<details><summary>Moderation der Runde</summary><div>${[
 
 const istM = (r) => /^M\d+$/.test(r || "");
 function player(d, rolle) {
-  const fest = d.bestaetigt, bild = /\.(jpe?g|png|gif|webp|heic)$/i.test(d.path || "x.png"), ton = W.ROLLE_ART.ton.test(d.path || ""), src = d.path ? mediaUrl(d.path) : s.bild || "";
+  const fest = d.bestaetigt, bild = W.ROLLE_ART.bild.test(d.path || "x.png"), ton = W.ROLLE_ART.ton.test(d.path || ""), src = d.path ? mediaUrl(d.path) : s.bild || "";
   const el = bild ? `<img data-media src="${esc(src)}" alt="">` : ton ? `<audio data-media controls src="${esc(src)}"></audio>` : `<video data-media controls playsinline src="${esc(src)}"></video>`;
   return `<div class="player">${el}<span id="mfehler" class="warn"></span><div class="row"><button type="button" class="prim" data-a="passt" ${fest || !s.gesehen ? "disabled" : ""}>${fest ? "Verbunden" : rolle in W.RUNDE ? "Gehört zum SQUIZZZzZ" : istM(rolle) ? "Gehört zu diesen Fragen" : "Gehört zur Frage"}</button><button type="button" class="quiet f" data-a="suche" data-v="${rolle}">Andere Datei</button></div><span class="small muted">${fest ? "" : bild ? "" : "Zum Bestätigen einmal starten. "}${fest ? "Liegt im Ordner des SQUIZZZzZes als " + esc(d.name) : "Wird in den Ordner des SQUIZZZzZes kopiert, das Original bleibt liegen."}</span>${istM(rolle) ? `<span class="small" style="font-weight:800">Gilt für ${[...s.werk.fragen.values()].filter((e) => e.f.film === rolle).length} Fragen in diesem Deck. Nur einmal ansehen.</span>` : ""}</div>`;
 }
@@ -300,6 +300,13 @@ function release() {
 
 // ---------- Bedienung ----------
 const A = {
+  // Neu einlesen (Martin, 13.12.2026): Ordner und Dateien frisch lesen, z. B. nach einem ausgetauschten Titelbild.
+  // Eingaben werden vorher gesichert; Bilder und Filme liefert die Mac-App ohnehin ungespeichert (no-store).
+  neulesen: () => { if (inArbeit()) liesFelder(); return tue("Lese neu ein …", async () => {
+    if (inArbeit()) await sichern();
+    if (s.werk) { s.werk = await W.oeffne(s.werk.pfad); const weg = await W.pruefeDateien(s.werk); if (weg.length) s.hinweis = "Diese Dateien musst Du neu bestätigen:\n" + weg.join("\n"); s.rolle = null; }
+    else await ladeStart();
+  }); },
   home: () => { if (inArbeit()) liesFelder(); return tue("Lade …", async () => { if (inArbeit()) await sichern(); Object.assign(s, { folge: false, ansicht: "home", idee: null, werk: null, neu: null, edit: null, rolle: null, wahl: null }); await ladeStart(); }); },
   pruefen: () => tue("Suche Rundendateien …", async () => { Object.assign(s, { ansicht: "werk", flow: "pruefen", schritt: "pick", wahl: null, neu: null, werk: null, suche: "" }); await ladeAuswahl(); }),
   oeffne: (v) => tue("Öffne und vergleiche die Dateien …", () => oeffneWerk(v)),
