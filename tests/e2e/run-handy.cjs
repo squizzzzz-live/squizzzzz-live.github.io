@@ -54,7 +54,7 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   await h.click('.vbild'); ok('Antworten nach Antippen', await warte('Platzhalter Bildfrage') && (await h.locator('[data-wert]').count()) === 4 && (await h.locator('.qb, .vbild').count()) === 0);
   await h.reload(); await warte('Antworten!'); ok('kein Zurück zum Bild', (await h.locator('.vbild').count()) === 0 && (await h.locator('[data-wert]').count()) === 4);
   await h.screenshot({ path: `${__dirname}/shots/handy-3-antworten.png` });
-  await h.click('[data-wert=B]'); ok('Antwort angekommen', await warte('Antwort ist angekommen'));
+  await h.click('[data-wert=B]'); ok('Antwort abgeschickt, neutrales Symbol', await warte('Antwort ist abgeschickt') && !(await h.locator('.bigi.gut').count()));
   ok('Antwort nicht änderbar', (await h.locator('[data-wert]').count()) === 0);
 
   // Auflösung luftig: Ergebnis als Gruppe, deutlich Abstand zur Lösung

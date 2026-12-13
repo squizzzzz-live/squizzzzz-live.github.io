@@ -1,7 +1,7 @@
 // Spiel am Abend: Rechnen ohne Oberfläche, gleich für Pult und Handy. Daten in der Datenbank unter live/<Spielcode>.
 export const ART_KURZ = { multiplechoice: "Multiple Choice", buchstabe: "Anfangsbuchstabe", zahl: "Zahl", reihenfolge: "Sequence", buzzin: "Buzzin", nearest: "Nearest Wins" };
 export const KEYPAD = new Set(["multiplechoice", "buchstabe", "zahl", "reihenfolge", "nearest"]);
-export const STANDARD = { punkte: 4, schnellste: 4, dauer: 20 };
+export const STANDARD = { punkte: 4, schnellste: 4, dauer: 10 };   // Countdown 10 s (Martin, 13.12.2026)
 export const BUCHSTABEN = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
 /** Zahl aus einer Eingabe: „1.234,5“, „1234.5“, „ 12 “. Nichts Lesbares: null. */

@@ -24,7 +24,7 @@ fs.writeFileSync((fs.mkdirSync(path.join(NEU, SP, 'Medien'), { recursive: true }
 schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TEST', doors: 1080, start: 1102, seq: 3, angelegt: '2026-12-01T10:00:00.000Z', geaendert: '2026-12-01T10:00:00.000Z', blocks: [
   { id: 'f0', sec: 'start', type: 'film', title: 'Einlass', sub: 'Leinwand-Schleife bis zum Start', dur: 0, rahmen: true, vorfilm: true },
   { id: 'f1', sec: 'start', type: 'film', title: 'Start the Show', sub: 'Anfangstrailer', dur: 3, rahmen: true, datei: '01 Trailer/12 Intermezzo/Sparkling Blue Background.mp4' },
-  { id: 'r1', sec: 'h1', type: 'runde', game: 'X:' + SP, deckKey: 'b:' + DECK, title: SP, deck: 'Deck 1', mech: 'Keypad', dur: 10 },
+  { id: 'r1', sec: 'h1', type: 'runde', game: 'X:' + SP, deckKey: 'b:' + DECK, title: SP, deck: 'Deck 1', mech: 'Keypad', dur: 10, settings: { zeit: true } },   // Zeit getrennt (Standard ist seit 13.12.2026 zusammen)
   { id: 's1', sec: 'finale', type: 'sieger', title: 'Siegerverkündung', sub: '', dur: 5, rahmen: true },
 ] });
 const ABEND = '_App/Abende/Testabend.json';
@@ -210,10 +210,8 @@ function pngBuehne(w, h) {
     M.technik.filme = M.technik.filme.filter((f) => f.pfad); }
   ok('Show: kein Knopf „Leinwand öffnen“ mehr', !(await pult.innerText('body')).includes('Leinwand öffnen'));
   await pult.evaluate((id) => dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })), M.technik.filme[0].id); await pult.waitForTimeout(400);
-  // Nach dem Film nie von selbst weiter (Martin 12.12.2026): Grundbild, Handys aus „Willkommen“, kein Erklärfilm; erst WEITER
-  ok('Nach dem Film: Pult wartet, kein Erklärfilm', (await db()).private.stand.bi === 1 && !(await db()).public.willkommen && M.technik.filme.filter((f) => f.pfad).length === 1 && (await text()).includes('Film vorbei'), JSON.stringify({ st: (await db()).private.stand, f: M.technik.filme }));
-  await weiter(); await pult.waitForTimeout(300);
-  ok('WEITER nach dem Film: Rundentitel', (await db()).private.stand.bi === 2 && (await db()).private.stand.phase === 'intro', JSON.stringify((await db()).private.stand));
+  // Nach „Start the Show“ springt das Pult von selbst weiter (Martin 13.12.2026; im Testabend folgt die Runde): Handys aus „Willkommen“
+  ok('Nach Start the Show: Pult springt selbst weiter', (await db()).private.stand.bi === 2 && (await db()).private.stand.phase === 'intro' && !(await db()).public.willkommen, JSON.stringify((await db()).private.stand));
   // Rundentitel: Lissis Erklärfilm startet sofort; danach bleibt das Pult beim Titel (Nachfragen), „Nochmal“ spielt ihn erneut
   { const ef = M.technik.filme.filter((f) => f.pfad).pop();
     ok('Rundentitel: Erklärfilm startet', ef && ef.pfad.endsWith(SP + '/Erklärfilm.mp4'), JSON.stringify(M.technik.filme));
@@ -246,14 +244,26 @@ function pngBuehne(w, h) {
   await shot(handys.Anna, '3-mc');
   { const t = await pult.innerText('.fk'); ok('Frage: Hinweis, Lösung und Erklärung', t.includes('LÖSUNG') && t.includes('HINWEIS ZUR FRAGE') && t.includes('ERKLÄRUNG ZUR AUFLÖSUNG') && !t.includes('ABLAUF'), t); }
   await tippe('Anna', '[data-wert=B]'); await tippe('Ben', '[data-wert=B]'); await tippe('Carla', '[data-wert=C]');
-  ok('Antwort angekommen', await warte(handys.Anna, 'Antwort ist angekommen'));
+  ok('Antwort abgeschickt', await warte(handys.Anna, 'Antwort ist abgeschickt'));
   ok('Pult zählt', await warte(pult, '3 von 4 geantwortet'), await text());
+  // Antwortliste (Martin, 13.12.2026): Reihenfolge des Drückens, Antwort, Punkt richtig/falsch, grau wer noch fehlt
+  { const li = await pult.$$eval('.rang.antworten li', (l) => l.map((x) => [x.innerText.replace(/\s+/g, ' '), x.querySelector('.okp')?.className || '']));
+    ok('Antwortliste nach Zeit, mit richtig/falsch', li.length === 4 && li[0][0].includes('Anna') && li.slice(0, 3).map((x) => x[1]).join() === 'okp g,okp g,okp r' && li[3][0].includes('Dora') && li[3][0].includes('noch keine Antwort'), JSON.stringify(li)); }
+  // Timer-Ton: endet bei 0; bei 20 s Countdown startet er nach 10 s, hier (Testrunde 10 s) sofort
+  ok('Timer-Ton läuft', (M.technik.toene || []).some((x) => x.timer && /Timer_10\.mp3$/.test(x.pfad)), JSON.stringify(M.technik.toene));
+  { const vor = M.technik.tonStopp || 0; M.technik.toeneVor = (M.technik.toene || []).length;
   await weiter(); ok('Lösung im Pult', (await text()).includes('2 von 3 richtig'), await text());
+  ok('Timer-Ton verstummt bei vorzeitigem WEITER', (M.technik.tonStopp || 0) === vor + 1); }
   ok('Anna richtig', await warte(handys.Anna, 'Richtig!')); ok('Carla falsch', await warte(handys.Carla, 'Leider falsch')); ok('Dora keine', await warte(handys.Dora, 'Keine Antwort'));
   ok('keine Punkte auf dem Handy', !/Punkte/.test(await text(handys.Anna)));
   await shot(handys.Carla, '4-falsch');
   await weiter(); ok('Schnellste', (await pult.innerText('.pill')) === 'Anna' && (await text()).includes('Schnellste Kuh') && await warte(handys.Ben, 'Die schnellste Kuh'), await text());
-  ok('Schnellste Kuh wie im Entwurf', (await text(handys.Ben)).includes('war am schnellsten') && !/\d,\d\d s/.test(await text(handys.Ben)), await text(handys.Ben));
+  ok('Schnellste Kuh: zweiter Schritt nur die Kuh', (await text(handys.Ben)).toLowerCase().includes('die schnellste kuh war') && !(await text(handys.Ben)).includes('war am schnellsten') && !(await text(handys.Ben)).toLowerCase().includes('lösung') && !/\d,\d\d s/.test(await text(handys.Ben)), await text(handys.Ben));
+  ok('Name der Kuh wird angesagt', (M.technik.toene || []).slice(M.technik.toeneVor).some((x) => x.sprich === 'Anna' || /Anna/.test(x.pfad || '')), JSON.stringify(M.technik.toene.slice(M.technik.toeneVor)));
+  // Vorschau auf Frage 2 (Martin, 13.12.2026): Lösung im WEITER-Feld, Werte als Felder; Zahl eintippen
+  ok('WEITER zeigt Lösung der nächsten Frage', /Lösung: \S/.test(await pult.innerText('.weiter')) && (await pult.innerText('.steuer.naechste')).includes('Frage 2:'), await pult.innerText('.weiter'));
+  await pult.fill('input.zf[data-z=n][data-k=dauer]', '15'); await pult.press('input.zf[data-z=n][data-k=dauer]', 'Enter'); await pult.waitForTimeout(300);
+  ok('Zeit für Frage 2 eingetippt, orange markiert', (await db()).private.stand.vorgabe?.dauer === 15 && await pult.isVisible('.stp.anders input[data-k=dauer][data-z=n]'), JSON.stringify((await db()).private.stand));
   await shot(handys.Ben, '4b-schnellste');
   let st = (await db()).private.stand; ok('Punkte MC', st.pp[ANNA] === 8 && st.pp[BEN] === 4 && !st.pp[CARLA], JSON.stringify(st.pp));
   await shot(pult, '3-schnellste');
@@ -271,9 +281,9 @@ function pngBuehne(w, h) {
   await shot(pult, '3b-wer'); await pult.mouse.move(5, 500);
   // F2 Buchstabe, Schalter je Frage im Pult: Zeit gleich mit starten, Auflösung in einem Schritt, Punkte 5
   await klick('[data-a=zeitN]'); ok('Schalter Zeit', (await text()).includes('Frage 2 mit Zeit starten'), await text());
-  await weiter(); ok('F2 startet mit Zeit', (await db()).private.stand.phase === 'time' && await warte(handys.Carla, ' s') && !(await handys.Carla.isDisabled('[data-wert=K]')));
+  await weiter(); ok('F2 startet mit Zeit und eingetippter Zeit', (await db()).private.stand.phase === 'time' && (await db()).private.stand.dauer === 15 && !(await db()).private.stand.vorgabe && await warte(handys.Carla, ' s') && !(await handys.Carla.isDisabled('[data-wert=K]')));
   await klick('[data-a=plus][data-v=pts]'); ok('Punkte 5', (await db()).private.stand.pts === 5);
-  await klick('[data-a=plus][data-v=dauer]'); ok('Zeit läuft und ist verlängert', (await db()).private.stand.dauer === 25);
+  await klick('[data-a=plus][data-v=dauer]'); ok('Zeit läuft und ist verlängert', (await db()).private.stand.dauer === 20);
   await klick('[data-a=zwei]'); ok('Schalter Auflösung', (await text()).includes('Lösung und Schnellste Kuh zeigen'), await text());
   await tippe('Carla', '[data-wert=K]'); await tippe('Dora', '[data-wert=X]'); await warte(pult, '2 von 4'); await weiter();
   ok('Auflösung in einem Schritt', (await text()).includes('1 von 2 richtig') && (await pult.innerText('.pill')) === 'Carla' && await warte(handys.Carla, 'Die schnellste Kuh'), await text());

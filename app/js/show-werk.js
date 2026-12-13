@@ -1,15 +1,15 @@
 // Show am Abend: der Ablauf als reine Zustandsmaschine, ohne Oberfläche und ohne Datenbank, damit er sich testen lässt.
 // Ein Schritt nach dem anderen, wie im Entwurf: Runde = Titel, je Frage die Schritte ihrer Art, am Ende „Runde beendet“.
-import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612131606";
+import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612131812";
 
 /** Erster Schritt eines Blocks. */
 export const erster = (b) => (b.type === "runde" ? "intro" : b.type === "sieger" ? "check" : "block");
 /**
- * Rundenschalter aus „Abend vorbereiten“ (Block.settings), Standard jeweils an.
+ * Rundenschalter aus „Abend vorbereiten“ (Block.settings). Standard: zeit aus (Frage und Zeit starten zusammen, Martin 13.12.2026), zwei an.
  * zeit: erst die Frage zeigen, dann mit WEITER die Zeit starten; aus = Frage und Zeit starten zusammen.
  * zwei: erst die Lösung, dann die schnellste Kuh; aus = beides in einem Schritt.
  */
-export const schalter = (b) => ({ zeit: b?.settings?.zeit ?? true, zwei: b?.settings?.zwei ?? true });
+export const schalter = (b) => ({ zeit: b?.settings?.zeit ?? false, zwei: b?.settings?.zwei ?? true });
 /** Erster Schritt einer Frage. b: Block der Runde, zeit: Schalter für genau diese Frage (sonst der der Runde). */
 export const frageStart = (f, b, zeit = schalter(b).zeit) => (f.art === "buzzin" ? "open" : zeit ? "show" : "time");
 /**
@@ -57,7 +57,12 @@ export function gehe(plan, st, patch, { antworten = {}, pidByUid = {}, key = nul
   const neueFrage = patch.bi !== undefined || (patch.qi !== undefined && patch.qi !== st.qi);
   // Eine Frage beginnt (auch Frage 1 nach dem Rundentitel): Schalter je Frage gelten wieder wie die Runde
   if (patch.qi !== undefined || patch.bi !== undefined) { n.zwei = null; n.zeitN = null; }
-  if (neueFrage) { n.pts = STANDARD.punkte; n.speed = STANDARD.schnellste; n.dauer = STANDARD.dauer; n.wertung = null; n.buzz = null; n.zu = false; n.alleGesperrt = false; }
+  // Werte der neuen Frage: Standard, außer Martin hat sie für genau die nächste Frage schon vorab eingestellt (st.vorgabe)
+  if (neueFrage) {
+    const v = patch.bi === undefined && patch.qi === st.qi + 1 ? st.vorgabe || {} : {};
+    n.pts = v.pts ?? STANDARD.punkte; n.speed = v.speed ?? STANDARD.schnellste; n.dauer = v.dauer ?? STANDARD.dauer; n.vorgabe = null;
+    n.wertung = null; n.buzz = null; n.zu = false; n.alleGesperrt = false;
+  }
   // Sperren gelten bis einschließlich der nächsten Frage
   if (neueFrage) for (const [uid, l] of Object.entries(n.locks)) if (patch.bi !== undefined || l.bis < n.qi) delete n.locks[uid];
   if (n.phase === "open" && st.phase !== "open") n.buzzN = (st.buzzN || 0) + 1;

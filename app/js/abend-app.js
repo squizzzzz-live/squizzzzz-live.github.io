@@ -1,11 +1,11 @@
 // Bereich „Abend vorbereiten“ nach dem abgestimmten Entwurf. Rechnen und Speichern: abend-werk.js.
-import { isMac, mac, mediaUrl } from "./mac.js?v=202612131606";
-import { kopf } from "./kopf.js?v=202612131606";
-import { setzeOrdner } from "./ordner.js?v=202612131606";
-import { waehleDatei } from "./dateiwahl.js?v=202612131606";
-import * as H from "./handybilder.js?v=202612131606";
-import * as A from "./abend-werk.js?v=202612131606";
-import { sichererName } from "./fragen-werk.js?v=202612131606";
+import { isMac, mac, mediaUrl } from "./mac.js?v=202612131812";
+import { kopf } from "./kopf.js?v=202612131812";
+import { setzeOrdner } from "./ordner.js?v=202612131812";
+import { waehleDatei } from "./dateiwahl.js?v=202612131812";
+import * as H from "./handybilder.js?v=202612131812";
+import * as A from "./abend-werk.js?v=202612131812";
+import { sichererName } from "./fragen-werk.js?v=202612131812";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -117,8 +117,8 @@ function detail(b) {
     const key = b.mech === "Keypad" || b.mech === "Nearest Wins", set = b.settings || {};
     const tg = (k, label, an, aus, def) => { const on = set[k] ?? def; return `<button type="button" class="tog" data-a="flip" data-v="${k}" data-def="${def ? 1 : ""}" aria-pressed="${on}"><span class="track"><span></span></span><span><b>${label}</b><span class="small muted">${on ? an : aus}</span></span></button>`; };
     const val = (l, v) => `<div class="val"><span><small>Standardeinstellung</small><b>${l}</b></span><b>${v}</b></div>`;
-    extra = `<div class="set"><h3>Einstellungen für diese Runde</h3><p class="small muted">Am Abend je Frage änderbar.</p>${key ? tg("zeit", "Zeit getrennt starten", "Erst die Frage zeigen, dann mit WEITER die Zeit starten", "Frage und Zeit starten nach Abschluss der letzten Frage automatisch", true) + tg("zwei", "Auflösung in zwei Schritten", "Erst die Lösung, dann „die schnellste Kuh war …“", "Lösung und schnellster Spieler erscheinen zusammen", true) : tg("frage", "Frage aufs Handy", "Die Frage steht auch auf den Handys", "Nur Buzzer, die Frage liest misterQ vor", b.medien !== "Film")}
-      ${key ? val("Punkte für richtig", "4 Punkte") + (b.mech === "Keypad" ? val("Speed-Bonus", "4 Punkte") : "") + val("Antwortzeit (Countdown)", "20 s") : val("Punkte für richtig", "4 Punkte") + val("Sperre bei falsch", "Spieler, diese und nächste Frage") + val("Clip beim Buzz", b.medien === "keine" ? "kein Clip" : "pausiert, falsch läuft weiter")}</div>`;
+    extra = `<div class="set"><h3>Einstellungen für diese Runde</h3><p class="small muted">Am Abend je Frage änderbar.</p>${key ? tg("zeit", "Zeit getrennt starten", "Erst die Frage zeigen, dann mit WEITER die Zeit starten", "Frage und Zeit starten zusammen", false) + tg("zwei", "Auflösung in zwei Schritten", "Erst die Lösung, dann „die schnellste Kuh war …“", "Lösung und schnellster Spieler erscheinen zusammen", true) : tg("frage", "Frage aufs Handy", "Die Frage steht auch auf den Handys", "Nur Buzzer, die Frage liest misterQ vor", b.medien !== "Film")}
+      ${key ? val("Punkte für richtig", "4 Punkte") + (b.mech === "Keypad" ? val("Speed-Bonus", "4 Punkte") : "") + val("Antwortzeit (Countdown)", "10 s") : val("Punkte für richtig", "4 Punkte") + val("Sperre bei falsch", "Spieler, diese und nächste Frage") + val("Clip beim Buzz", b.medien === "keine" ? "kein Clip" : "pausiert, falsch läuft weiter")}</div>`;
   } else {
     kind = (b.vorfilm ? "EINLASS" : { film: "FILM", mod: "MODERATION", pause: "PAUSE", sieger: "SIEGERVERKÜNDUNG" }[b.type]) + (b.rahmen ? " · RAHMEN" : "");
     facts = f("Dauer", b.vorfilm ? "vor Beginn" : b.sek ? mmss(b.sek) : `ca. ${b.dur} min`) + f("Leinwand", b.type === "mod" ? "Grundbild" : b.type === "pause" ? "Countdown auf dem Loop" : b.type === "sieger" ? "Siegerfilm des Teams, danach Vorhang zu mit Schlusstext" : b.vorfilm ? "Einlass-Schleife: Willkommen, Teams, QR-Codes, Vollbild, Handy bereit?" : "Film, danach automatisch Grundbild") + f("Handys", b.type === "pause" ? "Countdown, Wappen und Staff" : b.type === "sieger" ? "Siegerwappen ab Timecode, sonst nach dem Film" : b.vorfilm ? "Foyer" : "Wappen und Staff im Wechsel")

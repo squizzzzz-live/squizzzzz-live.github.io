@@ -248,7 +248,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             // Ton ohne Bild: { pfad } (Datei unter SQUIZZZzZ) oder { sprich: "Name" } (Computerstimme)
             if let s = args["sprich"] as? String, !s.isEmpty { leinwand.sprich(String(s.prefix(60))); replyHandler(["ok": true], nil); return }
             guard let p = args["pfad"] as? String, let datei = resolve(p), MediaFile.resolve(p, root: ROOT) != nil else { replyHandler(nil, "Ton nicht gefunden."); return }
-            leinwand.ton(datei); replyHandler(["ok": true], nil)
+            if args["timer"] as? Bool == true { leinwand.timer(datei, ab: (args["ab"] as? NSNumber)?.doubleValue ?? 0) } else { leinwand.ton(datei) }
+            replyHandler(["ok": true], nil)
+
+        case "tonStopp":
+            leinwand.timerStopp(); replyHandler(["ok": true], nil)
 
         case "ordnerZeigen":
             // { path: Ordner unter SQUIZZZzZ } – öffnet ihn im Finder (z. B. Handy-Bilder unter Technik)

@@ -162,3 +162,8 @@ body:has(.sc.dia) { background: #03041f; }
 .lauf span { display: inline-block; padding-left: 100vw; color: var(--o, #ff8c00); font-weight: 900; line-height: 1.1; animation: lauf linear infinite; will-change: transform; }
 @keyframes lauf { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) { .lauf { white-space: normal; text-align: center; } .lauf span { padding-left: 0; animation: none; font-size: 44px !important; } }
+/* Antwort abgeschickt: neutral, verrät nichts (Martin, 13.12.2026) */
+.bigi.weg { background: transparent; border: 3px solid var(--o); color: var(--o); }
+.bigi.weg svg { transform: translate(-2px, 2px); }
+/* Zweiter Schritt der Auflösung: nur die schnellste Kuh, groß in der Mitte */
+.aufl.nurkuh { justify-content: center; } .aufl.nurkuh .schnell { padding: 26px 22px; gap: 8px; } .aufl.nurkuh .schnell b { font-size: 40px; } .aufl.nurkuh .schnell .muted { font-size: 18px; }

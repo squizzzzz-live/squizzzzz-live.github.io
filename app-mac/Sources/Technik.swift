@@ -268,6 +268,15 @@ final class Leinwand: NSObject, WKNavigationDelegate, NSWindowDelegate {
         p.play()
     }
 
+    /// Countdown-Ton (Timer_10): genau einer auf einmal, ab einer Stelle (Sekunden), damit er bei 0 endet; tonStopp beendet ihn.
+    private var timerTon: AVAudioPlayer?
+    func timer(_ datei: URL, ab: Double) {
+        timerTon?.stop(); timerTon = nil
+        guard let p = try? AVAudioPlayer(contentsOf: datei) else { ton(datei); return }
+        p.volume = tonLautstaerke; p.currentTime = max(0, min(ab, p.duration - 0.05)); p.prepareToPlay(); p.play(); timerTon = p
+    }
+    func timerStopp() { timerTon?.stop(); timerTon = nil }
+
     /// Ersatz für fehlende Buzzernamen: die Computerstimme spricht den Namen (deutsche Stimme).
     func sprich(_ text: String) {
         if let p = gesprochen[text] { spiele(p); return }

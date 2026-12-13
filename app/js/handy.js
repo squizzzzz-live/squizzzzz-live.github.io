@@ -1,11 +1,12 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612131606";
-import * as L from "./live.js?v=202612131606";
-import { startRibbons } from "../../js/ribbons.js?v=202612131606";
-import { startLinien } from "./linien.js?v=202612131606";
-import { startFunkeln } from "./funkeln.js?v=202612131606";
-import * as VB from "./vollbild.js?v=202612131606";
+import { auth, db } from "./fb.js?v=202612131812";
+import * as L from "./live.js?v=202612131812";
+import { startRibbons } from "../../js/ribbons.js?v=202612131812";
+import { startLinien } from "./linien.js?v=202612131812";
+import { startBeruehrung } from "./beruehrung.js?v=202612131812";
+import { startFunkeln } from "./funkeln.js?v=202612131812";
+import * as VB from "./vollbild.js?v=202612131812";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -89,6 +90,23 @@ const ich = () => Object.keys(z.claims).find((pid) => z.claims[pid] === z.uid);
 // ---------- Zeichnen ----------
 function seite(inhalt, klasse = "") { return `<div class="sc ${klasse}">${inhalt}</div>`; }
 let wechsel = 0, weichJetzt = false;
+/**
+ * Bildschirm wach halten, solange eine Runde läuft (Titel und Fragen; Martin 13.12.2026): sonst dunkelt das Handy ab
+ * und der erste Tipp weckt es nur auf, statt zu buzzern. In Foyer und Lounge darf es wieder schlafen.
+ * Screen Wake Lock: iOS ab 16.4, Android Chrome; nach dem Zurückkehren in die App neu anfordern.
+ */
+let sperre = null, holt = false;
+async function wachHalten() {
+  if (!("wakeLock" in navigator)) return;
+  const soll = ["titel", "frage"].includes(z.pub?.phase) && document.visibilityState === "visible";
+  if (soll && !sperre && !holt) {
+    holt = true;
+    try { sperre = await navigator.wakeLock.request("screen"); sperre.addEventListener("release", () => { sperre = null; }); } catch { /* abgelehnt, z. B. Stromsparmodus */ }
+    finally { holt = false; }
+    if (!["titel", "frage"].includes(z.pub?.phase)) wachHalten();
+  } else if (!soll && sperre) { const s = sperre; sperre = null; s.release().catch(() => {}); }
+}
+document.addEventListener("visibilitychange", () => wachHalten());
 function male() {
   cancelAnimationFrame(zeitRaf);
   const el = $("#screen"), alt = el.dataset.key;
@@ -116,6 +134,8 @@ function male() {
     if (weich) el.firstElementChild?.classList.add(art === "willk" ? "stufen" : "sanft");
   }
   nach?.();
+  wachHalten();
+  beruehrung.an(z.pub?.phase === "foyer" && !!z.pub.lounge);
   if (z.pub.phase === "frage") { $("#neuversion")?.remove(); intro.ende(); }
 }
 function ansicht() {
@@ -179,6 +199,7 @@ const linien = startLinien({ anzahl: 6 }); linien.zeige(false);
 // Diashow: dasselbe Funkeln wie auf der Leinwand, darüber das Goldbündel, das sich Faden für Faden bildet und wieder auflöst (Funkeln liegt unten)
 // Testweise aus (Martin, 13.12.2026): ohne die Fäden über dem Funkeln. Wieder an: FAEDEN = true.
 const FAEDEN = false;
+const beruehrung = startBeruehrung();   // Lounge: Fäden, wo man den Bildschirm berührt
 const faeden = startLinien({ anzahl: 6, zyklus: { aufbau: 20000, voll: 40000, abbau: 20000, pause: 12000 } }); faeden.zeige(false);
 const funkeln = startFunkeln({ punkte: 220, flecken: 6 });
 // Vollbild-Anleitung: erkennt iPhone oder Android und zeigt nur den passenden Weg. Nicht, wenn die Seite schon als App läuft.
@@ -249,10 +270,15 @@ function frage(kopfz, pid) {
   if (st === "reveal" || st === "fast") {
     const r = p.reveal || {}, nah = q.art === "nearest", ok = nah ? (r.treffer || []).includes(pid) : ant && L.richtig(q.art, r.key, ant.value);
     const icon = !ant ? ["–", "nix"] : ok ? ["✓", "gut"] : ["✗", "schlecht"], titel = !ant ? "Keine Antwort" : nah ? (ok ? "Du warst am nächsten dran!" : "Leider nicht am nächsten") : ok ? "Richtig!" : "Leider falsch";
-    const schnell = st === "fast" ? (p.schnellster ? `<div class="schnell ${p.schnellster.name === z.roster[pid]?.name ? "ich" : ""}"><span class="kick">${nah ? "Am nächsten dran" : "Die schnellste Kuh"}</span><b>${esc(p.schnellster.name)}</b><span>${nah ? "war am nächsten dran und am schnellsten." : "war am schnellsten."}</span>${p.schnellster.team ? `<span class="muted small">${esc(p.schnellster.team)}</span>` : ""}</div>` : `<div class="schnell"><span class="kick">Diesmal</span><b>lag niemand richtig</b></div>`) : "";
-    return { key: `frage-${st}-${id}-${JSON.stringify([ant, r, p.schnellster])}`, html: seite(`${kopfz}${pos}<div class="mitte aufl"><div class="ergebnis"><span class="bigi ${icon[1]}">${icon[0]}</span><h1>${titel}</h1>${ant ? `<p class="muted">Deine Antwort: <b>${esc(L.zeigeAntwort(q, ant.value))}</b></p>` : ""}</div><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p>${schnell}</div>`) };
+    // Schnellste Kuh (Martin, 13.12.2026): „Die schnellste Kuh war“, Name, Team; ohne „war am schnellsten“.
+    // Auflösung in zwei Schritten: im zweiten Schritt nur die Kuh. In einem Schritt: Ergebnis, Lösung und Kuh zusammen.
+    const schnell = st === "fast" ? (p.schnellster ? `<div class="schnell ${p.schnellster.name === z.roster[pid]?.name ? "ich" : ""}"><span class="kick">${nah ? "Am nächsten und am schnellsten war" : "Die schnellste Kuh war"}</span><b>${esc(p.schnellster.name)}</b>${p.schnellster.team ? `<span class="muted">${esc(p.schnellster.team)}</span>` : ""}</div>` : `<div class="schnell"><span class="kick">Diesmal</span><b>lag niemand richtig</b></div>`) : "";
+    const nurKuh = st === "fast" && p.zwei;
+    const ergebnis = `<div class="ergebnis"><span class="bigi ${icon[1]}">${icon[0]}</span><h1>${titel}</h1>${ant ? `<p class="muted">Deine Antwort: <b>${esc(L.zeigeAntwort(q, ant.value))}</b></p>` : ""}</div><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p>`;
+    return { key: `frage-${st}-${id}-${JSON.stringify([ant, r, p.schnellster, nurKuh])}`, html: seite(`${kopfz}${pos}<div class="mitte aufl ${nurKuh ? "nurkuh" : ""}">${nurKuh ? "" : ergebnis}${schnell}</div>`) };
   }
-  if (ant) return { key: `frage-sent-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi gut">✓</span><h1>Antwort ist angekommen</h1><p class="muted">${esc(L.zeigeAntwort(q, ant.value))}</p></div>`) };
+  // Kein grüner Haken (wirkt wie „richtig“, Martin 13.12.2026): neutraler Papierflieger
+  if (ant) return { key: `frage-sent-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi weg" aria-hidden="true"><svg viewBox="0 0 24 24" width="50" height="50" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></span><h1>Antwort ist abgeschickt</h1><p class="muted">${esc(L.zeigeAntwort(q, ant.value))}</p></div>`) };
   if (st === "closed") return { key: `frage-zu-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi nix">⏱</span><h1>Zeit ist um</h1></div>`) };
   const offen = st === "open";
   if (offen && !seit[id]) seit[id] = performance.now();

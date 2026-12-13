@@ -232,3 +232,16 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .abzeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border-bottom: 1px solid var(--l); } .abzeile .line { border-bottom: 0; }
 .abweg { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; color: var(--m, rgba(244,245,255,.72)); } .abweg:hover, .abweg:focus-visible { color: var(--r, #FF6B6B); }
 @media (prefers-reduced-motion: reduce) { .farbwahl > summary::before { transition: none; } }
+/* Antwortliste bei Keypad (Martin, 13.12.2026): Antwort klein unter dem Namen, Punkt richtig/falsch rechts */
+.rang.antworten li > span { display: flex; flex-direction: column; min-width: 0; } .rang.antworten .antw { color: var(--m, rgba(244,245,255,.72)); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rang.antworten li > span .stt { align-self: flex-start; margin: 2px 0 0; }
+.rang.antworten b { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; font-size: 14px; }
+.okp { width: 12px; height: 12px; border-radius: 50%; background: rgba(244,245,255,.3); flex: none; } .okp.g { background: #3DDC8F; } .okp.r { background: #FF6B6B; }
+/* Werte als Felder: anklicken und Zahl eintippen, dazu − und + (Martin, 13.12.2026); Abweichung vom Standard orange */
+.stp .zf { width: 46px; height: 32px; padding: 0 4px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 16px; font-weight: 900; text-align: center; -moz-appearance: textfield; }
+.stp .zf::-webkit-outer-spin-button, .stp .zf::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.stp .zf:hover { border-color: rgba(244,245,255,.25); } .stp .zf:focus { outline: none; border-color: var(--o); background: var(--bg); }
+.stp em { font-style: normal; margin-left: -6px; }
+.stp.anders { box-shadow: inset 0 0 0 2px var(--o); } .stp.anders .zf { color: var(--o); }
+.steuer.naechste { margin-top: -4px; } .nfk { align-self: center; font-size: 14px; font-weight: 800; color: var(--m, rgba(244,245,255,.72)); }
+.weiter .wloes { font-size: 15px; font-weight: 700; opacity: .8; }

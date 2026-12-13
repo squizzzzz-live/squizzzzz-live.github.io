@@ -25,6 +25,7 @@ const mac = async ({ cmd, args: a }) => {
   if (cmd === 'avif') { technik.avif = (technik.avif || 0) + 1; return { data: 'data:image/avif;base64,' + String(a.data).split(',')[1] }; }
   if (cmd === 'toeneVorbereiten') { technik.vorbereitet = a; return { ok: true }; }
   if (cmd === 'ton') { (technik.toene = technik.toene || []).push(a); return { ok: true }; }
+  if (cmd === 'tonStopp') { technik.tonStopp = (technik.tonStopp || 0) + 1; return { ok: true }; }
   if (cmd === 'leinwandSteuer') { (technik.steuer = technik.steuer || []).push(a.was); if (technik.laut === undefined) technik.laut = 1; if (technik.tonLaut === undefined) technik.tonLaut = 1; if (a.was === 'tonLeiser') technik.tonLaut = Math.round(technik.tonLaut * 10 - 1) / 10; if (a.was === 'leiser') technik.laut = Math.round(technik.laut * 10 - 1) / 10; if (a.was === 'lauter') technik.laut = Math.min(1, Math.round(technik.laut * 10 + 1) / 10); return { art: 'zeit', laut: technik.laut, tonLaut: technik.tonLaut }; }
   if (cmd === 'leinwandFilm') { if (!technik.leinwand) throw new Error('Die Leinwand ist nicht offen.'); (technik.filme = technik.filme || []).push(a); return { ok: true }; }
   if (cmd === 'leinwand') { technik.leinwand = a.open ? a : null; technik.oeffnungen += a.open ? 1 : 0; if (a.open && !/^https:\/\/squizzzzz-live\.github\.io\/app\/leinwand\/\?g=/.test(a.url)) throw new Error('Adresse'); return a.open ? { offen: true, name: a.id === 7 ? 'Testbeamer' : 'Testmonitor', eigen: a.id === 7 } : { offen: false }; }
