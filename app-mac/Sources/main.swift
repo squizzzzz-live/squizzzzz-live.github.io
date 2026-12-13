@@ -17,7 +17,6 @@ let ROOT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponen
 // Obsidian-Vault in iCloud. Gelesen werden daraus nur die Steckbriefe SQ-0xx-….md direkt in diesem Ordner.
 let VAULT = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/iCloud~md~obsidian/Documents/SQUIZZZzZ Operating System", isDirectory: true)
 let MAX_NOTE = 1_000_000
-func isSteckbrief(_ name: String) -> Bool { name.range(of: #"^SQ-0\d\d-[^/]*\.md$"#, options: .regularExpression) != nil }
 let APP_VERSION = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"
 // Ordner, in den die App schreibt. Hieß bis Version 1.0.1 „00 Spiele“ und wird beim ersten Start umbenannt.
 let GAMES_NAME = "00 SQUIZZZzZe"
@@ -81,7 +80,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "avif": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurDirekt": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "avif": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurDirekt": true, "notes": true, "umbenennen": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -102,7 +101,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                         let v = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
                         guard v?.isRegularFile == true, (v?.fileSize ?? 0) <= MAX_NOTE else { continue }
                         guard let d = try? Data(contentsOf: f) else { pending.append(n); continue }
-                        notes.append(["name": n, "text": String(decoding: d, as: UTF8.self)])
+                        notes.append(["name": n, "text": String(decoding: d, as: UTF8.self), "sha": Store.sha(d)])
                     }
                     notes.sort { ($0["name"] as! String).localizedStandardCompare($1["name"] as! String) == .orderedAscending }
                     DispatchQueue.main.async { replyHandler(["notes": notes, "pending": pending.sorted()], nil) }
@@ -194,6 +193,19 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "gameUntrash":
             guard let folder = args["folder"] as? String else { replyHandler(nil, "Ordner fehlt."); return }
             onStore(replyHandler) { s in try s.untrash(folder) }
+
+        case "gameRename":
+            guard let von = args["von"] as? String, let nach = args["nach"] as? String else { replyHandler(nil, "Name fehlt."); return }
+            onStore(replyHandler) { s in try s.renameGame(von, nach); return true }
+
+        // Spiel-Notes im Vault (Notes.swift); die Sicherung liegt im Spieleordner
+        case "noteWrite":
+            guard let name = args["name"] as? String, let text = args["text"] as? String, let base = args["base"] as? String else { replyHandler(nil, "Note fehlt."); return }
+            onStore(replyHandler) { s in ["sha": try Notes.write(vault: VAULT, store: s, name: name, text: text, base: base)] }
+
+        case "noteRename":
+            guard let von = args["von"] as? String, let nach = args["nach"] as? String else { replyHandler(nil, "Name fehlt."); return }
+            onStore(replyHandler) { _ in try Notes.rename(vault: VAULT, von: von, nach: nach); return true }
 
         case "gameLabel":
             guard let folder = args["folder"] as? String, let color = args["color"] as? String else { replyHandler(nil, "Ordner oder Farbe fehlt."); return }

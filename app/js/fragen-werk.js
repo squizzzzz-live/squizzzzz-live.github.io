@@ -1,10 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612132353";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612132353";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612132353";
-import { NEU } from "./ordner.js?v=202612132353";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612132353";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612140019";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612140019";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612140019";
+import { NEU } from "./ordner.js?v=202612140019";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612140019";
+import * as N from "./notes-werk.js?v=202612140019";
+import { frontmatter } from "./games.js?v=202612140019";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -123,6 +125,7 @@ export async function uebernehme({ spiel, name, runde, vorschlag, bedarf, deckCl
   for (const m of filme) await legeFilmAn(ordner, m, block.filmVorschlag[m]);
   for (const i of eigene) await legeFrageAn(ordner, nr[i], runde.fragen[i].frage, bedarf[i], filmFuer);
   await gameLabel(ordner, "orange").catch(() => {});
+  await stimmeNote(ordner).catch((e) => { noteMeldungen.push(`Spiel-Note nicht aktualisiert: ${e.message || e}`); });
   await mac("gameFolders", { folder: ordner }).catch(() => {});   // leere Vorlagen-Ordner für Martins Arbeitsdateien
   return pfad;
 }
@@ -140,13 +143,17 @@ export async function neuesDeck({ squizzzzz, neu, name, idee = "", arten = [], z
   if (neu && da) throw new Error("Dieses SQUIZZZzZ gibt es schon.");
   if (da && da !== ordner) throw new Error(`Das SQUIZZZzZ heißt schon „${da}“. Bitte genau so schreiben.`);
   if ((await deckNamen(ordner)).some((x) => norm(x) === norm(deck)) || (await gameRead(pfad))) throw new Error("Dieses Deck gibt es schon.");
-  if (!(await gameRead(`${ordner}/_App/squizzzzz.json`))) await gameWrite(`${ordner}/_App/squizzzzz.json`, { format: FORMAT, name: titel, steckbrief: spielInfo.steckbrief || null, idee: neu ? idee : "", titelbild: null, erklaerfilm: null, tasche: spielInfo.tasche || null, vorschlag: { titelbild: spielInfo.titelbild || null, erklaerfilm: spielInfo.erklaerfilm || null } }, "");
+  // Neues SQUIZZZzZ ohne Steckbrief: Spiel-Note anlegen (Martin, 14.12.2026)
+  let steckbrief = spielInfo.steckbrief || null;
+  if (neu && !steckbrief && !(await gameRead(`${ordner}/_App/squizzzzz.json`))) steckbrief = await legeNoteAn(titel, idee).catch((e) => { noteMeldungen.push(`Spiel-Note nicht angelegt: ${e.message || e}`); return null; });
+  if (!(await gameRead(`${ordner}/_App/squizzzzz.json`))) await gameWrite(`${ordner}/_App/squizzzzz.json`, { format: FORMAT, name: titel, steckbrief, idee: neu ? idee : "", titelbild: null, erklaerfilm: null, tasche: spielInfo.tasche || null, vorschlag: { titelbild: spielInfo.titelbild || null, erklaerfilm: spielInfo.erklaerfilm || null } }, "");
   const filme = clipJeDeck ? await vergebeNummern("M", 1) : [];
   await gameWrite(pfad, { format: FORMAT, name: deck, squizzzzz: ordner, fragen: [], filme, quelle: null, vorschlag: {}, bedarf: {}, filmVorschlag: Object.fromEntries(filme.map((m) => [m, null])), filmFuer: filme[0] || null,
     entwurf: { idee, arten, ziel, braucht, direkt, schritt: direkt ? "bauen" : "sammeln" }, moderation: { anmoderation: "", regeln: "", abmoderation: "" }, arthur: null, freigabe: null, angelegt: jetzt() }, "");
   for (const m of filme) await legeFilmAn(ordner, m, null);
   await gameLabel(ordner, "orange").catch(() => {});
   await mac("gameFolders", { folder: ordner }).catch(() => {});
+  await etikett(ordner);   // auch die Spiel-Note bekommt das neue Deck
   return pfad;
 }
 /** Neue Frage ans Ende des Decks. Erst die Frage, dann der Eintrag im Deck. Liefert die Nummer. */
@@ -538,6 +545,87 @@ async function etikett(spiel) {
     const b = (await alleBloecke()).liste.filter((x) => x.spiel === spiel);
     await gameLabel(spiel, b.length && b.every((x) => x.block.freigabe) ? "gruen" : "orange");
   } catch { /* das Etikett zeigt den Stand nur an */ }
+  await stimmeNote(spiel).catch((e) => { noteMeldungen.push(`Spiel-Note nicht aktualisiert: ${e.message || e}`); });
+}
+
+// ---------- Spiel-Notes im Vault (Martin, 14.12.2026; Textarbeit in notes-werk.js) ----------
+// Geprüfte Decks und SQUIZZZzZe werden in der Note abgehakt, neue SQUIZZZzZe bekommen eine Note, Umbenennen nimmt sie mit.
+// Klappt etwas nicht (Note gerade in Obsidian geändert, alte Mac-App), bleibt die Arbeit in der App trotzdem gespeichert;
+// der Fragenmanager zeigt die Meldung an.
+export const noteMeldungen = [];
+let notesAn = null;
+async function kannNotes() { if (notesAn === null) notesAn = !!(await mac("info").catch(() => ({}))).notes; return notesAn; }
+async function liesNotes() { return (await mac("sqNotes")).notes || []; }
+const schreibeNote = (n, text) => (text === n.text ? null : mac("noteWrite", { name: n.name, text, base: n.sha }));
+
+/** Note eines SQUIZZZzZ mit dem Stand seiner Decks abgleichen: Spalte „Geprüft“, und ob das Ganze geprüft ist. */
+export async function stimmeNote(spiel) {
+  if (!(await kannNotes())) return;
+  const id = (await gameRead(`${spiel}/_App/squizzzzz.json`))?.data.steckbrief; if (!id) return;
+  const notes = await liesNotes(), n = notes.find((x) => x.name.normalize("NFC").startsWith(id + "-")); if (!n) return;
+  const decks = (await alleBloecke()).liste.filter((x) => x.spiel === spiel)
+    .map((x) => ({ datei: x.block.quelle?.datei ? x.block.quelle.datei.split("/").pop() : null, deck: x.block.name, frei: !!x.block.freigabe, am: x.block.freigabe?.am, fragen: x.block.fragen.length }));
+  const r = N.setzeDecks(n.text, decks);
+  await schreibeNote(n, N.setzeGeprueft(r.text, r.alle));
+  const v = notes.find((x) => x.name.normalize("NFC") === N.VERZEICHNIS_NOTE);
+  if (v) await schreibeNote(v, N.verzeichnisGeprueft(v.text, id, r.alle));
+}
+
+/** Neue Note für ein neues SQUIZZZzZ, dazu die Zeile im Verzeichnis. Liefert die Nummer (SQ-0xx). */
+async function legeNoteAn(titel, idee) {
+  if (!(await kannNotes())) return null;
+  const notes = await liesNotes(), id = N.naechsteId(notes.map((x) => x.name.normalize("NFC"))), name = N.notizName(id, titel);
+  await mac("noteWrite", { name, text: N.neueNote(id, titel, { idee }), base: "" });
+  const v = notes.find((x) => x.name.normalize("NFC") === N.VERZEICHNIS_NOTE);
+  if (v) await schreibeNote(v, N.verzeichnisNeu(v.text, id, name, titel)).catch(() => {});
+  return id;
+}
+
+/**
+ * SQUIZZZzZ umbenennen (Martin, 14.12.2026): Ordner, Name in squizzzzz.json und in den Decks, Verweise in den Abenden,
+ * Fragenverzeichnis, dazu die Spiel-Note (Dateiname, Name, Überschrift) und alle Verweise in den anderen Spiel-Notes.
+ * Liefert den neuen Ordnernamen.
+ */
+export async function benenneUm(spiel, neuerName) {
+  const titel = String(neuerName ?? "").normalize("NFC").replace(/\s+/g, " ").trim(), ordner = sichererName(titel);
+  if ((await spiele()).some((x) => x !== spiel && norm(x) === norm(ordner))) throw new Error(`Ein SQUIZZZzZ „${ordner}“ gibt es schon.`);
+  const info = await gameRead(`${spiel}/_App/squizzzzz.json`);
+  if (ordner !== spiel) await mac("gameRename", { von: spiel, nach: ordner });
+  if (info) { const s = await gameRead(`${ordner}/_App/squizzzzz.json`); if (s && s.data.name !== titel) await gameWrite(`${ordner}/_App/squizzzzz.json`, { ...s.data, name: titel }, s.sha); }
+  for (const n of await dateien(`${NEU}/${ordner}/_App/Decks`)) {
+    if (!/\.json$/i.test(n)) continue;
+    const p = `${ordner}/_App/Decks/${n.normalize("NFC")}`, r = await gameRead(p); if (r && r.data.squizzzzz !== ordner) await gameWrite(p, { ...r.data, squizzzzz: ordner }, r.sha);
+  }
+  // Abende: Decks, die es nur in der App gibt, hängen am Pfad („b:<Ordner>/…“); SQUIZZZzZe ohne Note an „X:<Ordner>“
+  if (ordner !== spiel) for (const n of await dateien(`${NEU}/_App/Abende`)) {
+    if (!/\.json$/i.test(n)) continue;
+    const p = `_App/Abende/${n.normalize("NFC")}`, r = await gameRead(p).catch(() => null); if (!r || !Array.isArray(r.data.blocks)) continue;
+    let anders = false;
+    const blocks = r.data.blocks.map((b) => {
+      const x = { ...b };
+      if (typeof x.deckKey === "string" && x.deckKey.normalize("NFC").startsWith(`b:${spiel}/`)) { x.deckKey = `b:${ordner}/` + x.deckKey.normalize("NFC").slice(spiel.length + 3); anders = true; }
+      if (x.game === "X:" + spiel) { x.game = "X:" + ordner; anders = true; }
+      if (b.type === "runde" && b.title === (info?.data.name || spiel) && x.title !== titel) { x.title = titel; anders = true; }
+      return x;
+    });
+    if (anders) await gameWrite(p, { ...r.data, blocks }, r.sha);
+  }
+  await schreibeVerzeichnis().catch(() => {});
+  // Spiel-Note und Verweise darauf
+  const id = info?.data.steckbrief;
+  if (id && (await kannNotes())) {
+    try {
+      const notes = await liesNotes(), n = notes.find((x) => x.name.normalize("NFC").startsWith(id + "-"));
+      if (n) {
+        const alt = n.name.normalize("NFC"), neu = N.notizName(id, titel), altName = String(frontmatter(n.text).name || alt.replace(/^SQ-\d{3}-|\.md$/g, ""));
+        if (neu !== alt) await mac("noteRename", { von: n.name, nach: neu });
+        await schreibeNote({ ...n, name: neu }, N.benenneNote(n.text, id, titel));
+        for (const x of notes) if (x !== n) await schreibeNote(x, N.ersetzeVerweise(x.text, alt, neu, altName, titel));
+      }
+    } catch (e) { noteMeldungen.push(`Der Ordner ist umbenannt, die Spiel-Note aber nicht: ${e.message || e}`); }
+  }
+  await etikett(ordner);
+  return ordner;
 }
 
 /** Liste aller Fragen neu aus den Fragendateien bauen. */

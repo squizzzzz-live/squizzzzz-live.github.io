@@ -1,11 +1,11 @@
 // Bereich „Abend vorbereiten“ nach dem abgestimmten Entwurf. Rechnen und Speichern: abend-werk.js.
-import { isMac, mac, mediaUrl } from "./mac.js?v=202612132353";
-import { kopf } from "./kopf.js?v=202612132353";
-import { setzeOrdner } from "./ordner.js?v=202612132353";
-import { waehleDatei } from "./dateiwahl.js?v=202612132353";
-import * as H from "./handybilder.js?v=202612132353";
-import * as A from "./abend-werk.js?v=202612132353";
-import { sichererName } from "./fragen-werk.js?v=202612132353";
+import { isMac, mac, mediaUrl } from "./mac.js?v=202612140019";
+import { kopf } from "./kopf.js?v=202612140019";
+import { setzeOrdner } from "./ordner.js?v=202612140019";
+import { waehleDatei } from "./dateiwahl.js?v=202612140019";
+import * as H from "./handybilder.js?v=202612140019";
+import * as A from "./abend-werk.js?v=202612140019";
+import { sichererName } from "./fragen-werk.js?v=202612140019";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

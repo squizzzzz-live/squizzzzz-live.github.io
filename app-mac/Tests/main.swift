@@ -260,5 +260,31 @@ do {
     for x in ["../x.json", "a/b.json", ".x.json", "x.txt", ""] { fails("Ergebnisname \(x)") { _ = try s.writeArthurResult(x, data: Data(json(1).utf8)) } }
     fails("Ergebnis kein JSON") { _ = try s.writeArthurResult("y.json", data: Data("[1]".utf8)) }
 }
+// SQUIZZZzZ umbenennen und Spiel-Notes schreiben (14.12.2026)
+do {
+    let fm = FileManager.default, root = fresh(), s = Store(root: root)
+    _ = try s.write("Alt/_App/squizzzzz.json", text: json(1), base: "")
+    _ = try s.write("Alt/_App/squizzzzz.json", text: json(2), base: try s.read("Alt/_App/squizzzzz.json")!.sha)
+    try s.renameGame("Alt", "Neu Name")
+    check("Ordner umbenannt", try s.read("Neu Name/_App/squizzzzz.json")?.text == json(2) && !fm.fileExists(atPath: root.appendingPathComponent("Alt").path))
+    check("Fassungen ziehen mit", try s.versions("Neu Name/_App/squizzzzz.json").count == 1)
+    _ = try s.write("Zwei/_App/x.json", text: json(1), base: "")
+    fails("nie über vorhandenen") { try s.renameGame("Zwei", "Neu Name") }
+    try s.renameGame("Zwei", "zwei"); check("nur Schreibweise", fm.fileExists(atPath: root.appendingPathComponent("zwei/_App/x.json").path))
+    for (a, b) in [("_App", "X"), ("Zwei", "_X"), ("Fehlt", "Y"), ("../a", "b"), ("Neu Name", "a/b"), ("Neu Name", "")] { fails("Umbenennen \(a) → \(b)") { try s.renameGame(a, b) } }
+    let vault = fresh(); try fm.createDirectory(at: vault, withIntermediateDirectories: true)
+    check("Note neu", try Notes.write(vault: vault, store: s, name: "SQ-046-Test.md", text: "eins", base: "") == Store.sha(Data("eins".utf8)))
+    fails("Note gibt es schon") { _ = try Notes.write(vault: vault, store: s, name: "SQ-046-Test.md", text: "x", base: "") }
+    fails("Note veraltet") { _ = try Notes.write(vault: vault, store: s, name: "SQ-046-Test.md", text: "x", base: "falsch") }
+    _ = try Notes.write(vault: vault, store: s, name: "SQ-046-Test.md", text: "zwei", base: Store.sha(Data("eins".utf8)))
+    let sich = (try? fm.contentsOfDirectory(atPath: root.appendingPathComponent("_App/Versionen/_Notes/SQ-046-Test.md").path)) ?? []
+    check("Note geändert, alte gesichert", (try? String(contentsOf: vault.appendingPathComponent("SQ-046-Test.md"), encoding: .utf8)) == "zwei" && sich.count == 1)
+    for x in ["CH-008 Arthur.md", "SQ-46-x.md", "SQ-046-x.txt", "../SQ-046-x.md", "a/SQ-046-x.md", ".SQ-046-x.md"] { fails("Note \(x)") { _ = try Notes.write(vault: vault, store: s, name: x, text: "x", base: "") } }
+    try Notes.rename(vault: vault, von: "SQ-046-Test.md", nach: "SQ-046-Neu.md")
+    check("Note umbenannt", fm.fileExists(atPath: vault.appendingPathComponent("SQ-046-Neu.md").path) && !fm.fileExists(atPath: vault.appendingPathComponent("SQ-046-Test.md").path))
+    _ = try Notes.write(vault: vault, store: s, name: "SQ-047-B.md", text: "b", base: "")
+    fails("Note nie über vorhandene") { try Notes.rename(vault: vault, von: "SQ-046-Neu.md", nach: "SQ-047-B.md") }
+    fails("Note umbenennen nach außen") { try Notes.rename(vault: vault, von: "SQ-046-Neu.md", nach: "CH-1.md") }
+}
 print("\(n) Prüfungen, \(bad) Fehler")
 exit(bad == 0 ? 0 : 1)

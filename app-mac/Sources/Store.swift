@@ -418,6 +418,38 @@ final class Store {
         return .written(sha: sha)
     }
 
+    /// SQUIZZZzZ umbenennen (Martin, 14.12.2026): Spielordner „von“ → „nach“ in einem Zug, nie über einen vorhandenen.
+    /// Die früheren Fassungen unter „_App/Versionen/<von>“ ziehen mit um. Die Dateien darin passt die Seite danach an.
+    func renameGame(_ von: String, _ nach: String) throws {
+        let a = try Store.names(von + "/x"), b = try Store.names(nach + "/x")
+        guard a.count == 2, b.count == 2, !a[0].hasPrefix("_"), !b[0].hasPrefix("_") else { throw StoreError("Nur Spielordner lassen sich umbenennen.") }
+        try locked {
+            let alt = root.appendingPathComponent(a[0], isDirectory: true), neu = root.appendingPathComponent(b[0], isDirectory: true)
+            guard type(alt) == .typeDirectory else { throw StoreError("Den Ordner „\(a[0])“ gibt es nicht.") }
+            // Nur Groß-/Kleinschreibung anders: über einen Zwischennamen, sonst hält das Dateisystem es für denselben Ordner
+            if a[0].lowercased() == b[0].lowercased() {
+                let zw = root.appendingPathComponent(".umbenennen-\(UUID().uuidString)", isDirectory: true)
+                guard renamex_np(alt.path, zw.path, UInt32(RENAME_EXCL)) == 0 else { throw posix("Umbenennen fehlgeschlagen") }
+                guard renamex_np(zw.path, neu.path, UInt32(RENAME_EXCL)) == 0 else { _ = renamex_np(zw.path, alt.path, UInt32(RENAME_EXCL)); throw posix("Umbenennen fehlgeschlagen") }
+            } else {
+                guard type(neu) == nil else { throw StoreError("Einen Ordner „\(b[0])“ gibt es schon.") }
+                guard renamex_np(alt.path, neu.path, UInt32(RENAME_EXCL)) == 0 else { throw posix("Umbenennen fehlgeschlagen") }
+            }
+            let vAlt = root.appendingPathComponent(Store.versionsDir, isDirectory: true).appendingPathComponent(a[0], isDirectory: true)
+            let vNeu = root.appendingPathComponent(Store.versionsDir, isDirectory: true).appendingPathComponent(b[0], isDirectory: true)
+            if type(vAlt) == .typeDirectory, type(vNeu) == nil { _ = renamex_np(vAlt.path, vNeu.path, UInt32(RENAME_EXCL)) }
+        }
+    }
+
+    /// Sicherung einer Spiel-Note vor dem Überschreiben: „_App/Versionen/_Notes/<Note>/<Zeit>-<Prüfsumme>.md“.
+    func keepNote(_ name: String, _ data: Data) throws {
+        let parts = try Store.names("_App/Versionen/_Notes/\(name)/\(Store.stamp.string(from: Date()))-\(Store.sha(data).prefix(8)).md")
+        try locked {
+            let u = try locate(parts, create: true)
+            if type(u) == nil { try atomicWrite(data, to: u) }
+        }
+    }
+
     /// Finder-Etikett eines Spielordners: „orange“ = in Arbeit, „gruen“ = geprüft, "" = keins.
     func label(_ folder: String, _ color: String) throws {
         let parts = try Store.names(folder + "/x")

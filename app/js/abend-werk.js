@@ -1,8 +1,8 @@
 // Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_App/Abende“.
-import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612132353";
-import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612132353";
-import { alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612132353";
-import { NEU } from "./ordner.js?v=202612132353";
+import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612140019";
+import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612140019";
+import { alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612140019";
+import { NEU } from "./ordner.js?v=202612140019";
 
 export const FORMAT = 1;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;
@@ -80,7 +80,8 @@ export async function katalog() {
   const spiele = games.map((g) => {
     const meine = liste.filter((x) => nfc(x.block.squizzzzz) === nfc(sichererName(g.name)) || (g.ordner && x.block.quelle && nfc(x.block.quelle.datei).startsWith(nfc(g.ordner) + "/"))), benutzt = new Set();
     const decks = g.decks.filter((d) => d.datei && !weg.some((q) => g.ordner && q.startsWith(nfc(g.ordner) + "/") && q.split("/").pop() === nfc(d.datei))).map((d) => {
-      const b = meine.find((x) => x.block.quelle && nfc(x.block.quelle.datei).split("/").pop() === nfc(d.datei)); if (b) benutzt.add(b.pfad);
+      // Decks aus der App stehen in der Note mit Datei „App“ (seit 14.12.2026): Zuordnung über den Decknamen
+      const b = meine.find((x) => (x.block.quelle && nfc(x.block.quelle.datei).split("/").pop() === nfc(d.datei)) || (!x.block.quelle && d.datei === "App" && nfc(x.block.name) === nfc(d.deck))); if (b) benutzt.add(b.pfad);
       const fragen = b ? b.block.fragen.length : d.fragen || 0, mech = d.mechanik || g.mechanik[0] || "";
       return { key: "d:" + d.nr, nr: d.nr, label: deckLabel(g, d) || "Deck " + d.nr, datei: d.datei, block: b?.pfad || null, frei: !!b?.block.freigabe, fragen, mech, arten: d.fragearten || "", dur: minuten(g, fragen) };
     });

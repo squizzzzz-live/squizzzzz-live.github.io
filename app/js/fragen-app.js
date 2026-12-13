@@ -1,13 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612132353";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612132353";
-import { kopf } from "./kopf.js?v=202612132353";
-import { findeRunden } from "./fragen-ablage.js?v=202612132353";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612132353";
-import { setzeOrdner } from "./ordner.js?v=202612132353";
-import { waehleDatei } from "./dateiwahl.js?v=202612132353";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612132353";
-import * as W from "./fragen-werk.js?v=202612132353";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612140019";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612140019";
+import { kopf } from "./kopf.js?v=202612140019";
+import { findeRunden } from "./fragen-ablage.js?v=202612140019";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612140019";
+import { setzeOrdner } from "./ordner.js?v=202612140019";
+import { waehleDatei } from "./dateiwahl.js?v=202612140019";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612140019";
+import * as W from "./fragen-werk.js?v=202612140019";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -31,6 +31,8 @@ async function tue(text, work) {
     s.fehler = e.message || String(e);
     if (e.code === "konflikt" && s.werk) { try { s.werk = await W.oeffne(s.werk.pfad); s.edit = null; s.rolle = null; s.fehler = "Die Datei wurde inzwischen an anderer Stelle geändert. Ich habe den aktuellen Stand geladen, bitte noch einmal."; } catch {} }
   }
+  // Meldungen vom Abgleich der Spiel-Notes: die Arbeit in der App ist gespeichert, nur die Note nicht
+  if (W.noteMeldungen.length) { s.fehler = [s.fehler, ...new Set(W.noteMeldungen.splice(0))].filter(Boolean).join("\n"); }
   ende = false; s.busy = ""; zeichne();
 }
 
@@ -42,7 +44,7 @@ async function ladeStart() {
   if (!info.rootFound) throw new Error("Der Ordner SQUIZZZzZ auf dem Schreibtisch wurde nicht gefunden.");
   s.taschen = taschen(parseGames((await mac("sqNotes").catch(() => ({ notes: [] }))).notes).games);
   const { liste, fehler } = await W.alleBloecke();
-  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurDirekt = !!info.arthurDirekt; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
+  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurDirekt = !!info.arthurDirekt; s.kannUmbenennen = !!info.umbenennen; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
 }
 async function ladeAuswahl() {
   const [{ dateien, fehler }, notes] = [await findeRunden((n) => { const el = document.getElementById("busy"); if (el) el.textContent = `Suche Rundendateien … ${n}`; }), await mac("sqNotes").catch(() => ({ notes: [] }))];
@@ -112,7 +114,7 @@ function werk(oben) {
   const T = s.folge && ["check", "bauen"].includes(s.schritt) ? ["Reihenfolge der Fragen", "Mischen, ziehen oder beides. Die Nummern der Fragen und ihre Freigabe bleiben."] : { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Arthur prüft Lösungen, Schreibweisen und Fakten. Ändern und freigeben bleibt bei Dir. Du kannst den Schritt auch überspringen."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
   const schritte = `<nav class="steps" aria-label="Schritte">${F.map(([, n], k) => `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
   const inhalt = s.folge && ["check", "bauen"].includes(s.schritt) ? liste(false) + `<div class="row"><button type="button" class="prim big" data-a="folgefertig">Fertig</button></div>` : { idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, material: material, arthur: arthurTeil, check: check, release: release }[s.schritt]();
-  return `${schritte}<main class="mid"><div><h1>${T[0]}</h1>${wer ? `<dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(wer[0])}</dd><dt>Deck</dt><dd>${esc(wer[1])}</dd></dl>` : ""}<span class="help">${T[1]}</span></div>${oben}${inhalt}</main>${fuss()}`;
+  return `${schritte}<main class="mid"><div><h1>${T[0]}</h1>${wer ? `<dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(wer[0])}${s.werk && s.kannUmbenennen ? ` <button type="button" class="quiet rim klein" data-a="umbenennen" title="SQUIZZZzZ umbenennen: Ordner, Decks und Spiel-Note">Umbenennen</button>` : ""}</dd><dt>Deck</dt><dd>${esc(wer[1])}</dd></dl>` : ""}<span class="help">${T[1]}</span></div>${oben}${inhalt}</main>${fuss()}`;
 }
 function fuss() {
   const w = s.werk, nFrei = w ? w.block.fragen.filter((nr) => W.frei(w.fragen.get(nr).f, w)).length : 0;
@@ -339,6 +341,18 @@ function release() {
 const A = {
   // Neu einlesen (Martin, 13.12.2026): Ordner und Dateien frisch lesen, z. B. nach einem ausgetauschten Titelbild.
   // Eingaben werden vorher gesichert; Bilder und Filme liefert die Mac-App ohnehin ungespeichert (no-store).
+  // SQUIZZZzZ umbenennen (Martin, 14.12.2026): Ordner, Decks, Abende, Fragenverzeichnis und Spiel-Note
+  umbenennen: () => {
+    const alt = s.werk.spielInfo.name || s.werk.spiel, neu = prompt(`Neuer Name für „${alt}“?\nOrdner, Decks und Spiel-Note werden mit umbenannt.`, alt);
+    if (neu == null || !neu.trim() || neu.trim() === alt) return;
+    if (inArbeit()) liesFelder();
+    return tue("Benenne um …", async () => {
+      if (inArbeit()) await sichern();
+      const von = s.werk.spiel, ordner = await W.benenneUm(von, neu), datei = s.werk.pfad.split("/").pop();
+      s.werk = await W.oeffne(`${ordner}/_App/Decks/${datei}`); s.bloecke = (await W.alleBloecke()).liste;
+      s.hinweis = `Umbenannt in „${s.werk.spielInfo.name}“.`;
+    });
+  },
   neulesen: () => { if (inArbeit()) liesFelder(); return tue("Lese neu ein …", async () => {
     if (inArbeit()) await sichern();
     if (s.werk) { s.werk = await W.oeffne(s.werk.pfad); const weg = await W.pruefeDateien(s.werk); if (weg.length) s.hinweis = "Diese Dateien musst Du neu bestätigen:\n" + weg.join("\n"); s.rolle = null; }
