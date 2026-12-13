@@ -25,6 +25,8 @@ schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TES
   { id: 'f0', sec: 'start', type: 'film', title: 'Einlass', sub: 'Leinwand-Schleife bis zum Start', dur: 0, rahmen: true, vorfilm: true },
   { id: 'f1', sec: 'start', type: 'film', title: 'Start the Show', sub: 'Anfangstrailer', dur: 3, rahmen: true, datei: '01 Trailer/12 Intermezzo/Sparkling Blue Background.mp4' },
   { id: 'r1', sec: 'h1', type: 'runde', game: 'X:' + SP, deckKey: 'b:' + DECK, title: SP, deck: 'Deck 1', mech: 'Keypad', dur: 10, settings: { zeit: true } },   // Zeit getrennt (Standard ist seit 13.12.2026 zusammen)
+  { id: 'p0', sec: 'pause', type: 'film', title: 'Film Pause: Jovis tanzt', sub: 'Ankündigung der Pause', dur: 1, rahmen: true, datei: '01 Trailer/12 Intermezzo/Sparkling Blue Background.mp4' },
+  { id: 'p1', sec: 'pause', type: 'pause', title: 'Pause', sub: 'Pause für alle', dur: 0.1, rahmen: true },
   { id: 's1', sec: 'finale', type: 'sieger', title: 'Siegerverkündung', sub: '', dur: 5, rahmen: true },
 ] });
 const ABEND = '_App/Abende/Testabend.json';
@@ -137,6 +139,7 @@ function pngBuehne(w, h) {
   ok('Leinwand: fünf Szenen mit Logo, Spielcode, Vollbild-Anleitung und Q', (await lw.locator('.szene').count()) === 7 && (await lw.innerText('.szene.teams')).includes('Team Blau') && !(await lw.innerText('.szene.teams')).includes('Anna') && (await lw.innerText('.szene.handy')).includes('Akku geladen?') && (await lw.innerText('.szene.handy')).includes('Namensliste') && (await lw.innerText('.szene.vollbild')).includes('Zu Home-Bildschirm hinzufügen') && (await lw.innerText('.szene.vollbild')).includes('Installieren und Verknüpfung erstellen') && (await lw.locator('.szene .logo').count()) === 1 && (await lw.locator('.szene.q .goldq').count()) === 1 && (await lw.innerText('.szene.spiel')).includes('TEST') && !(await lw.innerText('.szene.spiel')).includes('Zum Spiel'));
   { const p = (await db()).public; ok('WLAN nur für die Leinwand', p.leinwand?.wlan?.pass === 'ge;heim' && !p.foyer?.wlan && p.leinwand.vorfilm === true, JSON.stringify(p.leinwand)); }
   for (const [n, ms] of [['willkommen', 1000], ['teams', 10000], ['wlan', 22000], ['spiel', 34000], ['vollbild', 49000], ['handy', 69000], ['q', 80000]]) { await lw.evaluate((ms) => { Date.now = () => 86000 * 1000 + ms; }, ms); await lw.waitForTimeout(5000); await lw.screenshot({ path: `${__dirname}/shots/leinwand-${n}.png` }); }
+  await lw.evaluate(() => { Date.now = () => Math.round(performance.timeOrigin + performance.now()); });   // echte Uhr wieder (Pausen-Countdown)
   // Handy erkennt iPhone (Safari 26 und 17) und Android (Chrome) und zeigt vor der Namenswahl nur den passenden Weg ins Vollbild
   for (const [wer, ua, muss, nicht] of [
     ['ios26', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', ['ein iPhone hast', 'Seitenmenü', 'Als Web-App öffnen'], 'Installieren'],
@@ -377,7 +380,16 @@ function pngBuehne(w, h) {
   { const d = await db(); const b = Object.values(d.bilder || {}); ok('Bilder in der Datenbank als AVIF (über die Mac-App)', b.length > 0 && b.every((x) => String(x).startsWith('data:image/avif')) && (d.public.dia || []).some((x) => x.frei) && M.technik.avif > 0, JSON.stringify({ n: b.length, art: b.map((x) => String(x).slice(0, 16)), dia: d.public.dia })); }
   await handys.Anna.waitForTimeout(1800); if (process.env.BUEHNE) await handys.Anna.waitForFunction(() => document.querySelector('img.tvoll.buehne')?.naturalHeight > 500, null, { timeout: 45000 }).catch(() => {}), await handys.Anna.waitForTimeout(1800); await shot(handys.Anna, 'handy-buehne');
     await handys.Anna.waitForTimeout(2500); await shot(handys.Anna, '8b-diashow-funkeln'); }
-  await weiter(); ok('Sieger im Pult', (await text()).includes('Siegerteam: Team Blau') && (await text()).includes('14,5'), await text());
+  // Pause (Martin, 14.12.2026): nach Jovis' Film von selbst zum Pausenblock; Leinwand: Logo hoch, „Wir machen Pause“, Countdown aus dem Abend
+  M.technik.filme = []; await weiter(); ok('Pausenfilm an die Leinwand', M.technik.filme.length === 1, JSON.stringify(M.technik.filme));
+  await pult.evaluate((id) => { dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'laeuft', id } })); dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })); }, M.technik.filme[0].id); await pult.waitForTimeout(400);
+  { const p = (await db()).public.leinwand || {}; ok('Pause: nach dem Film von selbst, Countdown aus dem Abend', (await text()).includes('Countdown auf der Leinwand bis') && p.pause?.bis > Date.now() + 3000 && p.pause.bis < Date.now() + 6500, JSON.stringify(p)); }
+  ok('Pause: Leinwand zeigt Text und Countdown', await lw.waitForFunction(() => { const g = document.querySelector('.szene.grund.an.pause'); return g && g.querySelector('.ptext').textContent === 'Wir machen Pause' && /^00:0[1-6]$/.test(g.querySelector('.puhr').textContent); }, null, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
+  await lw.waitForTimeout(2600); await shot(lw, '9-pause');
+  ok('Pause um: „Gleich geht\'s weiter“, Uhr weg', await lw.waitForFunction(() => { const g = document.querySelector('.szene.grund.pause.um'); return g && g.querySelector('.ptext').textContent === "Gleich geht’s weiter" && g.querySelector('.puhr').textContent === ''; }, null, { timeout: 9000 }).then(() => true, () => false), await lw.innerText('body'));
+  await shot(lw, '9b-pause-um');
+  await weiter(); ok('nach der Pause: Leinwand wieder ohne Pausentext', await lw.waitForFunction(() => !document.querySelector('.szene.grund.pause'), null, { timeout: 5000 }).then(() => true, () => false));
+  ok('Sieger im Pult', (await text()).includes('Siegerteam: Team Blau') && (await text()).includes('14,5'), await text());
   ok('Handys verraten nichts', !/14,5|Sieger/.test(await text(handys.Anna)), await text(handys.Anna));
   await shot(pult, '4-sieger');
   await weiter(); ok('Ende', await warte(handys.Ben, 'Danke fürs Mitspielen'));

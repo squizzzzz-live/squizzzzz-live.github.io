@@ -2,11 +2,11 @@
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
 // Filme spielt die Mac-App selbst als Ebene über diesem Fenster (Pult → Mac-App → AVPlayer).
-import { auth, db, HANDY_URL } from "./fb.js?v=202612140019";
-import * as L from "./live.js?v=202612140019";
-import { startLinien } from "./linien.js?v=202612140019";
-import { startFunkeln } from "./funkeln.js?v=202612140019";
-import * as VB from "./vollbild.js?v=202612140019";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612140035";
+import * as L from "./live.js?v=202612140035";
+import { startLinien } from "./linien.js?v=202612140035";
+import { startFunkeln } from "./funkeln.js?v=202612140035";
+import * as VB from "./vollbild.js?v=202612140035";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -68,7 +68,21 @@ function teamReihe() {
  * Auch beim Rundentitel und während der Fragen kein „Gleich kommt …“ mehr (Martin 12.12.2026): Lissis Erklärfilm
  * kündigt die Runde an, sonst bleibt die Leinwand ruhig.
  */
-function grundbild() { return [["grund", LOGO], ["jetzt", `<span class="kick">Jetzt kommt</span><span class="titel"></span>`], ["spiel", mitspielen()]]; }
+// Pause (Martin, 14.12.2026): das Logo rutscht ein Stück hoch, darunter „Wir machen Pause“ und der Countdown aus dem
+// Abend (Pausenblock, Minuten). Bei 00:00 verschwinden Text und Uhr, dafür steht „Gleich geht's weiter“.
+const PAUSE = `<div class="pausebox" aria-live="polite"><span class="ptext"></span><span class="puhr"></span></div>`;
+const uhr = (ms) => { const s = Math.ceil(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+function pauseZeigen(p) {
+  const g = lw.querySelector(".szene.grund"); if (!g) return;
+  g.classList.toggle("pause", !!p);
+  if (!p) return;
+  const rest = p.bis - Date.now(), um = rest <= 0, t = g.querySelector(".ptext"), u = g.querySelector(".puhr");
+  const text = um ? "Gleich geht’s weiter" : "Wir machen Pause", zeit = um ? "" : uhr(rest);
+  if (t.textContent !== text) t.textContent = text;
+  if (u.textContent !== zeit) u.textContent = zeit;
+  g.classList.toggle("um", um);
+}
+function grundbild() { return [["grund", `<div class="hebe">${LOGO}</div>${PAUSE}`], ["jetzt", `<span class="kick">Jetzt kommt</span><span class="titel"></span>`], ["spiel", mitspielen()]]; }
 function male() {
   if (!code) { if (!lw.querySelector(".start")) lw.innerHTML = `<div class="start"><form>${WORT}<label>Spielcode <input name="g" autocomplete="off" autocapitalize="characters" maxlength="8"></label><button>Leinwand starten</button></form></div>`; return; }
   const vf = !pub.phase || pub.leinwand?.vorfilm, sz = vf ? vorfilm() : grundbild(), jetzt = !vf && pub.leinwand?.jetzt;
@@ -81,8 +95,9 @@ function male() {
   if (key !== gemalt) { gemalt = key; lw.innerHTML = sz.map(([n, h], i) => `<section class="szene ${n}" data-i="${i}">${h}</section>`).join(""); }
   if (jetzt) { const t = lw.querySelector(".szene.jetzt .titel"); if (t && t.textContent !== jetzt) t.textContent = jetzt; }
   for (const el of lw.querySelectorAll(".szene")) el.classList.toggle("an", +el.dataset.i === an);
+  pauseZeigen(!vf && !jetzt && pub.leinwand?.pause?.bis ? pub.leinwand.pause : null);
 }
-setInterval(male, 500);
+setInterval(male, 250);
 
 if (code) onAuthStateChanged(auth, (u) => {
   if (!u) { signInAnonymously(auth).catch(() => {}); return; }

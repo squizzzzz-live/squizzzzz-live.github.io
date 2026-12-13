@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612140019";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612140019";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612140019";
-import { NEU } from "./ordner.js?v=202612140019";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612140019";
-import * as N from "./notes-werk.js?v=202612140019";
-import { frontmatter } from "./games.js?v=202612140019";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612140035";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612140035";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612140035";
+import { NEU } from "./ordner.js?v=202612140035";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612140035";
+import * as N from "./notes-werk.js?v=202612140035";
+import { frontmatter } from "./games.js?v=202612140035";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)

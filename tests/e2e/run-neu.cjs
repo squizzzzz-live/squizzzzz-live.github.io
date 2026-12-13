@@ -1,6 +1,8 @@
 // Fragenmanager: neues Deck entwickeln, für ein neues und für ein vorhandenes SQUIZZZzZ. Nur Platzhalter, keine Quizinhalte.
 const V_ = require('fs').readFileSync(__dirname + '/.work/app/index.html', 'utf8').match(/sqz-build" content="(\d+)/)[1];
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), M = require('./mac-fake.cjs'), { ok, NEU, echt } = M, B = 'http://localhost:8770';
+// Der Test braucht ein Deck, das noch nicht übernommen ist: Dalli „Promis“ aus der Fragensammlung (in der echten Note seit 14.12.2026 durch „Prominent!“ ersetzt)
+{ const f = fs.readdirSync(M.VK).find((n) => n.startsWith('SQ-001-')); if (f) fs.writeFileSync(M.VK + '/' + f, fs.readFileSync(M.VK + '/' + f, 'utf8').replace(/^\|\s*3\s*\|\s*Prominent!.*$/m, '| 3 | Promis | `00_DalliSQUIZZZzZ_03.sqb` | 13 | 22 | – | Test |')); }
 (async () => {
   const mj = __dirname + '/.work/app/js/mac.js'; fs.writeFileSync(mj, fs.readFileSync(mj, 'utf8').replace('"sqz-media://datei/"', '"/__media/"'));
   const br = await chromium.launch(), page = await (await br.newContext({ viewport: { width: 1440, height: 1000 } })).newPage(), errs = [];
