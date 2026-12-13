@@ -1,11 +1,11 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612131530";
-import * as L from "./live.js?v=202612131530";
-import { startRibbons } from "../../js/ribbons.js?v=202612131530";
-import { startLinien } from "./linien.js?v=202612131530";
-import { startFunkeln } from "./funkeln.js?v=202612131530";
-import * as VB from "./vollbild.js?v=202612131530";
+import { auth, db } from "./fb.js?v=202612131537";
+import * as L from "./live.js?v=202612131537";
+import { startRibbons } from "../../js/ribbons.js?v=202612131537";
+import { startLinien } from "./linien.js?v=202612131537";
+import { startFunkeln } from "./funkeln.js?v=202612131537";
+import * as VB from "./vollbild.js?v=202612131537";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -133,7 +133,7 @@ function ansicht() {
   if (p.phase === "titel") { const tb = titelbild(p); return { key: "titel" + p.runde?.titel + (tb ? "-bild" : ""), html: tb ? seite(`<img class="tvoll" src="${tb}" alt="${esc(p.runde?.titel)}">`, "titelvoll") : seite(`${kopfz}<div class="mitte"><span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p></div>`) }; }
   if (p.phase === "ende") return { key: "ende", html: seite(`${kopfz}<div class="mitte"><h1 class="gross">Danke fürs Mitspielen!</h1><p class="muted">Bis zum nächsten SQUIZZZzZ.</p></div>`) };
   // Lounge (zwischen den Runden): Lauftext aus Technik ersetzt die Bilder, sonst die Diashow
-  if (p.dia?.length && z.lauftext) return lauftext(z.lauftext);
+  if ((p.lounge || p.dia?.length) && z.lauftext) return lauftext(z.lauftext);
   if (p.dia?.length) { const d = diashow(p); if (d) return d; }
   return foyer(kopfz, me, tm);
 }

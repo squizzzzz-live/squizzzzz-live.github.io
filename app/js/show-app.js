@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612131530";
-import { kopf } from "./kopf.js?v=202612131530";
-import { setzeOrdner } from "./ordner.js?v=202612131530";
-import * as A from "./abend-werk.js?v=202612131530";
-import * as S from "./spieler-werk.js?v=202612131530";
-import * as H from "./handybilder.js?v=202612131530";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612131530";
-import * as L from "./live.js?v=202612131530";
-import * as W from "./show-werk.js?v=202612131530";
-import * as T from "./technik-werk.js?v=202612131530";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612131530";
+import { isMac, mac, readBlob } from "./mac.js?v=202612131537";
+import { kopf } from "./kopf.js?v=202612131537";
+import { setzeOrdner } from "./ordner.js?v=202612131537";
+import * as A from "./abend-werk.js?v=202612131537";
+import * as S from "./spieler-werk.js?v=202612131537";
+import * as H from "./handybilder.js?v=202612131537";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612131537";
+import * as L from "./live.js?v=202612131537";
+import * as W from "./show-werk.js?v=202612131537";
+import * as T from "./technik-werk.js?v=202612131537";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612131537";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -159,8 +159,9 @@ function inhaltHash(b) { let h = 2166136261; for (let i = 0; i < b.length; i++) 
 let avifGeht = true;
 async function alsAvif(png) {
   if (!avifGeht || !isMac()) return null;
-  try { const r = await mac("avif", { data: png, q: 0.7 }); if (r?.data?.startsWith("data:image/avif")) return r.data; } catch { /* alte Mac-App */ }
-  avifGeht = false; return null;
+  try { const r = await mac("avif", { data: png, q: 0.7 }); if (r?.data?.startsWith("data:image/avif")) return r.data; }
+  catch (e) { if (/Unbekannter Befehl/.test(String(e?.message || e))) avifGeht = false; }   // nur eine alte Mac-App schaltet AVIF ab; ein einzelnes Problembild nicht
+  return null;
 }
 /**
  * Bild für die Handys verkleinern: höchstens 900 px (Titelbild 1600 px, weil es den ganzen Bildschirm füllt), JPEG.
@@ -230,7 +231,8 @@ function oeffentlich() {
   // vorher kennt jeder sein Team aus dem Foyer. Ältere Abende ohne Einlass: erst nach der ersten gespielten Runde.
   const nachEinlass = mitEinlass && s.plan.findIndex((x) => x.block.vorfilm) < st.bi && !pub.willkommen;
   const nachRunde = s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && st.phase === "end")));
-  if (pub.phase === "foyer" && dia.liste.some((x) => !x.logo) && (mitEinlass ? nachEinlass : nachRunde)) pub.dia = dia.liste;
+  // Lounge: auch ohne Bilder, damit ein Lauftext aus Technik trotzdem läuft
+  if (pub.phase === "foyer" && (mitEinlass ? nachEinlass : nachRunde)) { pub.lounge = true; if (dia.liste.some((x) => !x.logo)) pub.dia = dia.liste; }
   return pub;
 }
 /**
@@ -243,10 +245,10 @@ function handyKasten(i) {
   let [titel, text] = i.handy, bild = null;
   if (pub.phase === "foyer") {
     if (pub.willkommen) [titel, text] = ["Willkommen", "„Willkommen bei SQUIZZZzZ“, solange Start the Show läuft."];
-    else if (pub.dia) [titel, text] = lt ? ["Lounge · Lauftext", "Statt der Bilder läuft der Text."] : ["Lounge", "Staff, Wappen und Logo im Wechsel."];
+    else if (pub.lounge) [titel, text] = lt ? ["Lounge · Lauftext", "Statt der Bilder läuft der Text."] : ["Lounge", "Staff, Wappen und Logo im Wechsel."];
     else [titel, text] = ["Foyer", "Name, Team und Teamliste."];
   } else if (pub.phase === "titel" || pub.phase === "frage") bild = (pub.phase === "frage" && pub.q?.bild === true && bildUrl.get(pub.q.id)) || bildUrl.get(pub.runde?.titelbild) || null;
-  const mini = bild ? `<img src="${bild}" alt="">` : pub.phase === "foyer" && pub.dia && lt ? `<span class="mlauf">${esc(lt)}</span>` : `<img class="mlogo" src="img/logo.png" alt="">`;
+  const mini = bild ? `<img src="${bild}" alt="">` : pub.phase === "foyer" && pub.lounge && lt ? `<span class="mlauf">${esc(lt)}</span>` : `<img class="mlogo" src="img/logo.png" alt="">`;
   const lauf = lt ? `<a class="hlauf" href="#technik" title="Zur Technik, dort lässt sich der Lauftext löschen">Lauftext: „${esc(lt)}“</a>` : "";
   return `<section class="box handy"><div class="htext"><span class="kind">AUF DEN HANDYS</span><b>${esc(titel)}</b><span class="muted">${esc(text)}</span>${lauf}</div><div class="hmini" aria-hidden="true">${mini}</div></section>`;
 }

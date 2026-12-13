@@ -192,8 +192,10 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .klapp > summary { display: flex; align-items: baseline; gap: 14px; cursor: pointer; list-style: none; }
 .klapp > summary::-webkit-details-marker { display: none; }
 .klapp > summary h2 { margin: 0; }
-.klapp > summary::after { content: "›"; margin-left: auto; font-size: 22px; line-height: 1; color: rgba(255,255,255,.6); transition: transform .2s ease; align-self: center; }
-.klapp[open] > summary::after { transform: rotate(90deg); }
+/* Dreieck vorn, zeigt nach rechts, offen nach unten (Apple HIG, Disclosure controls) */
+.klapp > summary::before { content: "▸"; width: 14px; font-size: 16px; line-height: 1; color: rgba(255,255,255,.7); transition: transform .2s ease; align-self: center; }
+.klapp[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .klapp > summary::before { transition: none; } }
 .klapp > summary:hover h2, .klapp > summary:focus-visible h2 { color: var(--o); }
 .klapp > summary:focus-visible { outline: 2px solid var(--o); outline-offset: 6px; border-radius: 6px; }
 .klapp .kstand { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -209,7 +211,7 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .box.handy .hmini .mlauf { color: var(--o); font-weight: 900; font-size: 15px; white-space: nowrap; overflow: hidden; width: 100%; text-align: left; padding-left: 6px; }
 .hlauf { margin-top: 6px; color: var(--o); font-weight: 800; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: hblink 1.4s ease-in-out infinite; }
 .hlauf:hover, .hlauf:focus-visible { text-decoration: underline; animation-play-state: paused; }
-@keyframes hblink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@keyframes hblink { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }   /* langsam, nie unter 55 %: bleibt lesbar */
 @media (prefers-reduced-motion: reduce) { .hlauf { animation: none; } }
 .evw { margin-left: 10px; font-weight: 700; color: var(--w); text-decoration: none; } .evw:hover { text-decoration: underline; }
 /* Spielerseite: Wappen statt Kürzel; Zustand nicht eingewählt / eingewählt mit ✕ bzw. Freigeben (Martin, 13.12.2026) */

@@ -1,13 +1,14 @@
 // Bereich „Technik“: wohin Leinwand und Ton gehen, WLAN für den QR-Code auf der Leinwand. Später kommt mehr Technik dazu.
-import { isMac, mac } from "./mac.js?v=202612131530";
-import { kopf } from "./kopf.js?v=202612131530";
-import { setzeOrdner } from "./ordner.js?v=202612131530";
-import * as A from "./abend-werk.js?v=202612131530";
-import * as L from "./live.js?v=202612131530";
-import * as T from "./technik-werk.js?v=202612131530";
-import { db } from "./fb.js?v=202612131530";
-import { ref, get, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import * as H from "./handybilder.js?v=202612131530";
+import { isMac, mac } from "./mac.js?v=202612131537";
+import { kopf } from "./kopf.js?v=202612131537";
+import { setzeOrdner } from "./ordner.js?v=202612131537";
+import * as A from "./abend-werk.js?v=202612131537";
+import * as L from "./live.js?v=202612131537";
+import * as T from "./technik-werk.js?v=202612131537";
+import { auth, db, HOST_UID } from "./fb.js?v=202612131537";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import * as H from "./handybilder.js?v=202612131537";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -43,7 +44,7 @@ async function lade() {
   const r = await A.abende(); s.liste = r.liste; if (r.fehler.length) s.fehler = "Nicht lesbar: " + r.fehler.join(", ");
   s.x = s.x ? r.liste.find((l) => l.pfad === s.x.pfad) || A.waehle(r.liste) : A.waehle(r.liste);
   s.staff = (await H.standardBilder().catch(() => ({ Staff: [] }))).Staff;
-  if (s.x) try { s.lauftext = (await get(ref(db, `live/${L.spielcode(s.x.abend.code)}/lauftext`))).val() || ""; } catch { s.lauftext = ""; }
+  hoereLauftext();
   await suche();
 }
 /** Bildschirme und Lautsprecher neu abfragen; nur neu zeichnen, wenn sich etwas geändert hat. */
@@ -81,6 +82,19 @@ function seite(oben) {
       <div class="row"><button type="button" class="prim" data-a="ltsenden">An die Handys senden</button><button type="button" class="quiet rim" data-a="ltweg" ${s.lauftext ? "" : "disabled"}>Löschen</button></div>
       <p class="help">„An die Handys senden“ wechselt danach zurück in die Show, an die Stelle, an der sie stand. „Löschen“ nimmt den Text sofort weg, die Bilder kommen wieder.</p>` : ohneAbend}`)}
     <p class="help">Beim Start der Show stellt das Pult den Lautsprecher ein und öffnet die Leinwand auf dem gewählten Bildschirm.</p></div>`;
+}
+/** Lauftext live mithören (auch wenn er auf einem anderen Weg gelöscht wird). Erst mit Host-Anmeldung lesbar, deshalb bei jeder Anmeldung neu. */
+let ltAb = null, ltCode = "";
+function hoereLauftext() {
+  const code = s.x && auth.currentUser?.uid === HOST_UID ? L.spielcode(s.x.abend.code) : "";
+  if (code === ltCode) return; ltAb?.(); ltAb = null; ltCode = code; if (!code) return;
+  ltAb = onValue(ref(db, `live/${code}/lauftext`), (x) => {
+    s.lauftext = String(x.val() || "");
+    const d = app.querySelector('details[data-k="lauftext"]'); if (!d) return;
+    d.querySelector(".kstand").textContent = s.lauftext ? `läuft: „${s.lauftext}“` : "aus";
+    const w = d.querySelector("[data-a=ltweg]"); if (w) w.disabled = !s.lauftext;
+    const i = d.querySelector("[data-i=lauftext]"); if (i && s.lauftextEntwurf == null && document.activeElement !== i) i.value = s.lauftext;
+  }, () => {});
 }
 /** Aufklappbarer Kasten (Martin, 13.12.2026): zu zeigt er nur Titel und Stand, ein Klick auf die Zeile öffnet ihn. Offen bleibt, was offen war. */
 const AUF = new Set((() => { try { return JSON.parse(localStorage.getItem("sqz-technik-auf") || "[]"); } catch { return []; } })());
@@ -133,7 +147,7 @@ const TUN = {
 };
 function klick(ev) { const b = ev.target.closest("button[data-a]"); if (!b || b.disabled || !app.contains(b)) return; TUN[b.dataset.a]?.(b.dataset.v, b); }
 function tippe(ev) { const i = ev.target.dataset?.i; if (!s.x) return; if (i === "lauftext") { s.lauftextEntwurf = ev.target.value; return; } if (i === "wlanname") aendereWlan("name", ev.target.value); if (i === "wlanpass") aendereWlan("pass", ev.target.value); }
-function fertig(ev) { if (ev.target.dataset?.i === "abend") tue("Öffne …", async () => { await sichern(); s.x = s.liste.find((l) => l.pfad === ev.target.value); A.merke(s.x.pfad); }); }
+function fertig(ev) { if (ev.target.dataset?.i === "abend") tue("Öffne …", async () => { await sichern(); s.x = s.liste.find((l) => l.pfad === ev.target.value); A.merke(s.x.pfad); s.lauftextEntwurf = null; s.lauftext = ""; hoereLauftext(); }); }
 const HOERT = [["click", klick], ["input", tippe], ["change", fertig], ["toggle", klappe, true]];
 
 export function start(el) {
@@ -142,5 +156,6 @@ export function start(el) {
   // Bluetooth-Box eingeschaltet, Beamer eingesteckt: alle 3 Sekunden neu nachsehen
   const iv = setInterval(() => { if (!document.hidden) suche().catch(() => {}); }, 3000);
   zeichne(); if (isMac()) tue("Lade …", lade);
-  return () => { sichern(); clearInterval(iv); removeEventListener("beforeunload", weg); for (const [n, f, c] of HOERT) el.removeEventListener(n, f, !!c); app = document.createElement("div"); };
+  const wegA = onAuthStateChanged(auth, () => hoereLauftext());
+  return () => { wegA(); ltAb?.(); ltAb = null; ltCode = ""; sichern(); clearInterval(iv); removeEventListener("beforeunload", weg); for (const [n, f, c] of HOERT) el.removeEventListener(n, f, !!c); app = document.createElement("div"); };
 }
