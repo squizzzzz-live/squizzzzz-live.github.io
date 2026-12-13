@@ -151,3 +151,5 @@ body:has(.sc.dia) { background: #03041f; }
 @media (prefers-reduced-motion: reduce) { .sc.sanft, .sc.stufen .kick, .sc.stufen .marke { animation: none; } .sc.raus { transition: none; } }
 /* Staff auf der Bühne (durchsichtiger Hintergrund): Bühnenboden immer ganz unten im Bild, darüber das Funkeln */
 .sc.dia.buehne { display: block; } .tvoll.buehne { object-position: 50% 100%; }
+/* Altes Handy ohne AVIF (iOS 15 und älter): Hinweis statt Fragebild */
+.qbkein { margin: 0; padding: 18px; border-radius: 14px; background: rgba(255,255,255,.06); color: var(--m, rgba(244,245,255,.72)); text-align: center; font-size: 15px; }

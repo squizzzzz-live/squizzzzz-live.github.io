@@ -1,11 +1,11 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612130035";
-import * as L from "./live.js?v=202612130035";
-import { startRibbons } from "../../js/ribbons.js?v=202612130035";
-import { startLinien } from "./linien.js?v=202612130035";
-import { startFunkeln } from "./funkeln.js?v=202612130035";
-import * as VB from "./vollbild.js?v=202612130035";
+import { auth, db } from "./fb.js?v=202612131318";
+import * as L from "./live.js?v=202612131318";
+import { startRibbons } from "../../js/ribbons.js?v=202612131318";
+import { startLinien } from "./linien.js?v=202612131318";
+import { startFunkeln } from "./funkeln.js?v=202612131318";
+import * as VB from "./vollbild.js?v=202612131318";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -134,10 +134,19 @@ function ansicht() {
   if (p.dia?.length) { const d = diashow(p); if (d) return d; }
   return foyer(kopfz, me, tm);
 }
-/** Bild aus bilder/<k> einmal holen; null, solange es lädt. */
+/**
+ * Kann dieses Handy AVIF anzeigen? Geprüft wird nicht das Modell, sondern ein winziges echtes AVIF-Bild (2 × 2 Pixel,
+ * mit macOS erzeugt wie die Bilder des Pults). iPhones ab iOS 16 und Android-Browser seit 2020 können es.
+ */
+const avif = new Promise((ok) => { const im = new Image(); im.onload = () => ok(im.width === 2); im.onerror = () => ok(false); im.src = "data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAE1pUHJhdmlmbWlhZm1pZjEAAAEhbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAAOcGl0bQAAAAAAAQAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGF2MDEAAAAAgWlwcnAAAABgaXBjbwAAABNjb2xybmNseAACAAIABoAAAAAMY2xsaQDLAEAAAAAUaXNwZQAAAAAAAAACAAAAAgAAAAlpcm90AAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAAZaXBtYQAAAAAAAAABAAEGgQIDBYaEAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAVEAAAAmAAAAAW1kYXQAAAAAAAAANhIACgwAAAAABn/8CBAQNCAyFBABkgAIIIIgAGjSH5I140XtbUeA"; setTimeout(() => ok(false), 3000); });
+/** Bild aus der Datenbank übernehmen; AVIF auf einem Handy, das es nicht kann, wird zu "kein" (Hinweis statt Bild). */
+const nimm = async (v) => (v && v.startsWith("data:image/avif") && !(await avif) ? "kein" : v || false);
+/** bilder/<k> einmal holen und in bild[k] ablegen. */
+function lade(k) { bild[k] = null; get(ref(db, `live/${code}/bilder/${k}`)).then(async (s) => { bild[k] = await nimm(s.val()); male(); }).catch(() => { bild[k] = false; male(); }); }
+/** Bild aus bilder/<k> einmal holen; null, solange es lädt (und wenn das Handy es nicht anzeigen kann). */
 function holeBild(k) {
-  if (bild[k] === undefined) { bild[k] = null; get(ref(db, `live/${code}/bilder/${k}`)).then((s) => { bild[k] = s.val() || false; male(); }).catch(() => { bild[k] = false; male(); }); }
-  return bild[k] || null;
+  if (bild[k] === undefined) lade(k);
+  return bild[k] && bild[k] !== "kein" ? bild[k] : null;
 }
 /**
  * Diashow zwischen den Runden: alle Handys zeigen im Gleichtakt dasselbe Bild (Takt aus der Uhrzeit), alle 7 Sekunden ein neues.
@@ -149,7 +158,7 @@ function diashow(p) {
   const b = da[Math.floor(Date.now() / DIA_TAKT) % da.length];
   if (b.logo) return { key: "dia-" + b.k, html: seite(`<span class="marke dialogo"><img class="logo" src="../img/logo.png" alt="SQUIZZZzZ"></span>`, "dia frei") };
   // Staff mit durchsichtigem Hintergrund (Bühne mit Figur, PNG): steht unten auf dem Funkeln, oben scheinen die Sterne durch
-  const buehne = !b.team && bild[b.k].startsWith("data:image/png");
+  const buehne = !b.team && (b.frei || bild[b.k].startsWith("data:image/png"));
   return { key: "dia-" + b.k, html: seite(b.team ? `<img class="dwappen" src="${bild[b.k]}" alt="Wappen ${esc(b.team)}"><p class="dteam">${esc(b.team)}</p>` : `<img class="tvoll${buehne ? " buehne" : ""}" src="${bild[b.k]}" alt="">`, `dia ${b.team ? "wappen frei" : buehne ? "frei buehne" : ""}`) };
 }
 setInterval(() => { if (z.pub?.dia?.length && z.pub.phase === "foyer") male(); }, 1000);
@@ -209,19 +218,19 @@ const dunkel = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "")); if
 /** Titelbild der Runde: das Pult legt es unter bilder/<Schlüssel> ab, das Handy holt es einmal. null, solange es fehlt. */
 function titelbild(p) {
   const k = p.runde?.titelbild; if (!k) return null;
-  if (bild[k] === undefined) { bild[k] = null; get(ref(db, `live/${code}/bilder/${k}`)).then((s) => { bild[k] = s.val() || false; male(); }).catch(() => { bild[k] = false; male(); }); }
-  return bild[k] || null;
+  if (bild[k] === undefined) lade(k);
+  return bild[k] && bild[k] !== "kein" ? bild[k] : null;
 }
 // ---------- Frage ----------
 function frage(kopfz, pid) {
   const p = z.pub, q = p.q, st = p.state, id = q.id, a = meine[id];
   if (a === undefined) { meine[id] = null; get(ref(db, `live/${code}/answers/${id}/${z.uid}`)).then((s) => { if (s.exists()) meine[id] = s.val(); male(); }).catch(() => {}); }
-  if (q.bild === true && bild[id] === undefined) { bild[id] = null; get(ref(db, `live/${code}/bilder/${id}`)).then((s) => { bild[id] = s.val() || false; male(); }).catch(() => { bild[id] = false; male(); }); }
+  if (q.bild === true && bild[id] === undefined) lade(id);
   if (eingabe.qid !== id) eingabe = { qid: id, zahl: "", folge: [] };
   const pos = `<p class="pos">${esc(p.runde?.titel)} · Frage ${q.idx + 1} von ${q.count}</p>`;
-  const txt = (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") + (bild[id] ? `<img class="qb" src="${bild[id]}" alt="Bild zur Frage">` : "");
+  const txt = (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") + (bild[id] === "kein" ? `<p class="qbkein">Bild nur auf neueren Handys</p>` : bild[id] ? `<img class="qb" src="${bild[id]}" alt="Bild zur Frage">` : "");
   if (q.art === "buzzin") return buzzer(kopfz, pos, txt, pid);
-  const bildfrage = !!q.bild && bild[id] !== false;
+  const bildfrage = !!q.bild && bild[id] !== false && bild[id] !== "kein";   // "kein": Handy kann AVIF nicht, Hinweis im Text
   const ant = a && a.value !== undefined ? a : null;
   if (st === "reveal" || st === "fast") {
     const r = p.reveal || {}, nah = q.art === "nearest", ok = nah ? (r.treffer || []).includes(pid) : ant && L.richtig(q.art, r.key, ant.value);

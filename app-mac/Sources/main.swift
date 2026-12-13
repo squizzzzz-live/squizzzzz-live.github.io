@@ -81,7 +81,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "avif": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -249,6 +249,23 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             if let s = args["sprich"] as? String, !s.isEmpty { leinwand.sprich(String(s.prefix(60))); replyHandler(["ok": true], nil); return }
             guard let p = args["pfad"] as? String, let datei = resolve(p), MediaFile.resolve(p, root: ROOT) != nil else { replyHandler(nil, "Ton nicht gefunden."); return }
             leinwand.ton(datei); replyHandler(["ok": true], nil)
+
+        case "avif":
+            // { data: "data:image/png;base64,…", q: 0.7 } → { data: "data:image/avif;base64,…" }
+            // Bilder für die Handys: Safari kann kein AVIF erzeugen, macOS schon (ImageIO). Transparenz bleibt erhalten.
+            guard let s = args["data"] as? String, let komma = s.firstIndex(of: ","), s.count < 60_000_000,
+                  let roh = Data(base64Encoded: String(s[s.index(after: komma)...])),
+                  let quelle = CGImageSourceCreateWithData(roh as CFData, nil), let bild = CGImageSourceCreateImageAtIndex(quelle, 0, nil)
+            else { replyHandler(nil, "Bild nicht lesbar"); return }
+            let q = min(max((args["q"] as? Double) ?? 0.7, 0.3), 0.95)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let ziel = NSMutableData()
+                guard let d = CGImageDestinationCreateWithData(ziel, "public.avif" as CFString, 1, nil) else { DispatchQueue.main.async { replyHandler(nil, "AVIF geht hier nicht") }; return }
+                CGImageDestinationAddImage(d, bild, [kCGImageDestinationLossyCompressionQuality: q] as CFDictionary)
+                let ok = CGImageDestinationFinalize(d)
+                let antwort = "data:image/avif;base64," + (ziel as Data).base64EncodedString()
+                DispatchQueue.main.async { ok ? replyHandler(["data": antwort], nil) : replyHandler(nil, "AVIF fehlgeschlagen") }
+            }
 
         case "toeneVorbereiten":
             // { pfade: [Dateien unter SQUIZZZzZ], sprich: [Namen ohne eigene Datei] } – einmal beim Start der Show

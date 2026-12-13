@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612130035";
-import { kopf } from "./kopf.js?v=202612130035";
-import { setzeOrdner } from "./ordner.js?v=202612130035";
-import * as A from "./abend-werk.js?v=202612130035";
-import * as S from "./spieler-werk.js?v=202612130035";
-import * as H from "./handybilder.js?v=202612130035";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612130035";
-import * as L from "./live.js?v=202612130035";
-import * as W from "./show-werk.js?v=202612130035";
-import * as T from "./technik-werk.js?v=202612130035";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612130035";
+import { isMac, mac, readBlob } from "./mac.js?v=202612131318";
+import { kopf } from "./kopf.js?v=202612131318";
+import { setzeOrdner } from "./ordner.js?v=202612131318";
+import * as A from "./abend-werk.js?v=202612131318";
+import * as S from "./spieler-werk.js?v=202612131318";
+import * as H from "./handybilder.js?v=202612131318";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612131318";
+import * as L from "./live.js?v=202612131318";
+import * as W from "./show-werk.js?v=202612131318";
+import * as T from "./technik-werk.js?v=202612131318";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612131318";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -120,11 +120,23 @@ async function diaHoch() {
       // Staff-Bilder (Bühne mit Figur, Hintergrund durchsichtig) füllen den Handy-Bildschirm: 1600 px und durchsichtig lassen
       const url = await klein(URL.createObjectURL(await readBlob(b.path)), b.team ? 1200 : 1600, !b.team); if (!url) continue;
       await set(ref(db, pfad("bilder/" + k)), url);
-      dia.liste.push(b.team ? { k, team: b.team } : { k });
+      const frei = !b.team && await durchsichtigUrl(url);
+      dia.liste.push(b.team ? { k, team: b.team } : frei ? { k, frei: true } : { k });
       const t = s.sp.teams.find((x) => wap[x.id] === b.path); if (t) dia.wappen[t.id] = k;
       veroeffentliche();
     } catch { /* Bild nicht lesbar: auslassen */ }
   }
+}
+/**
+ * Bilder für die Handys als AVIF (Martin, 13.12.2026): rund 60 % kleiner als JPEG, durchsichtige Bilder über 90 % kleiner als PNG.
+ * Safari kann AVIF nicht erzeugen, deshalb wandelt die Mac-App um (macOS ImageIO). Kann sie es nicht (ältere Mac-App,
+ * Pult im Browser), bleibt es bei JPEG/PNG. Handys ohne AVIF (iOS 15 und älter) zeigen „Bild nur auf neueren Handys“.
+ */
+let avifGeht = true;
+async function alsAvif(png) {
+  if (!avifGeht || !isMac()) return null;
+  try { const r = await mac("avif", { data: png, q: 0.7 }); if (r?.data?.startsWith("data:image/avif")) return r.data; } catch { /* alte Mac-App */ }
+  avifGeht = false; return null;
 }
 /**
  * Bild für die Handys verkleinern: höchstens 900 px (Titelbild 1600 px, weil es den ganzen Bildschirm füllt), JPEG.
@@ -137,15 +149,21 @@ function klein(src, max = 900, voll = false) {
   return new Promise((ok) => {
     if (!src) return ok(null);
     const im = new Image();
-    im.onload = () => {
+    im.onload = async () => {
       const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
       const masse = (m) => { const k = Math.min(1, m / Math.max(im.width, im.height)); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); g.clearRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); };
       masse(max);
+      const avif = await alsAvif(c.toDataURL("image/png"));
+      if (avif) return ok(avif);
       if (durchsichtig(g, c.width, c.height)) { if (max > 600 && !voll) masse(600); return ok(c.toDataURL("image/png")); }
       ok(c.toDataURL("image/jpeg", 0.8));
     };
     im.onerror = () => ok(null); im.src = src;
   });
+}
+/** Hat ein fertiges Bild (Data-URL) durchsichtige Stellen? Für Staff auf der Bühne. */
+function durchsichtigUrl(url) {
+  return new Promise((ok) => { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true }); c.width = Math.min(im.width, 200); c.height = Math.round(im.height * c.width / im.width); g.drawImage(im, 0, 0, c.width, c.height); ok(durchsichtig(g, c.width, c.height)); }; im.onerror = () => ok(false); im.src = url; });
 }
 /** Gibt es im Bild Pixel, die nicht ganz deckend sind? */
 function durchsichtig(g, w, h) {

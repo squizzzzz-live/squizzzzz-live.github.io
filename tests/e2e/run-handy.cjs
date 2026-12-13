@@ -89,6 +89,20 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   ok('Abstand bei Buzzin', abst2 >= 36, abst2);
   await h.screenshot({ path: `${__dirname}/shots/handy-5-keiner.png` });
 
+  // AVIF (13.12.2026): Fragebild als AVIF; ein Handy ohne AVIF (iOS 15 und älter) zeigt einen Hinweis statt des Bildes
+  const AVIF = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAE1pUHJhdmlmbWlhZm1pZjEAAAEhbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAAOcGl0bQAAAAAAAQAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGF2MDEAAAAAgWlwcnAAAABgaXBjbwAAABNjb2xybmNseAACAAIABoAAAAAMY2xsaQDLAEAAAAAUaXNwZQAAAAAAAAACAAAAAgAAAAlpcm90AAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAAZaXBtYQAAAAAAAAABAAEGgQIDBYaEAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAVEAAAAmAAAAAW1kYXQAAAAAAAAANhIACgwAAAAABn/8CBAQNCAyFBABkgAIIIIgAGjSH5I140XtbUeA';
+  await schreib({ bilder: { 'r3-q1': AVIF } });
+  const qa = { id: 'r3-q1', idx: 0, count: 3, art: 'buzzin', text: 'Platzhalter AVIF', antworten: [], einheit: '', bild: true };
+  await pub({ phase: 'frage', runde: { titel: 'Dalli' }, q: qa, state: 'buzz', buzzId: 'b9', locks: {} });
+  ok('AVIF: Bild auf neuem Handy', await h.waitForSelector('img.qb[src^="data:image/avif"]', { timeout: 6000 }).then(() => true, () => false) && await h.evaluate(() => document.querySelector('img.qb').naturalWidth === 2), await text());
+  const alt = await ctx.newPage(); await alt.setViewportSize({ width: 375, height: 812 }); alt.on('pageerror', (e) => errs.push('alt: ' + e.message));
+  await alt.addInitScript(() => { const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, get() { return d.get.call(this); }, set(v) { if (String(v).startsWith('data:image/avif')) { setTimeout(() => this.onerror?.(new Event('error')), 0); return; } d.set.call(this, v); } }); });
+  await alt.goto(B + '/app/handy/?g=HAND&intro=0'); await alt.waitForFunction(() => document.body.innerText.includes('Wähl Deinen Namen aus') || document.querySelector('.name'), null, { timeout: 8000 }).catch(() => {});
+  await alt.click('.name:has-text("Ben")').catch(() => {});
+  ok('AVIF: altes Handy zeigt Hinweis statt Bild', await alt.waitForFunction(() => document.body.innerText.includes('Bild nur auf neueren Handys'), null, { timeout: 8000 }).then(() => true, () => false) && (await alt.locator('img.qb').count()) === 0, await alt.innerText('body'));
+  await alt.screenshot({ path: `${__dirname}/shots/handy-6-ohne-avif.png` }); await alt.close();
+
   ok('keine Fehler auf der Seite', !errs.length, errs.join('\n'));
   await br.close();
   console.log(`${n} Prüfungen, ${bad} Fehler`); console.log('ERRORS', JSON.stringify(errs));
