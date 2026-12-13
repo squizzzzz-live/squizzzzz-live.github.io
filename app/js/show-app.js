@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612131339";
-import { kopf } from "./kopf.js?v=202612131339";
-import { setzeOrdner } from "./ordner.js?v=202612131339";
-import * as A from "./abend-werk.js?v=202612131339";
-import * as S from "./spieler-werk.js?v=202612131339";
-import * as H from "./handybilder.js?v=202612131339";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612131339";
-import * as L from "./live.js?v=202612131339";
-import * as W from "./show-werk.js?v=202612131339";
-import * as T from "./technik-werk.js?v=202612131339";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612131339";
+import { isMac, mac, readBlob } from "./mac.js?v=202612131404";
+import { kopf } from "./kopf.js?v=202612131404";
+import { setzeOrdner } from "./ordner.js?v=202612131404";
+import * as A from "./abend-werk.js?v=202612131404";
+import * as S from "./spieler-werk.js?v=202612131404";
+import * as H from "./handybilder.js?v=202612131404";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612131404";
+import * as L from "./live.js?v=202612131404";
+import * as W from "./show-werk.js?v=202612131404";
+import * as T from "./technik-werk.js?v=202612131404";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612131404";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -108,37 +108,48 @@ function titelVorbereiten(st) {
  * dia.liste: [{ k, team? }] der fertigen Bilder, dia.wappen: { teamId: k } für die Teamliste im Foyer.
  */
 const dia = { liste: [], wappen: {}, lauf: 0 };
+/** Schon umgewandelte Diashow-Bilder dieser Sitzung: Schlüssel → { frei }. Bleibt beim Wechsel zwischen den Bereichen erhalten,
+ *  so wandelt das Pult beim erneuten Prüfen nur neue oder geänderte Dateien um. */
+const diaFertig = new Map();
 async function diaHoch() {
-  const n = ++dia.lauf; dia.liste = []; dia.wappen = {};
+  const n = ++dia.lauf, vorher = new Set(dia.liste.map((x) => x.k)); dia.liste = []; dia.wappen = {};
+  // „Neue Bilder an die Handys“ unter Technik: danach hier melden, was angekommen ist
+  let push = false; try { push = sessionStorage.getItem("sqz-dia-push") === "1"; sessionStorage.removeItem("sqz-dia-push"); } catch { /* privat */ }
+  let neu = 0;
   const [ordner, std] = await Promise.all([H.ordnerFuer(s.x.abend.name, s.sp.foyer.ordner), H.standardBilder()]);
   const wap = await H.wappen(ordner, s.sp.teams), folge = H.folge(std, wap, s.sp.teams);
   for (const [i, b] of folge.entries()) {
     if (n !== dia.lauf) return;
     if (b.logo) { dia.liste.push({ k: "logo" + i, logo: true }); continue; }
     try {
-      // Fester Schlüssel je Datei (Pfad und Größe), nicht je Platz in der Reihenfolge: Die Reihenfolge wird bei jedem Laden
+      // Fester Schlüssel je Datei (Inhalt), nicht je Platz in der Reihenfolge: Die Reihenfolge wird bei jedem Laden
       // neu gemischt, die Handys merken sich Bilder aber unter ihrem Schlüssel. Mit „d0, d1, …“ zeigte ein Handy nach dem
-      // Neuladen des Pults Lissi im Rahmen eines Wappens (Martin, 13.12.2026).
-      const blob = await readBlob(b.path), k = "d" + kurzHash(b.path + "|" + blob.size);
-      // Staff-Bilder (Bühne mit Figur, Hintergrund durchsichtig) füllen den Handy-Bildschirm: 1600 px und durchsichtig lassen
-      const url = await klein(URL.createObjectURL(blob), b.team ? 1200 : 1600, !b.team); if (!url) continue;
-      await set(ref(db, pfad("bilder/" + k)), url);
-      const frei = !b.team && await durchsichtigUrl(url);
+      // Neuladen des Pults Lissi im Rahmen eines Wappens (Martin, 13.12.2026). Eine ersetzte Datei bekommt einen neuen Schlüssel.
+      const blob = await readBlob(b.path), k = "d" + inhaltHash(new Uint8Array(await blob.arrayBuffer()));
+      let frei = diaFertig.get(k)?.frei;
+      if (frei === undefined) {
+        // Staff-Bilder (Bühne mit Figur, Hintergrund durchsichtig) füllen den Handy-Bildschirm: 1600 px und durchsichtig lassen
+        const url = await klein(URL.createObjectURL(blob), b.team ? 1200 : 1600, !b.team); if (!url) continue;
+        await set(ref(db, pfad("bilder/" + k)), url);
+        frei = !b.team && await durchsichtigUrl(url); diaFertig.set(k, { frei });
+      }
+      if (!vorher.has(k)) neu++;
       dia.liste.push(b.team ? { k, team: b.team } : frei ? { k, frei: true } : { k });
       const t = s.sp.teams.find((x) => wap[x.id] === b.path); if (t) dia.wappen[t.id] = k;
       veroeffentliche();
     } catch { /* Bild nicht lesbar: auslassen */ }
   }
-  // Alte Diashow-Bilder (frühere Schlüssel) aus der Datenbank räumen
   if (n !== dia.lauf) return;
+  if (push) { const z = dia.liste.filter((x) => !x.logo).length; s.diaMeld = `Handy-Bilder geprüft: ${z} in der Diashow${neu && vorher.size ? `, davon ${neu} neu` : ""}.`; zeichne(); setTimeout(() => { s.diaMeld = ""; zeichne(); }, 9000); }
+  // Alte Diashow-Bilder (frühere Schlüssel) aus der Datenbank räumen
   try {
     const da = new Set(dia.liste.map((x) => x.k)), alt = Object.keys((await get(ref(db, pfad("bilder")))).val() || {});
     const weg = Object.fromEntries(alt.filter((k) => /^d/.test(k) && !da.has(k)).map((k) => ["bilder/" + k, null]));
     if (Object.keys(weg).length) await update(ref(db, pfad()), weg);
   } catch { /* nicht schlimm */ }
 }
-/** Kurzer, fester Schlüssel aus einem Text (FNV-1a, 32 Bit, Basis 36). */
-function kurzHash(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36); }
+/** Kurzer, fester Schlüssel aus dem Inhalt einer Datei (FNV-1a, 32 Bit, Basis 36, dazu die Länge). */
+function inhaltHash(b) { let h = 2166136261; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619); return (h >>> 0).toString(36) + b.length.toString(36); }
 /**
  * Bilder für die Handys als AVIF (Martin, 13.12.2026): rund 60 % kleiner als JPEG, durchsichtige Bilder über 90 % kleiner als PNG.
  * Safari kann AVIF nicht erzeugen, deshalb wandelt die Mac-App um (macOS ImageIO). Kann sie es nicht (ältere Mac-App,
@@ -452,7 +463,7 @@ const TUN = {
   frei: (v) => { if (confirm(`Handy von ${spieler(v)?.name} freigeben? Der Name lässt sich dann neu wählen, z. B. auf einem anderen Handy.`)) remove(ref(db, pfad("claims/" + v))); },
   vonvorn: () => tue("Beginne von vorn …", async () => {
     if (!confirm("Show wirklich von vorn beginnen? Alle Punkte und Antworten dieses Abends werden gelöscht. Die Handys bleiben angemeldet.")) return;
-    await update(ref(db, pfad()), { answers: null, buzzes: null, bilder: null, "private/stand": null }); bilder.clear(); bereit.clear();
+    await update(ref(db, pfad()), { answers: null, buzzes: null, bilder: null, "private/stand": null }); bilder.clear(); bereit.clear(); diaFertig.clear();
     s.st = { ...W.neuerStand(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) }; s.hist = []; await veroeffentliche(); diaHoch();
   }),
 };
@@ -546,7 +557,7 @@ function kurz(st, vorher = null) {
 
 // ---------- Zeichnen ----------
 function zeichne() {
-  const oben = (s.leinwandZu && T.geraete().leinwand ? `<div class="err" role="alert">Die Leinwand ist zu. <button type="button" class="quiet o" data-a="leinwand">Leinwand wieder öffnen</button></div>` : "") + (s.fehler ? `<div class="err" role="alert">${esc(s.fehler)}</div>` : "") + (s.busy ? `<div class="note" role="status" id="busy">${esc(s.busy)}</div>` : "");
+  const oben = (s.leinwandZu && T.geraete().leinwand ? `<div class="err" role="alert">Die Leinwand ist zu. <button type="button" class="quiet o" data-a="leinwand">Leinwand wieder öffnen</button></div>` : "") + (s.fehler ? `<div class="err" role="alert">${esc(s.fehler)}</div>` : "") + (s.diaMeld ? `<p class="okt" role="status">${esc(s.diaMeld)}</p>` : "") + (s.busy ? `<div class="note" role="status" id="busy">${esc(s.busy)}</div>` : "");
   const leer = (t, h) => `<div class="page">${kopf("show")}<main class="mid"><h1>${t}</h1>${oben}${h}</main></div>`;
   if (!isMac()) app.innerHTML = leer("Nur in der Mac-App", `<p class="help">Bitte in der Mac-App „SQUIZZZzZ“ öffnen.</p>`);
   else if (s.user === undefined) app.innerHTML = leer("Show", "");

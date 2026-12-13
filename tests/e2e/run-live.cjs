@@ -101,7 +101,10 @@ function pngBuehne(w, h) {
   await shot(pult, '1b-technik');
 
   // 2 Show öffnen: Einlass, Handys wählen sich ein
-  await pult.goto(B + '/app/#show'); await ruhe(); await warte(pult, 'Einlass', 15000);
+  await klick('[data-a=hbordner]'); ok('Technik: Ordner der Handy-Bilder öffnen', /12 Handy-Bilder\/Staff$/.test(M.technik.ordner || ''), M.technik.ordner);
+  // „Neue Bilder an die Handys“: wechselt in die Show, die prüft den Ordner und meldet das Ergebnis
+  await klick('[data-a=hbpush]'); await ruhe(); await warte(pult, 'Einlass', 15000);
+  ok('Technik: neue Bilder an die Handys', /#show$/.test(pult.url()) && await warte(pult, 'Handy-Bilder geprüft', 20000), await text());
   for (let i = 0; i < 50 && M.technik.oeffnungen < 2; i++) await pult.waitForTimeout(100);
   ok('Show: Technik angewendet', M.technik.ton === 'bose' && M.technik.leinwand?.id === 7 && M.technik.oeffnungen === 2, JSON.stringify(M.technik));
   ok('Show offen', (await text()).includes('Start the Show') && (await text()).includes('Einlass') && (await text()).includes('TEST'), (await text()).slice(0, 600));

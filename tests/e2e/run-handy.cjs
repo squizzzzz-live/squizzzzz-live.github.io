@@ -103,6 +103,14 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   ok('AVIF: altes Handy zeigt Hinweis statt Bild', await alt.waitForFunction(() => document.body.innerText.includes('Bild nur auf neueren Handys'), null, { timeout: 8000 }).then(() => true, () => false) && (await alt.locator('img.qb').count()) === 0, await alt.innerText('body'));
   await alt.screenshot({ path: `${__dirname}/shots/handy-6-ohne-avif.png` }); await alt.close();
 
+  // Diashow: beim Bildwechsel blendet das alte Bild weich aus (nicht schlagartig), Fäden sind testweise aus
+  await schreib({ bilder: { da: BILD, db: AVIF } });
+  await pub({ phase: 'foyer', state: null, dia: [{ k: 'da' }, { k: 'db' }] });
+  await h.waitForSelector('.sc.dia', { timeout: 8000 });
+  await h.waitForSelector('.sc.dia.raus', { timeout: 10000 }); await h.waitForTimeout(800);
+  const deck = await h.evaluate(() => +getComputedStyle(document.querySelector('.sc.dia.raus') || document.body).opacity);
+  ok('Diashow: altes Bild blendet weich aus', deck > 0.1 && deck < 0.9, deck);
+
   ok('keine Fehler auf der Seite', !errs.length, errs.join('\n'));
   await br.close();
   console.log(`${n} Prüfungen, ${bad} Fehler`); console.log('ERRORS', JSON.stringify(errs));

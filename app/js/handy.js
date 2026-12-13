@@ -1,11 +1,11 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612131339";
-import * as L from "./live.js?v=202612131339";
-import { startRibbons } from "../../js/ribbons.js?v=202612131339";
-import { startLinien } from "./linien.js?v=202612131339";
-import { startFunkeln } from "./funkeln.js?v=202612131339";
-import * as VB from "./vollbild.js?v=202612131339";
+import { auth, db } from "./fb.js?v=202612131404";
+import * as L from "./live.js?v=202612131404";
+import { startRibbons } from "../../js/ribbons.js?v=202612131404";
+import { startLinien } from "./linien.js?v=202612131404";
+import { startFunkeln } from "./funkeln.js?v=202612131404";
+import * as VB from "./vollbild.js?v=202612131404";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -105,13 +105,13 @@ function male() {
     if (weich && !weichJetzt) {
       if (!wechsel) {
         el.firstElementChild?.classList.add("raus"); if (art === "willk") linien.zeige(false, 1800);
-        wechsel = setTimeout(() => { wechsel = 0; weichJetzt = true; try { male(); } finally { weichJetzt = false; } }, altArt === "dia" ? 1200 : 2000);
+        wechsel = setTimeout(() => { wechsel = 0; weichJetzt = true; try { male(); } finally { weichJetzt = false; } }, altArt === "dia" ? 1700 : 2000);
       }
       return;
     }
     clearTimeout(wechsel); wechsel = 0;
     el.innerHTML = html; el.dataset.key = key; linien.zeige(/^(namen|foyer|willk)/.test(k), art === "willk" ? 5000 : 2400); if (!$("#intro:not(.weg)")) schwebeNamen();
-    funkeln.zeige(art === "dia"); faeden.zeige(art === "dia");
+    funkeln.zeige(art === "dia"); faeden.zeige(FAEDEN && art === "dia");
     if (weich) el.firstElementChild?.classList.add(art === "willk" ? "stufen" : "sanft");
   }
   nach?.();
@@ -165,6 +165,8 @@ setInterval(() => { if (z.pub?.dia?.length && z.pub.phase === "foyer") male(); }
 // Goldene Linien als Bündel hinter dem Einlass (Namenswahl), wie auf der Leinwand
 const linien = startLinien({ anzahl: 6 }); linien.zeige(false);
 // Diashow: dasselbe Funkeln wie auf der Leinwand, darüber das Goldbündel, das sich Faden für Faden bildet und wieder auflöst (Funkeln liegt unten)
+// Testweise aus (Martin, 13.12.2026): ohne die Fäden über dem Funkeln. Wieder an: FAEDEN = true.
+const FAEDEN = false;
 const faeden = startLinien({ anzahl: 6, zyklus: { aufbau: 20000, voll: 40000, abbau: 20000, pause: 12000 } }); faeden.zeige(false);
 const funkeln = startFunkeln({ punkte: 220, flecken: 6 });
 // Vollbild-Anleitung: erkennt iPhone oder Android und zeigt nur den passenden Weg. Nicht, wenn die Seite schon als App läuft.

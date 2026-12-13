@@ -250,6 +250,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let p = args["pfad"] as? String, let datei = resolve(p), MediaFile.resolve(p, root: ROOT) != nil else { replyHandler(nil, "Ton nicht gefunden."); return }
             leinwand.ton(datei); replyHandler(["ok": true], nil)
 
+        case "ordnerZeigen":
+            // { path: Ordner unter SQUIZZZzZ } – öffnet ihn im Finder (z. B. Handy-Bilder unter Technik)
+            guard let u = resolve((args["path"] as? String) ?? "") else { replyHandler(nil, "Pfad liegt außerhalb von SQUIZZZzZ."); return }
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue else { replyHandler(nil, "Ordner fehlt."); return }
+            NSWorkspace.shared.open(u); replyHandler(["ok": true], nil)
+
         case "avif":
             // { data: "data:image/png;base64,…", q: 0.7 } → { data: "data:image/avif;base64,…" }
             // Bilder für die Handys: Safari kann kein AVIF erzeugen, macOS schon (ImageIO). Transparenz bleibt erhalten.

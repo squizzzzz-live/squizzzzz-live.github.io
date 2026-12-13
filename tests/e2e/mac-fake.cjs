@@ -21,6 +21,7 @@ const mac = async ({ cmd, args: a }) => {
   if (cmd === 'screens') return [{ id: 2, name: 'Testmonitor', haupt: true, pult: true, breite: 3440, hoehe: 1440 }, { id: 7, name: 'Testbeamer', haupt: false, pult: false, breite: 1920, hoehe: 1080 }];
   if (cmd === 'audioOutputs') return [{ uid: 'eingebaut', name: 'Mac-Lautsprecher', art: 'eingebaut', aktiv: technik.ton !== 'bose' }, { uid: 'bose', name: 'Bose Testbox', art: 'Bluetooth', aktiv: technik.ton === 'bose' }, { uid: 'virt', name: 'Virtuell', art: 'virtuell', aktiv: false }];
   if (cmd === 'audioSet') { if (!['eingebaut', 'bose'].includes(a.uid)) throw new Error('nicht verbunden'); technik.ton = a.uid; return { name: a.uid }; }
+  if (cmd === 'ordnerZeigen') { technik.ordner = a.path; return { ok: true }; }
   if (cmd === 'avif') { technik.avif = (technik.avif || 0) + 1; return { data: 'data:image/avif;base64,' + String(a.data).split(',')[1] }; }
   if (cmd === 'toeneVorbereiten') { technik.vorbereitet = a; return { ok: true }; }
   if (cmd === 'ton') { (technik.toene = technik.toene || []).push(a); return { ok: true }; }

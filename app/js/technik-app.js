@@ -1,10 +1,11 @@
 // Bereich „Technik“: wohin Leinwand und Ton gehen, WLAN für den QR-Code auf der Leinwand. Später kommt mehr Technik dazu.
-import { isMac, mac } from "./mac.js?v=202612131339";
-import { kopf } from "./kopf.js?v=202612131339";
-import { setzeOrdner } from "./ordner.js?v=202612131339";
-import * as A from "./abend-werk.js?v=202612131339";
-import * as L from "./live.js?v=202612131339";
-import * as T from "./technik-werk.js?v=202612131339";
+import { isMac, mac } from "./mac.js?v=202612131404";
+import { kopf } from "./kopf.js?v=202612131404";
+import { setzeOrdner } from "./ordner.js?v=202612131404";
+import * as A from "./abend-werk.js?v=202612131404";
+import * as L from "./live.js?v=202612131404";
+import * as T from "./technik-werk.js?v=202612131404";
+import * as H from "./handybilder.js?v=202612131404";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -38,6 +39,7 @@ async function lade() {
   s.kann = !!info.technik;
   const r = await A.abende(); s.liste = r.liste; if (r.fehler.length) s.fehler = "Nicht lesbar: " + r.fehler.join(", ");
   s.x = s.x ? r.liste.find((l) => l.pfad === s.x.pfad) || A.waehle(r.liste) : A.waehle(r.liste);
+  s.staff = (await H.standardBilder().catch(() => ({ Staff: [] }))).Staff;
   await suche();
 }
 /** Bildschirme und Lautsprecher neu abfragen; nur neu zeichnen, wenn sich etwas geändert hat. */
@@ -62,6 +64,10 @@ function seite(oben) {
   const alt = s.liste && !s.kann ? `<div class="err" role="alert">Diese Mac-App ist zu alt für die Technik. Bitte die neue Version „SQUIZZZzZ“ (ab 1.0.7) öffnen.</div>` : "";
   return `<div class="page ab tk">${kopf("technik", rechts, s.x ? `<span class="small muted">${esc(s.x.abend.name)}</span>` : "")}${oben}${alt}
     <div id="geraete">${geraete()}</div>
+    <section class="box foyer" aria-label="Handy-Bilder"><div class="bhead"><h2>Handy-Bilder</h2><span class="small muted">Staff-Bilder für die Diashow zwischen den Runden: alle Bilder im Ordner „${esc(H.HANDYBILDER)}/Staff“. Die Wappen kommen aus dem Event-Ordner des Abends.</span></div>
+      ${s.staff ? `<p class="small muted">${s.staff.length ? `Im Ordner: ${s.staff.map((p) => esc(p.split("/").pop())).join(", ")}` : "Im Ordner liegt noch kein Bild."}</p>` : ""}
+      <div class="row"><button type="button" class="quiet rim" data-a="hbordner" ${s.kann ? "" : "disabled"}>Ordner öffnen</button><button type="button" class="prim" data-a="hbpush" ${s.x ? "" : "disabled"}>Neue Bilder an die Handys</button></div>
+      <p class="help">Das Pult prüft den Ordner bei jedem Öffnen der Show. „Neue Bilder an die Handys“ wechselt in die Show und prüft sofort; neue oder geänderte Bilder gehen hoch, die Handys zeigen sie in der nächsten Diashow.</p></section>
     <section class="box foyer" aria-label="WLAN"><div class="bhead"><h2>WLAN</h2><span class="small muted">Die Leinwand zeigt beim Einlass einen QR-Code, mit dem die Handys ins WLAN kommen. Gilt für diesen Abend. Leer lassen, wenn es keinen braucht.</span></div>
       ${s.x ? `<div class="row"><label class="lab" style="flex:1">Netzname<input class="inp" data-i="wlanname" value="${esc(T.wlanVon(s.x.abend).name)}" autocomplete="off" spellcheck="false"></label><label class="lab" style="flex:1">Passwort<input class="inp" data-i="wlanpass" value="${esc(T.wlanVon(s.x.abend).pass)}" autocomplete="off" spellcheck="false"></label></div>` : `<p class="help">Es gibt noch keinen Abend. Lege ihn zuerst unter <a href="#abend" style="color:var(--w)">Abend vorbereiten</a> an.</p>`}</section>
     <p class="help">Beim Start der Show stellt das Pult den Lautsprecher ein und öffnet die Leinwand auf dem gewählten Bildschirm. Weitere Technik kommt später dazu.</p></div>`;
@@ -93,6 +99,8 @@ const TUN = {
   lwauf: async () => { try { const r = await T.oeffneLeinwand(T.geraete().leinwand, L.spielcode(s.x?.abend.code)); s.offen = true; melde(`Leinwand läuft auf „${r.name}“.`); } catch (e) { s.fehler = e.message || String(e); zeichne(); } },
   lwzu: async () => { try { await T.schliesseLeinwand(); } catch { /* schon zu */ } s.offen = false; s.meld = ""; geraeteNeu(); },
   probe: () => T.probeton(),
+  hbordner: async () => { try { await mac("ordnerZeigen", { path: H.HANDYBILDER + "/Staff" }); } catch { s.fehler = "Ordner öffnen geht erst mit der neuen Mac-App (ab 1.0.20). Bitte mit ⌘Q beenden und neu öffnen."; zeichne(); } },
+  hbpush: () => { try { sessionStorage.setItem("sqz-dia-push", "1"); } catch { /* privat */ } location.hash = "#show"; },
 };
 function klick(ev) { const b = ev.target.closest("button[data-a]"); if (!b || b.disabled || !app.contains(b)) return; TUN[b.dataset.a]?.(b.dataset.v, b); }
 function tippe(ev) { const i = ev.target.dataset?.i; if (!s.x) return; if (i === "wlanname") aendereWlan("name", ev.target.value); if (i === "wlanpass") aendereWlan("pass", ev.target.value); }
