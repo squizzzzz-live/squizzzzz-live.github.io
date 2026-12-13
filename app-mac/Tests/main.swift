@@ -223,7 +223,11 @@ do {
     check("verschoben", ps.allSatisfy { get($0) == nil && get("_App/Papierkorb/\(f)/\($0)") == $0 } && get("D/_App/Fragen/F0001.json") == "bleibt")
     put(ps[1], "neu"); fails("belegt") { _ = try s.untrash(f) }; check("nichts halb zurück", get(ps[0]) == nil && get(ps[1]) == "neu"); try fm.removeItem(at: r.appendingPathComponent(ps[1]))
     check("zurück", try s.untrash(f).count == 4 && ps.allSatisfy { get($0) == $0 })
-    for p in ["D/_App/squizzzzz.json", "D/Titelbild.jpg", "D/Vorlagen/x.psd", "_App/System/Nummern.json", "_App/Abende/T.json", "../x.json", "D/_App/Fragen", "D/_App/Fragen/../../x.json", "D/Medien/x.json"] { fails("nicht in Papierkorb \(p)") { _ = try s.trash("x", [p]) } }
+    for p in ["D/_App/squizzzzz.json", "D/Titelbild.jpg", "D/Vorlagen/x.psd", "_App/System/Nummern.json", "_App/Abende/T.txt", "_App/Abende/x/T.json", "../x.json", "D/_App/Fragen", "D/_App/Fragen/../../x.json", "D/Medien/x.json"] { fails("nicht in Papierkorb \(p)") { _ = try s.trash("x", [p]) } }
+    // Abende dürfen seit 13.12.2026 in den Papierkorb und wieder zurück
+    put("_App/Abende/T.json", "abend"); let fa = try s.trash("Abend T", ["_App/Abende/T.json"])
+    check("Abend im Papierkorb", get("_App/Abende/T.json") == nil && get("_App/Papierkorb/\(fa)/_App/Abende/T.json") == "abend")
+    check("Abend zurück", try s.untrash(fa) == ["_App/Abende/T.json"] && get("_App/Abende/T.json") == "abend")
     for x in ["", "..", "a/b", "_App/../.."] { fails("Ordner \(x)") { _ = try s.untrash(x) }; fails("Name \(x)") { _ = try s.trash(x, ps) } }
     check("nach Ablehnung alles da", ps.allSatisfy { get($0) == $0 })
     let out = r.deletingLastPathComponent().appendingPathComponent("raus"); try fm.createDirectory(at: out, withIntermediateDirectories: true); try fm.createSymbolicLink(at: r.appendingPathComponent("_App/Papierkorb/link"), withDestinationURL: out); fails("Verknüpfung") { _ = try s.untrash("link") }
