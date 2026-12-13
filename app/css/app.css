@@ -250,3 +250,9 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .arthurkopf { font-size: 13px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: var(--w); }
 .arthurtext { font-weight: 700; white-space: pre-line; } .arthurvor { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .arthur a { color: var(--w); word-break: break-all; }
+/* Fragen prüfen: feste Bühne für Bild, Clip und Ton, damit der große Knopf darunter nicht springt */
+.media .buehne { flex: 1; min-height: 0; display: grid; place-items: center; border-radius: 14px; background: #000; overflow: hidden; }
+.media .buehne.leer { background: rgba(255,255,255,.04); border: 2px dashed var(--l); }
+.media .buehne img, .media .buehne video { width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0; }
+.media .buehne audio { width: calc(100% - 32px); }
+.media .player:has(.buehne) { height: 460px; }   /* feste Höhe: Bühne nimmt, was bleibt */

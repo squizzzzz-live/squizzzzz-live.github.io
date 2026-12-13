@@ -1,13 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612132313";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612132313";
-import { kopf } from "./kopf.js?v=202612132313";
-import { findeRunden } from "./fragen-ablage.js?v=202612132313";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612132313";
-import { setzeOrdner } from "./ordner.js?v=202612132313";
-import { waehleDatei } from "./dateiwahl.js?v=202612132313";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612132313";
-import * as W from "./fragen-werk.js?v=202612132313";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612132335";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612132335";
+import { kopf } from "./kopf.js?v=202612132335";
+import { findeRunden } from "./fragen-ablage.js?v=202612132335";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612132335";
+import { setzeOrdner } from "./ordner.js?v=202612132335";
+import { waehleDatei } from "./dateiwahl.js?v=202612132335";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612132335";
+import * as W from "./fragen-werk.js?v=202612132335";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -179,17 +179,19 @@ function rundenZeilen() {
 const modRunde = () => `<details><summary>Moderation der Runde</summary><div>${[["anmoderation", "Anmoderation"], ["regeln", "Regeln in Kürze"], ["abmoderation", "Abmoderation"]].map(([k, l]) => `<label class="lab">${l}<textarea class="inp" rows="2" data-mod="${k}">${esc(s.werk.block.moderation?.[k])}</textarea></label>`).join("")}<span><button type="button" class="quiet rim" data-a="modrunde">Moderation speichern</button></span></div></details>`;
 
 const istM = (r) => /^M\d+$/.test(r || "");
-function player(d, rolle) {
+/** imCheck: Fragen prüfen. Dann bestätigt der große Knopf unter der Karte, das Bild steht auf einer festen Bühne. */
+function player(d, rolle, imCheck) {
   const fest = d.bestaetigt, bild = W.ROLLE_ART.bild.test(d.path || "x.png"), ton = W.ROLLE_ART.ton.test(d.path || ""), src = d.path ? mediaUrl(d.path) : s.bild || "";
   const el = bild ? `<img data-media src="${esc(src)}" alt="">` : ton ? `<audio data-media controls src="${esc(src)}"></audio>` : `<video data-media controls playsinline src="${esc(src)}"></video>`;
-  return `<div class="player">${el}<span id="mfehler" class="warn"></span><div class="row"><button type="button" class="prim" data-a="passt" ${fest || !s.gesehen ? "disabled" : ""}>${fest ? "Verbunden" : rolle in W.RUNDE ? "Gehört zum SQUIZZZzZ" : istM(rolle) ? "Gehört zu diesen Fragen" : "Gehört zur Frage"}</button><button type="button" class="quiet f" data-a="suche" data-v="${rolle}">Andere Datei</button></div><span class="small muted">${fest ? "" : bild ? "" : "Zum Bestätigen einmal starten. "}${fest ? "Liegt im Ordner des SQUIZZZzZes als " + esc(d.name) : "Wird in den Ordner des SQUIZZZzZes kopiert, das Original bleibt liegen."}</span>${istM(rolle) ? `<span class="small" style="font-weight:800">Gilt für ${[...s.werk.fragen.values()].filter((e) => e.f.film === rolle).length} Fragen in diesem Deck. Nur einmal ansehen.</span>` : ""}</div>`;
+  const gehoert = imCheck ? "" : `<button type="button" class="prim" data-a="passt" ${fest || !s.gesehen ? "disabled" : ""}>${fest ? "Verbunden" : rolle in W.RUNDE ? "Gehört zum SQUIZZZzZ" : istM(rolle) ? "Gehört zu diesen Fragen" : "Gehört zur Frage"}</button>`;
+  return `<div class="player">${imCheck ? `<div class="buehne">${el}</div>` : el}<span id="mfehler" class="warn"></span><div class="row">${gehoert}<button type="button" class="quiet f" data-a="suche" data-v="${rolle}">Andere Datei</button></div><span class="small muted">${fest ? "" : bild ? "" : "Zum Bestätigen einmal starten. "}${fest ? "Liegt im Ordner des SQUIZZZzZes als " + esc(d.name) : "Wird in den Ordner des SQUIZZZzZes kopiert, das Original bleibt liegen."}</span>${istM(rolle) ? `<span class="small" style="font-weight:800">Gilt für ${[...s.werk.fragen.values()].filter((e) => e.f.film === rolle).length} Fragen in diesem Deck. Nur einmal ansehen.</span>` : ""}</div>`;
 }
 
 /** Dateien einer Frage mit Player. */
-function medienTeil(f) {
+function medienTeil(f, imCheck) {
   const w = s.werk;
   const rollen = [...(f.film ? [f.film] : []), ...W.rollen(f)], dat = (r) => (istM(r) ? W.filmDatei(w, r) : W.datei(w, s.nr, r));
-  return rollen.length ? `<div class="media"><div class="mlist">${rollen.map((r) => { const d = dat(r); return `<button type="button" class="mbtn" data-a="${d ? "zeige" : "suche"}" data-v="${r}" aria-pressed="${s.rolle === r}"><span style="min-width:0"><b>${istM(r) ? "Clip " + r : W.ROLLEN[r]}</b><span class="small muted cut" style="display:block">${esc(d?.name || "noch keine Datei")}</span></span><span class="s ${d?.bestaetigt ? "ok" : ""}">${d ? (d.bestaetigt ? "verbunden" : r === "ton" || /\.(mp3|wav|aiff?|m4a|aac)$/i.test(d.name) ? "noch anhören" : "noch ansehen") : "zuordnen"}</span></button>`; }).join("")}</div>${s.rolle && rollen.includes(s.rolle) && dat(s.rolle) ? player(dat(s.rolle), s.rolle) : ""}</div>` : "";
+  return rollen.length ? `<div class="media"><div class="mlist">${rollen.map((r) => { const d = dat(r); return `<button type="button" class="mbtn" data-a="${d ? "zeige" : "suche"}" data-v="${r}" aria-pressed="${s.rolle === r}"><span style="min-width:0"><b>${istM(r) ? "Clip " + r : W.ROLLEN[r]}</b><span class="small muted cut" style="display:block">${esc(d?.name || "noch keine Datei")}</span></span><span class="s ${d?.bestaetigt ? "ok" : ""}">${d ? (d.bestaetigt ? "verbunden" : r === "ton" || /\.(mp3|wav|aiff?|m4a|aac)$/i.test(d.name) ? "noch anhören" : "noch ansehen") : "zuordnen"}</span></button>`; }).join("")}</div>${s.rolle && rollen.includes(s.rolle) && dat(s.rolle) ? player(dat(s.rolle), s.rolle, imCheck) : imCheck ? `<div class="player"><div class="buehne leer"><span class="muted">Bild, Clip oder Ton erscheint hier</span></div></div>` : ""}</div>` : "";
 }
 function punkte(fertig) { const w = s.werk; return w.block.fragen.map((nr, k) => `<button type="button" class="dot ${fertig(w.fragen.get(nr).f) ? "ok" : ""}" data-a="frage" data-v="${nr}" aria-current="${nr === s.nr}" title="${nr}">${k + 1}</button>`).join(""); }
 
@@ -241,10 +243,28 @@ function check() {
   if (s.edit) return `<div class="dots">${dots}</div><section class="card">${kopf}${arthurKasten(f, true)}${formular(f)}</section><div class="row"><button type="button" class="prim big" data-a="sichern">Speichern</button><button type="button" class="quiet c" data-a="verwerfen">Verwerfen</button></div>`;
   const opts = f.antworten.length ? `<div class="two">${f.antworten.map((a, k) => `<span class="opt ${f.art === "multiplechoice" && f.richtig === k ? "r" : ""}"><strong>${f.art === "reihenfolge" ? k + 1 : String.fromCharCode(65 + k)}</strong>${esc(a)}</span>`).join("")}</div>` : "";
   const sol = f.art === "multiplechoice" || f.art === "reihenfolge" ? (f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : "") : `<span class="sol">Lösung: <strong>${esc([f.loesung, f.einheit].filter(Boolean).join(" ") || "fehlt")}</strong>${f.art === "buchstabe" && f.richtig ? ` (${esc(f.richtig)})` : ""}</span>${f.zusatz ? `<span class="muted">${esc(f.zusatz)}</span>` : ""}`;
-  const media = medienTeil(f), x = f.pruefung.arthur;
+  const media = medienTeil(f, true), x = f.pruefung.arthur;
   const arthur = arthurKasten(f, false);
-  return `<div class="dots">${dots}<span style="flex:1"></span><button type="button" class="quiet c" data-a="folge">Reihenfolge</button></div><section class="card">${kopf}<span class="qt">${esc(f.text) || `<span class="muted">${f.film || f.braucht.some((x) => x === "clip" || x === "ton") ? "Der Clip stellt die Frage" : f.braucht.includes("bild") ? "Das Bild stellt die Frage" : "(ohne Text)"}</span>`}</span>${opts}${sol}${arthur}${media}${frei ? `<span class="muted">Freigegeben am ${tag(f.pruefung.freigabe.am)}</span>` : o.length ? `<span class="warn">${esc(o.join(", "))}</span>` : ""}</section>
-    <div class="row"><button type="button" class="prim big" data-a="ok" ${frei || o.length ? "disabled" : ""}>${frei ? "Freigegeben" : "Passt"}</button><button type="button" class="quiet c" data-a="edit">Ändern</button><button type="button" class="quiet c" data-a="spaeter">${frei ? "Nächste" : "Später"}</button><button type="button" class="quiet c" data-a="neufrage">+ Neue Frage</button><button type="button" class="quiet c" data-a="raus" ${nrs.length < 2 ? "disabled" : ""}>Herausnehmen</button></div>`;
+  return `<div class="dots">${dots}<span style="flex:1"></span><button type="button" class="quiet c" data-a="folge">Reihenfolge</button></div><section class="card">${kopf}<span class="qt">${esc(f.text) || `<span class="muted">${f.film || f.braucht.some((x) => x === "clip" || x === "ton") ? "Der Clip stellt die Frage" : f.braucht.includes("bild") ? "Das Bild stellt die Frage" : "(ohne Text)"}</span>`}</span>${opts}${sol}${arthur}${media}${frei ? `<span class="muted">Freigegeben am ${tag(f.pruefung.freigabe.am)}</span>` : o.length ? `<span class="warn">${esc(o.join(", "))}</span>` : `<span class="warn" aria-hidden="true">&nbsp;</span>`}</section>
+    <div class="row">${hauptKnopf(f, frei, o)}<button type="button" class="quiet c" data-a="edit">Ändern</button><button type="button" class="quiet c" data-a="spaeter">${frei ? "Nächste" : "Später"}</button><button type="button" class="quiet c" data-a="neufrage">+ Neue Frage</button><button type="button" class="quiet c" data-a="raus" ${nrs.length < 2 ? "disabled" : ""}>Herausnehmen</button></div>`;
+}
+/**
+ * Großer Knopf beim Prüfen (Martin, 13.12.2026), damit die Maus an einer Stelle bleibt:
+ * erst „Bild ansehen“ (bzw. Clip, Ton), dann „Gehört zur Frage“, zuletzt „Passt“. „Andere Datei“ steht unter dem Bild.
+ */
+function hauptKnopf(f, frei, o) {
+  const w = s.werk, k = (a, text, v, aus) => `<button type="button" class="prim big" data-a="${a}"${v ? ` data-v="${esc(v)}"` : ""} ${aus ? "disabled" : ""}>${text}</button>`;
+  if (frei) return k("ok", "Freigegeben", "", true);
+  const dat = (r) => (istM(r) ? W.filmDatei(w, r) : W.datei(w, s.nr, r));
+  const r = [...(f.film ? [f.film] : []), ...W.rollen(f)].find((x) => !dat(x)?.bestaetigt);
+  if (r) {
+    const d = dat(r);
+    if (!d) return k("suche", "Datei zuordnen", r);
+    const art = W.ROLLE_ART.ton.test(d.path || "") ? "ton" : W.ROLLE_ART.bild.test(d.path || "x.png") ? "bild" : "clip";
+    if (s.rolle !== r) return k("zeige", { bild: "Bild ansehen", ton: "Ton anhören", clip: "Clip ansehen" }[art], r);
+    return k("passt", istM(r) ? "Gehört zu diesen Fragen" : "Gehört zur Frage", "", !s.gesehen);
+  }
+  return k("ok", "Passt", "", o.length);
 }
 /**
  * Arthurs Hinweis an der Frage (Martin, 13.12.2026): deutlich als Arthurs Kommentar, in der Prüfansicht und beim Ändern.
