@@ -65,6 +65,10 @@ function pngBuehne(w, h) {
   await pult.goto(B + '/app/#spieler'); await ruhe();
   ok('Spieler-Bereich offen', (await text()).includes('Noch kein Team angelegt'), (await text()).slice(0, 300));
   await klick('[data-a=teamneu]'); await pult.fill('[data-i=tname][data-v=t1]', 'Team Orange'); await klick('[data-a=teamneu]'); await pult.fill('[data-i=tname][data-v=t2]', 'Team Blau');
+  ok('Farbwahl zugeklappt', !(await pult.isVisible('[data-a=farbe][data-v=t2][data-c="#0000FF"]')));
+  await pult.click('details.farbwahl[data-team=t2] > summary');
+  { const f1 = await pult.evaluate(() => document.querySelector('details.farbwahl[data-team=t1] .swpunkt').style.background);
+    ok('Farbe von Team 1 ist bei Team 2 gesperrt', await pult.evaluate(() => { const c = [...document.querySelectorAll('details.farbwahl[data-team=t1] [data-a=farbe][aria-pressed=true]')][0]?.dataset.c; return !!c && document.querySelector(`details.farbwahl[data-team=t2] [data-a=farbe][data-c="${c}"]`).disabled; }), f1); }
   await klick('[data-a=farbe][data-v=t2][data-c="#0000FF"]');
   const neu = async (t, n) => { await klick(`[data-a=pneu][data-v=${t}]`); const id = await pult.evaluate(() => document.activeElement.dataset.v); await pult.fill(`[data-i=pname][data-v=${id}]`, n); await pult.press(`[data-i=pname][data-v=${id}]`, 'Tab'); return id; };
   const ANNA = await neu('t1', 'Anna'), BEN = await neu('t1', 'Ben'), CARLA = await neu('t2', 'Carla'), DORA = await neu('t1', 'Dora'), EMIL = await neu('t2', 'Emil');

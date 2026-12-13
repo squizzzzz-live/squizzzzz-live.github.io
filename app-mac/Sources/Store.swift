@@ -306,6 +306,8 @@ final class Store {
     /// Nur Fragen, Decks, Clips (je SQUIZZZzZ) und Medien dürfen in den Papierkorb.
     static func trashable(_ path: String) throws -> [String] {
         let p = try names(path), json = p.last!.lowercased().hasSuffix(".json")
+        // Abende (_App/Abende/<Name>.json) dürfen seit 13.12.2026 auch hinein: „Abend löschen“ unter Abend vorbereiten
+        if p.count == 3, p[0] == appDir, p[1] == "Abende", json { return p }
         guard !p[0].hasPrefix("_"), (p.count == 4 && p[1] == appDir && ["Fragen", "Decks", "Filme"].contains(p[2]) && json) || (p.count == 3 && p[1] == "Medien" && !json) else { throw StoreError("Das darf nicht in den Papierkorb: \(path)") }
         return p
     }

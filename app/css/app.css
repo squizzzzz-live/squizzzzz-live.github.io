@@ -220,3 +220,15 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .zu.frei { color: var(--g); }
 .spz [hidden] { display: none !important; }
 #geraete { display: flex; flex-direction: column; gap: 14px; } #geraete:empty { display: none; }
+/* Spielerseite (Martin, 13.12.2026): Wappen kleiner; Farbwahl als Klappkasten, vergebene Farben gesperrt */
+.tlogo.mitw { width: 40px; height: 40px; } .tlogo.mitw img { width: 40px; height: 40px; }
+.farbwahl > summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 700; color: var(--m, rgba(244,245,255,.72)); }
+.farbwahl > summary::-webkit-details-marker { display: none; }
+.farbwahl > summary::before { content: "▸"; font-size: 16px; transition: transform .2s ease; } .farbwahl[open] > summary::before { transform: rotate(90deg); }
+.farbwahl > summary:hover, .farbwahl > summary:focus-visible { color: var(--t); }
+.farbwahl .swpunkt { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(244,245,255,.5); }
+.farbwahl .swatches { margin-top: 8px; }
+.sw:disabled { opacity: .18; cursor: not-allowed; }
+.abzeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border-bottom: 1px solid var(--l); } .abzeile .line { border-bottom: 0; }
+.abweg { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; color: var(--m, rgba(244,245,255,.72)); } .abweg:hover, .abweg:focus-visible { color: var(--r, #FF6B6B); }
+@media (prefers-reduced-motion: reduce) { .farbwahl > summary::before { transition: none; } }

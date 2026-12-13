@@ -1,12 +1,12 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac, readBlob } from "./mac.js?v=202612131537";
-import { kopf } from "./kopf.js?v=202612131537";
-import { setzeOrdner } from "./ordner.js?v=202612131537";
-import * as A from "./abend-werk.js?v=202612131537";
-import * as S from "./spieler-werk.js?v=202612131537";
-import * as H from "./handybilder.js?v=202612131537";
-import * as L from "./live.js?v=202612131537";
-import { auth, db, HOST_UID } from "./fb.js?v=202612131537";
+import { isMac, mac, readBlob } from "./mac.js?v=202612131606";
+import { kopf } from "./kopf.js?v=202612131606";
+import { setzeOrdner } from "./ordner.js?v=202612131606";
+import * as A from "./abend-werk.js?v=202612131606";
+import * as S from "./spieler-werk.js?v=202612131606";
+import * as H from "./handybilder.js?v=202612131606";
+import * as L from "./live.js?v=202612131606";
+import { auth, db, HOST_UID } from "./fb.js?v=202612131606";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -119,6 +119,14 @@ function ueberblick(d) {
   return `<section class="ab4" id="ueberblick" aria-label="Überblick">${zahlen.map(([v, l]) => `<div class="box stat"><b>${v}</b><span>${esc(l)}</span></div>`).join("")}
       <div class="box s2"><h2>Noch zu erledigen</h2>${todo.length ? `<ul class="todo">${todo.map((t) => `<li><span class="warn">! </span>${esc(t)}</li>`).join("")}</ul>` : `<p class="okt">Alles bereit.</p>`}${fehlen ? `<button type="button" class="quiet o" data-a="wappenneu">Wappen neu prüfen</button>` : ""}</div></section>`;
 }
+/** Farbwahl als Klappkasten (Martin, 13.12.2026); Farben anderer Teams sind vergeben und nicht wählbar. */
+const farbAuf = new Set();
+function farbwahl(d, t) {
+  const name = S.FARBEN.find(([c]) => c === t.farbe)?.[1] || "eigene Farbe";
+  const knopf = ([c, n]) => { const bei = d.teams.find((x) => x.id !== t.id && x.farbe === c);
+    return `<button type="button" class="sw" data-a="farbe" data-v="${t.id}" data-c="${c}" aria-label="Teamfarbe ${n}${bei ? `, vergeben an ${esc(bei.name)}` : ""}" title="${bei ? `${n}: schon bei ${esc(bei.name)}` : n}" aria-pressed="${t.farbe === c}" ${bei ? "disabled" : ""} style="background:${c}"></button>`; };
+  return `<details class="farbwahl" data-team="${t.id}" ${farbAuf.has(t.id) ? "open" : ""}><summary><i class="swpunkt" style="background:${t.farbe}" aria-hidden="true"></i>Farbe: ${esc(name)}</summary><div class="swatches" role="group" aria-label="Teamfarbe">${S.FARBEN.map(knopf).join("")}</div></details>`;
+}
 const wappenUrl = new Map();   // Pfad → Object-URL der Wappendatei
 /** Kürzel im Farbquadrat, oder das Wappen, wenn es schon gelesen ist. */
 const teamLogo = (t) => { const pf = s.bilder?.wappen?.[t.id], u = pf && wappenUrl.get(pf); return u ? `<img src="${u}" alt="">` : kuerzel(t); };
@@ -129,7 +137,7 @@ function karte(d, t) {
   const zahl = alle.length === da.length ? `${alle.length} Spieler, Wertung mit ${da.length}` : `${alle.length} Spieler, ${alle.length - da.length} fehlt heute, Wertung mit ${da.length}`;
   return `<div class="tkarte" data-team="${t.id}" style="border-top-color:${rand}">
     <div class="trow"><span class="tlogo ${s.bilder?.wappen?.[t.id] && wappenUrl.get(s.bilder.wappen[t.id]) ? "mitw" : ""}" style="background:${t.farbe};color:${schrift}" aria-hidden="true">${teamLogo(t)}</span><input class="inp tname" data-i="tname" data-v="${t.id}" value="${esc(t.name)}" aria-label="Teamname"></div>
-    <div class="swatches" role="group" aria-label="Teamfarbe">${S.FARBEN.map(([c, n]) => `<button type="button" class="sw" data-a="farbe" data-v="${t.id}" data-c="${c}" aria-label="Teamfarbe ${n}" aria-pressed="${t.farbe === c}" style="background:${c}"></button>`).join("")}</div>
+    ${farbwahl(d, t)}
     <span class="small muted">${zahl}</span>
     <ul class="spl">${alle.map((p) => `<li class="spz ${p.fehlt ? "fehlt" : ""}" draggable="true" data-p="${p.id}"><span class="griff" aria-hidden="true">⠿</span><input class="inp" data-i="pname" data-v="${p.id}" value="${esc(p.name)}" placeholder="Name" aria-label="Name"><span class="spstat"><span class="ein" ${drin(p.id) ? "" : "hidden"} title="Hat sich mit dem Handy eingewählt">● eingewählt</span>${p.fehlt ? `<button type="button" class="chip2 nein" data-a="dabei" data-v="${p.id}" ${drin(p.id) ? "hidden" : ""} title="Alte Markierung „fehlt heute“ aufheben">fehlt heute · wieder dabei</button>` : `<span class="nein" ${drin(p.id) ? "hidden" : ""}>nicht eingewählt</span>`}</span><button type="button" class="zu" data-a="pweg" data-v="${p.id}" ${drin(p.id) ? "hidden" : ""} title="Spieler entfernen" aria-label="${esc(p.name || "Spieler")} entfernen">✕</button><button type="button" class="zu frei" data-a="pfrei" data-v="${p.id}" ${drin(p.id) ? "" : "hidden"} title="${esc(p.name || "Spieler")} freigeben" aria-label="${esc(p.name || "Spieler")} freigeben"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg></button></li>`).join("")}</ul>
     <div class="tfuss"><button type="button" class="quiet o" data-a="pneu" data-v="${t.id}">+ Spieler hinzufügen</button><button type="button" class="quiet tweg" data-a="teamweg" data-v="${t.id}" aria-label="Team ${esc(t.name)} löschen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Team löschen</button></div></div>`;
@@ -146,7 +154,7 @@ const TUN = {
     ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); });
   },
   wappenneu: () => { s.bilder = null; const el = app.querySelector("#bildinfo"); if (el) el.innerHTML = bildinfo(sp()); ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); }); },
-  farbe: (v, b) => aendere((d) => S.setzeTeam(d, v, { farbe: b.dataset.c })),
+  farbe: (v, b) => { if (sp().teams.some((x) => x.id !== v && x.farbe === b.dataset.c)) return; farbAuf.delete(v); aendere((d) => S.setzeTeam(d, v, { farbe: b.dataset.c })); },
   pneu: (v) => aendere((d) => { const id = S.neuerSpieler(d, v); s.fokus = `[data-i=pname][data-v=${id}]`; }),
   // Ältere Abende: „fehlt heute“ gibt es nicht mehr, die alte Markierung lässt sich hier aufheben
   dabei: (v) => aendere((d) => S.setzeSpieler(d, v, { fehlt: false })),
@@ -178,10 +186,12 @@ const HOERT = [["click", klick], ["input", tippe], ["change", fertig],
 
 export function start(el) {
   app = el; for (const [n, f] of HOERT) app.addEventListener(n, f);
+  const klapp = (e) => { const d = e.target; if (d.matches?.("details.farbwahl")) d.open ? farbAuf.add(d.dataset.team) : farbAuf.delete(d.dataset.team); };
+  app.addEventListener("toggle", klapp, true);
   const weg = (ev) => { if (schmutzig) { sichern(); ev.preventDefault(); } }; addEventListener("beforeunload", weg);
   // Zurück aus dem Finder: Wappen neu prüfen, damit gerade abgelegte Bilder sofort zählen
   const wieder = () => { if (s.x && s.bilder) TUN.wappenneu(); }; addEventListener("focus", wieder);
   const authWeg = onAuthStateChanged(auth, () => hoereLive());
   zeichne(); if (isMac()) tue("Lade …", lade).then(() => { hoereLive(); markiere(); }).then(() => s.x && ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); }));
-  return () => { authWeg(); for (const f of live.ab) f(); Object.assign(live, { code: "", ab: [] }); sichern(); removeEventListener("beforeunload", weg); removeEventListener("focus", wieder); for (const [n, f] of HOERT) el.removeEventListener(n, f); app = document.createElement("div"); };
+  return () => { el.removeEventListener("toggle", klapp, true); authWeg(); for (const f of live.ab) f(); Object.assign(live, { code: "", ab: [] }); sichern(); removeEventListener("beforeunload", weg); removeEventListener("focus", wieder); for (const [n, f] of HOERT) el.removeEventListener(n, f); app = document.createElement("div"); };
 }

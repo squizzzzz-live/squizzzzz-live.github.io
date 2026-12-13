@@ -10,6 +10,7 @@ const mac = async ({ cmd, args: a }) => {
   if (cmd === 'list') { let l = fs.readdirSync(echt(a.path), { withFileTypes: true }); if (a.path === '') l = [...l.filter((e) => e.name !== '00 SQUIZZZzZe'), ...fs.readdirSync(TMP, { withFileTypes: true })]; return l.filter((e) => !e.name.startsWith('.')).map((e) => ({ name: e.name, dir: e.isDirectory(), size: 0 })); }
   if (cmd === 'gameRead') { const z = path.join(NEU, a.path); if (!fs.existsSync(z)) return null; const t = fs.readFileSync(z, 'utf8'); return { text: t, sha: sha(t) }; }
   if (cmd === 'gameWrite') { if (voll) throw new Error('Platte voll (Test)'); const z = path.join(NEU, a.path), have = fs.existsSync(z) ? sha(fs.readFileSync(z)) : ''; if (have !== a.base) return { status: 'konflikt', sha: have }; fs.mkdirSync(path.dirname(z), { recursive: true }); fs.writeFileSync(z, a.text); writes++; return { status: 'geschrieben', sha: sha(a.text) }; }
+  if (cmd === 'gameTrash') { for (const p of a.paths) { const t = p.split('/'); if (!(t.length === 3 && t[0] === '_App' && t[1] === 'Abende' && /\.json$/.test(t[2]))) throw new Error('Das darf nicht in den Papierkorb: ' + p); const z = path.join(NEU, p), k = path.join(NEU, '_App/Papierkorb', 'test ' + a.name, p); if (!fs.existsSync(z)) continue; fs.mkdirSync(path.dirname(k), { recursive: true }); fs.renameSync(z, k); } return 'test ' + a.name; }
   throw new Error('nicht erlaubt: ' + cmd);
 };
 // Taschenangaben nur zur Laufzeit aus dem Steckbrief: für Money Bag sind sie Lösungen
@@ -58,6 +59,11 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
   const BP = NEU + '/Dalli-SQUIZZZzZ/_App/Decks/Around the World.json'; fs.writeFileSync(BP, JSON.stringify(bl)); await start(); ok('in Prüfung', await page.$eval('.blk[data-v=n1]', (e) => e.textContent.includes('noch nicht freigegeben'))); fs.writeFileSync(BP, JSON.stringify({ ...bl, freigabe: { am: '2026-11-29' } })); await start(); ok('bereit', await page.$eval('.blk[data-v=n1]', (e) => e.textContent.includes('bereit')));
   // Zweiter Abend übernimmt den Rahmen mit Filmen, aber keine Runden
   await klick('[data-a=alle]'); await page.fill('#neuname', 'Zweiter'); await page.press('#neuname', 'Enter'); await warte(200); await ruhe(); ok('Rahmen vom letzten Abend', await page.$eval('.blk[data-v=p2]', (e) => e.textContent.includes('bereit')) && (await zeilen('h1')).length === 0); ok('zwei Abende', fs.readdirSync(NEU + '/_App/Abende').length === 2);
+  // Abend löschen (Martin, 13.12.2026): in den Papierkorb, die Liste zeigt ihn nicht mehr
+  await klick('[data-a=alle]'); await ruhe(); const zweiter = await page.$eval('.abzeile [data-a=oeffne]:has(b:text-is("Zweiter"))', (b) => b.dataset.v).catch(() => '');
+  page.once('dialog', (d) => d.accept()); await klick(`[data-a=abendweg][data-v="${zweiter}"]`); await warte(300); await ruhe();
+  ok('Abend gelöscht', !!zweiter && !(await page.locator('.abzeile b:text-is("Zweiter")').count()) && (await page.locator('.abzeile').count()) >= 1, zweiter);
+  await shot('6-abende');
   await page.setViewportSize({ width: 820, height: 1000 }); await warte(); await shot('5-schmal'); ok('kein Querrollen', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); ok('keine Seitenfehler', !errs.length, errs.join());
   console.log(n + ' Prüfungen, ' + bad + ' Fehler'); await br.close(); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('ABBRUCH nach ' + n, e.stack.slice(0, 1200)); process.exit(1); });

@@ -1,10 +1,11 @@
 // Bereich „Abend vorbereiten“ nach dem abgestimmten Entwurf. Rechnen und Speichern: abend-werk.js.
-import { isMac, mac, mediaUrl } from "./mac.js?v=202612131537";
-import { kopf } from "./kopf.js?v=202612131537";
-import { setzeOrdner } from "./ordner.js?v=202612131537";
-import { waehleDatei } from "./dateiwahl.js?v=202612131537";
-import * as H from "./handybilder.js?v=202612131537";
-import * as A from "./abend-werk.js?v=202612131537";
+import { isMac, mac, mediaUrl } from "./mac.js?v=202612131606";
+import { kopf } from "./kopf.js?v=202612131606";
+import { setzeOrdner } from "./ordner.js?v=202612131606";
+import { waehleDatei } from "./dateiwahl.js?v=202612131606";
+import * as H from "./handybilder.js?v=202612131606";
+import * as A from "./abend-werk.js?v=202612131606";
+import { sichererName } from "./fragen-werk.js?v=202612131606";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -66,7 +67,8 @@ function zeichne() {
 function auswahl(oben) {
   return `<div class="page">${kopf("abend")}<main class="mid"><h1>Welcher Abend?</h1>${oben}${s.liste ? `
     <form class="row" data-form="neu"><input class="inp" style="max-width:360px" id="neuname" placeholder="Name des neuen Abends" aria-label="Name des neuen Abends"><button class="prim">Neuen Abend anlegen</button></form>
-    <div>${s.liste.map((l) => `<button type="button" class="line" style="grid-template-columns:minmax(0,1fr) auto" data-a="oeffne" data-v="${esc(l.pfad)}"><b>${esc(l.abend.name)}</b><span class="muted">geändert ${new Date(l.abend.geaendert).toLocaleDateString("de-DE")}</span></button>`).join("")}</div>` : ""}</main></div>`;
+    <div>${s.liste.map((l) => `<div class="abzeile"><button type="button" class="line" style="grid-template-columns:minmax(0,1fr) auto" data-a="oeffne" data-v="${esc(l.pfad)}"><b>${esc(l.abend.name)}</b><span class="muted">geändert ${new Date(l.abend.geaendert).toLocaleDateString("de-DE")}</span></button><button type="button" class="quiet abweg" data-a="abendweg" data-v="${esc(l.pfad)}" title="Abend löschen" aria-label="Abend ${esc(l.abend.name)} löschen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></div>`).join("")}</div>
+    <p class="help">Gelöschte Abende kommen in den Papierkorb (_App/Papierkorb) und lassen sich von dort zurückholen.</p>` : ""}</main></div>`;
 }
 function seite(oben) {
   const a = s.x.abend, z = A.zeitplan(a), todos = a.blocks.map((b) => [b, warn(b)]).filter(([, w]) => w), res = a.blocks.filter((b) => b.type === "runde" && b.reserve).length;
@@ -147,6 +149,9 @@ function katalog() {
 const neueId = () => "n" + (s.x.abend.seq = (s.x.abend.seq || 0) + 1);
 const X = {
   oeffne: (v) => tue("Öffne …", async () => { s.x = s.liste.find((l) => l.pfad === v); A.merke(v); s.sel = null; s.mode = "detail"; s.alle = false; await filme(); }),
+  // Abend löschen (Martin, 13.12.2026): nichts geht verloren, die Datei wandert in den Papierkorb
+  abendweg: (v) => { const l = s.liste?.find((x) => x.pfad === v); if (!l || !confirm(`Abend „${l.abend.name}“ löschen?\n\nEr kommt in den Papierkorb (_App/Papierkorb) und lässt sich von dort zurückholen.`)) return;
+    tue("Lösche …", async () => { try { await mac("gameTrash", { name: sichererName("Abend " + l.abend.name), paths: [v] }); } catch (e) { throw new Error(/darf nicht in den Papierkorb/.test(String(e.message || e)) ? "Abende löschen geht erst mit der neuen Mac-App (ab 1.0.21). Bitte mit ⌘Q beenden und neu öffnen." : e.message || String(e)); } await lade(); }); },
   alle: () => tue("Lade …", async () => { await sichern(); s.x = null; s.alle = true; await lade(); }),
   sel: (v) => { s.sel = v; s.mode = "detail"; s.ansehen = null; zeichne(); },
   katalog: (v) => { Object.assign(s, { mode: "katalog", target: v, offen: null }); zeichne(); }, katzu: () => { s.mode = "detail"; zeichne(); },
