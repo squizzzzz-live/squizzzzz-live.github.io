@@ -1,18 +1,18 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612131411";
-import { kopf } from "./kopf.js?v=202612131411";
-import { setzeOrdner } from "./ordner.js?v=202612131411";
-import * as A from "./abend-werk.js?v=202612131411";
-import * as S from "./spieler-werk.js?v=202612131411";
-import * as H from "./handybilder.js?v=202612131411";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612131411";
-import * as L from "./live.js?v=202612131411";
-import * as W from "./show-werk.js?v=202612131411";
-import * as T from "./technik-werk.js?v=202612131411";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612131411";
+import { isMac, mac, readBlob } from "./mac.js?v=202612131530";
+import { kopf } from "./kopf.js?v=202612131530";
+import { setzeOrdner } from "./ordner.js?v=202612131530";
+import * as A from "./abend-werk.js?v=202612131530";
+import * as S from "./spieler-werk.js?v=202612131530";
+import * as H from "./handybilder.js?v=202612131530";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612131530";
+import * as L from "./live.js?v=202612131530";
+import * as W from "./show-werk.js?v=202612131530";
+import * as T from "./technik-werk.js?v=202612131530";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612131530";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { ref, set, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -55,6 +55,7 @@ async function verbinde() {
   s.hist = [];
   ab.push(onValue(ref(db, pfad("claims")), (x) => { s.claims = x.val() || {}; zeichne(); }));
   ab.push(onValue(ref(db, pfad("presence")), (x) => { s.presence = x.val() || {}; zeichne(); }));
+  ab.push(onValue(ref(db, pfad("lauftext")), (x) => { s.lauftext = String(x.val() || ""); zeichne(); }, () => {}));
   await veroeffentliche();
   diaHoch();
 }
@@ -79,6 +80,7 @@ const loesung = (f) => [f.loesung, f.einheit].filter(Boolean).join(" ");
 
 // ---------- Datenbank ----------
 const bilder = new Set(), bereit = new Set();   // bilder: Hochladen begonnen, bereit: liegt in der Datenbank
+const bildUrl = new Map();   // hochgeladene Titel- und Fragebilder, für die Miniatur unter „Auf den Handys“
 async function bildHoch(st) {
   const e = s.plan[st.bi], f = e.fragen?.[st.qi], id = qid(st); if (!f || bilder.has(id)) return false;
   const d = datei(e.w, f.nummer, "bild"); if (!d) return false;
@@ -86,7 +88,7 @@ async function bildHoch(st) {
   try {
     const url = d.path ? await klein(URL.createObjectURL(await readBlob(d.path))) : await klein(await altesBild(e.w, f.nummer));
     if (!url) { bilder.delete(id); return false; }
-    await set(ref(db, pfad("bilder/" + id)), url); bereit.add(id);
+    await set(ref(db, pfad("bilder/" + id)), url); bereit.add(id); bildUrl.set(id, url);
     return true;
   } catch { bilder.delete(id); return false; }
 }
@@ -96,7 +98,7 @@ async function titelHoch(bi) {
   const e = s.plan?.[bi], id = titelId(bi); if (e?.block.type !== "runde" || !e.w || bilder.has(id)) return false;
   const d = rundenDatei(e.w, "titelbild"); if (!d?.path) return false;
   bilder.add(id);
-  try { const url = await klein(URL.createObjectURL(await readBlob(d.path)), 1600); if (!url) { bilder.delete(id); return false; } await set(ref(db, pfad("bilder/" + id)), url); bereit.add(id); return true; }
+  try { const url = await klein(URL.createObjectURL(await readBlob(d.path)), 1600); if (!url) { bilder.delete(id); return false; } await set(ref(db, pfad("bilder/" + id)), url); bereit.add(id); bildUrl.set(id, url); return true; }
   catch { bilder.delete(id); return false; }
 }
 /** Titelbild der laufenden Runde, zwischen den Blöcken schon das der nächsten. */
@@ -112,15 +114,15 @@ const dia = { liste: [], wappen: {}, lauf: 0 };
  *  so wandelt das Pult beim erneuten Prüfen nur neue oder geänderte Dateien um. */
 const diaFertig = new Map();
 async function diaHoch() {
-  const n = ++dia.lauf, vorher = new Set(dia.liste.map((x) => x.k)); dia.liste = []; dia.wappen = {};
-  // „Neue Bilder an die Handys“ unter Technik: danach hier melden, was angekommen ist
-  let push = false; try { push = sessionStorage.getItem("sqz-dia-push") === "1"; sessionStorage.removeItem("sqz-dia-push"); } catch { /* privat */ }
-  let neu = 0;
+  // Die bisherigen Wappen bleiben stehen, bis die neuen da sind: Vorher war dia.wappen hier kurz leer, und Leinwand und Handys
+  // zeigten beim Laden der Show einige Sekunden Kürzel statt Wappen (Martin, 13.12.2026).
+  // Ebenso die Diashow-Liste: beim erneuten Prüfen läuft die alte weiter, bis die neue fertig ist (sonst fielen die Handys kurz ins Foyer).
+  const n = ++dia.lauf, wappenNeu = {}, liste = [], erstes = !dia.liste.length; if (erstes) dia.liste = liste;
   const [ordner, std] = await Promise.all([H.ordnerFuer(s.x.abend.name, s.sp.foyer.ordner), H.standardBilder()]);
   const wap = await H.wappen(ordner, s.sp.teams), folge = H.folge(std, wap, s.sp.teams);
   for (const [i, b] of folge.entries()) {
     if (n !== dia.lauf) return;
-    if (b.logo) { dia.liste.push({ k: "logo" + i, logo: true }); continue; }
+    if (b.logo) { liste.push({ k: "logo" + i, logo: true }); continue; }
     try {
       // Fester Schlüssel je Datei (Inhalt), nicht je Platz in der Reihenfolge: Die Reihenfolge wird bei jedem Laden
       // neu gemischt, die Handys merken sich Bilder aber unter ihrem Schlüssel. Mit „d0, d1, …“ zeigte ein Handy nach dem
@@ -133,14 +135,13 @@ async function diaHoch() {
         await set(ref(db, pfad("bilder/" + k)), url);
         frei = !b.team && await durchsichtigUrl(url); diaFertig.set(k, { frei });
       }
-      if (!vorher.has(k)) neu++;
-      dia.liste.push(b.team ? { k, team: b.team } : frei ? { k, frei: true } : { k });
-      const t = s.sp.teams.find((x) => wap[x.id] === b.path); if (t) dia.wappen[t.id] = k;
-      veroeffentliche();
+      liste.push(b.team ? { k, team: b.team } : frei ? { k, frei: true } : { k });
+      const t = s.sp.teams.find((x) => wap[x.id] === b.path); if (t) { wappenNeu[t.id] = k; dia.wappen = { ...dia.wappen, [t.id]: k }; }
+      if (erstes) veroeffentliche();
     } catch { /* Bild nicht lesbar: auslassen */ }
   }
   if (n !== dia.lauf) return;
-  if (push) { const z = dia.liste.filter((x) => !x.logo).length; s.diaMeld = `Handy-Bilder geprüft: ${z} in der Diashow${neu && vorher.size ? `, davon ${neu} neu` : ""}.`; zeichne(); setTimeout(() => { s.diaMeld = ""; zeichne(); }, 9000); }
+  dia.liste = liste; dia.wappen = wappenNeu; veroeffentliche();   // Teams ohne Wappen (Datei entfernt) fallen jetzt heraus
   // Alte Diashow-Bilder (frühere Schlüssel) aus der Datenbank räumen
   try {
     const da = new Set(dia.liste.map((x) => x.k)), alt = Object.keys((await get(ref(db, pfad("bilder")))).val() || {});
@@ -231,6 +232,23 @@ function oeffentlich() {
   const nachRunde = s.plan.some((x, k) => x.block.type === "runde" && (k < st.bi || (k === st.bi && st.phase === "end")));
   if (pub.phase === "foyer" && dia.liste.some((x) => !x.logo) && (mitEinlass ? nachEinlass : nachRunde)) pub.dia = dia.liste;
   return pub;
+}
+/**
+ * Kasten „Auf den Handys“: was die Handys gerade wirklich zeigen, abgeleitet aus dem, was das Pult veröffentlicht.
+ * Begriffe (Martin, 13.12.2026): Foyer = Name, Team und Teamliste beim Ankommen; Lounge = zwischen den Runden (Bilder oder Lauftext).
+ * Rechts eine Miniatur: Titel- bzw. Fragebild, sonst Sternenhimmel mit Logo. Ein gesetzter Lauftext blinkt, Klick führt zur Technik.
+ */
+function handyKasten(i) {
+  const pub = oeffentlich(), lt = s.lauftext;
+  let [titel, text] = i.handy, bild = null;
+  if (pub.phase === "foyer") {
+    if (pub.willkommen) [titel, text] = ["Willkommen", "„Willkommen bei SQUIZZZzZ“, solange Start the Show läuft."];
+    else if (pub.dia) [titel, text] = lt ? ["Lounge · Lauftext", "Statt der Bilder läuft der Text."] : ["Lounge", "Staff, Wappen und Logo im Wechsel."];
+    else [titel, text] = ["Foyer", "Name, Team und Teamliste."];
+  } else if (pub.phase === "titel" || pub.phase === "frage") bild = (pub.phase === "frage" && pub.q?.bild === true && bildUrl.get(pub.q.id)) || bildUrl.get(pub.runde?.titelbild) || null;
+  const mini = bild ? `<img src="${bild}" alt="">` : pub.phase === "foyer" && pub.dia && lt ? `<span class="mlauf">${esc(lt)}</span>` : `<img class="mlogo" src="img/logo.png" alt="">`;
+  const lauf = lt ? `<a class="hlauf" href="#technik" title="Zur Technik, dort lässt sich der Lauftext löschen">Lauftext: „${esc(lt)}“</a>` : "";
+  return `<section class="box handy"><div class="htext"><span class="kind">AUF DEN HANDYS</span><b>${esc(titel)}</b><span class="muted">${esc(text)}</span>${lauf}</div><div class="hmini" aria-hidden="true">${mini}</div></section>`;
 }
 let schreibt = Promise.resolve();
 /** Der Anfangsfilm: Block „Start the Show“ aus dem Rahmen (f1) oder ein Film mit diesem Titel. */
@@ -460,10 +478,9 @@ const TUN = {
   zeitN: () => { s.st = { ...s.st, zeitN: !W.zeitNaechste(s.plan, s.st) }; zeichne(); veroeffentliche(); },
   ansicht: () => { s.ansicht = s.ansicht === "team" ? "spieler" : "team"; zeichne(); },
   punkte: () => { s.punkteAus = !s.punkteAus; zeichne(); },
-  frei: (v) => { if (confirm(`Handy von ${spieler(v)?.name} freigeben? Der Name lässt sich dann neu wählen, z. B. auf einem anderen Handy.`)) remove(ref(db, pfad("claims/" + v))); },
   vonvorn: () => tue("Beginne von vorn …", async () => {
     if (!confirm("Show wirklich von vorn beginnen? Alle Punkte und Antworten dieses Abends werden gelöscht. Die Handys bleiben angemeldet.")) return;
-    await update(ref(db, pfad()), { answers: null, buzzes: null, bilder: null, "private/stand": null }); bilder.clear(); bereit.clear(); diaFertig.clear();
+    await update(ref(db, pfad()), { answers: null, buzzes: null, bilder: null, "private/stand": null }); bilder.clear(); bereit.clear(); diaFertig.clear(); bildUrl.clear(); dia.liste = []; dia.wappen = {};
     s.st = { ...W.neuerStand(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) }; s.hist = []; await veroeffentliche(); diaHoch();
   }),
 };
@@ -511,7 +528,7 @@ function info() {
     return { nr: "1", titel: "Runde: " + b.title, hilfe: `${n} Fragen. ${ef} WEITER startet die Runde mit dem Jingle.`, handy: ["Titel", "Titel der Runde."] };
   }
   if (p === "start") return { nr: "2", titel: "Runde startet: " + b.title, hilfe: "Auf der Leinwand „Jetzt kommt " + b.title + "“, der Jingle läuft. Es bleibt stehen, bis WEITER Frage 1 startet.", handy: ["Titel", "Titel der Runde."] };
-  if (p === "end") return { nr: "✓", titel: "Runde beendet", hilfe: "WEITER geht zum nächsten Block.", handy: ["Foyer", "Zwischen den Runden."] };
+  if (p === "end") return { nr: "✓", titel: "Runde beendet", hilfe: "WEITER geht zum nächsten Block.", handy: ["Lounge", "Zwischen den Runden."] };
   if (p === "show") return { nr: "3a", titel: `Frage ${nr} zeigen`, hilfe: "Frage steht auf den Handys, Antworten noch gesperrt. misterQ liest vor.", handy: [`Frage ${nr}`, "Frage sichtbar, Antwortfelder noch gesperrt."] };
   if (p === "time") return { nr: "3b", titel: st.zu ? "Zeit ist um" : "Zeit läuft", hilfe: st.zu ? "Die Antworten sind zu. WEITER zeigt die Lösung." : `Countdown ${st.dauer} s auf den Handys. WEITER schließt vorzeitig und zeigt die Lösung.`, handy: [st.zu ? "Zeit ist um" : "Antworten!", st.zu ? "" : `Countdown ${st.dauer} s läuft.`] };
   if (p === "sol") { const w = st.wertung, t = w?.treffer.length || 0; return { nr: "5a", titel: `Lösung Frage ${nr}`, hilfe: f.art === "nearest" ? (t ? `Am nächsten dran: ${w.treffer.map(wer).join(", ")}. ${st.pts} Punkte.` : "Keine gültige Zahl abgegeben.") : `${t} von ${w?.zahl || 0} richtig, je ${st.pts} Punkte verbucht.`, handy: ["Lösung", "Jeder sieht, ob er richtig lag."] }; }
@@ -557,7 +574,7 @@ function kurz(st, vorher = null) {
 
 // ---------- Zeichnen ----------
 function zeichne() {
-  const oben = (s.leinwandZu && T.geraete().leinwand ? `<div class="err" role="alert">Die Leinwand ist zu. <button type="button" class="quiet o" data-a="leinwand">Leinwand wieder öffnen</button></div>` : "") + (s.fehler ? `<div class="err" role="alert">${esc(s.fehler)}</div>` : "") + (s.diaMeld ? `<p class="okt" role="status">${esc(s.diaMeld)}</p>` : "") + (s.busy ? `<div class="note" role="status" id="busy">${esc(s.busy)}</div>` : "");
+  const oben = (s.leinwandZu && T.geraete().leinwand ? `<div class="err" role="alert">Die Leinwand ist zu. <button type="button" class="quiet o" data-a="leinwand">Leinwand wieder öffnen</button></div>` : "") + (s.fehler ? `<div class="err" role="alert">${esc(s.fehler)}</div>` : "") + (s.busy ? `<div class="note" role="status" id="busy">${esc(s.busy)}</div>` : "");
   const leer = (t, h) => `<div class="page">${kopf("show")}<main class="mid"><h1>${t}</h1>${oben}${h}</main></div>`;
   if (!isMac()) app.innerHTML = leer("Nur in der Mac-App", `<p class="help">Bitte in der Mac-App „SQUIZZZzZ“ öffnen.</p>`);
   else if (s.user === undefined) app.innerHTML = leer("Show", "");
@@ -599,12 +616,12 @@ function seite(oben) {
     ${buzzRunde ? `<button type="button" class="rf r" data-a="richtig" ${st.phase === "buzzed" ? "" : "disabled"}><b>R</b><span>Richtig</span></button><button type="button" class="rf f" data-a="falsch" ${st.phase === "buzzed" ? "" : "disabled"}><b>F</b><span>Falsch</span></button>` : ""}</div>
     <div class="row nav2">${runde && (st.phase === "intro" || st.phase === "start") && st.bi > 0 ? `<button type="button" class="quiet" data-a="abbrechen">✕ Runde abbrechen, zurück zu „${esc(s.plan[st.bi - 1].block.title)}“</button>` : ""}${runde && e.fragen?.length && !["intro", "end"].includes(st.phase) ? `<button type="button" class="quiet" data-a="rueck" ${st.qi ? "" : "disabled"}>◀ Vorherige Frage</button><button type="button" class="quiet" data-a="vor" ${st.qi + 1 < e.fragen.length ? "" : "disabled"}>Nächste Frage ▶</button><button type="button" class="quiet" data-a="beenden">Runde vorzeitig beenden</button>` : ""}<span style="flex:1"></span>
       <button type="button" class="quiet" data-a="zurueck" ${s.hist.length ? "" : "disabled"}>Zurück</button></div>`;
-  const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<button type="button" class="quiet" data-a="frei" data-v="${p.id}" title="Handy freigeben, z. B. bei Handywechsel oder leerem Akku">freigeben</button>` : `<span class="muted small">fehlt noch</span>`}</span>`).join("")}</div>`).join("")}</div></div>
+  const einlass = !runde && st.phase !== "aus" ? `<section class="box einlass"><div><h2>Einlass <span class="muted">${on.size} von ${da.length} da</span> <a class="small evw" href="#spieler">Spieler verwalten</a></h2><div class="eteams">${s.sp.teams.map((t) => `<div><b style="border-color:${t.farbe}">${esc(t.name)}</b>${da.filter((p) => p.team === t.id).map((p) => `<span class="ep"><i class="pt ${on.has(p.id) ? "g" : ""}" style="${on.has(p.id) ? `background:${t.farbe}` : ""}"></i>${esc(p.name)}${s.claims[p.id] ? `<span class="spstat"><span class="ein">● eingewählt</span></span>` : `<span class="muted small">nicht eingewählt</span>`}</span>`).join("")}</div>`).join("")}</div></div>
     <div class="qr"><div id="qr" data-qr aria-label="QR-Code zum Spiel"></div><span>Spielcode</span><b>${esc(s.code)}</b><span class="small muted">${esc(HANDY_URL.replace("https://", ""))}</span></div></section>` : "";
   return `<div class="page show">${kopf("show", rechts, "", `<button type="button" class="quiet o" data-a="vonvorn">Show von vorn<small>nur für den Testmodus</small></button>`)}${oben}${leiste}
     <div class="kopfz"><h1>${esc(b?.title || "Ende")}</h1><span class="kind">${esc(art2)}</span></div>
     <div class="sh"><main>${einlass}${karte}${knoepfe}</main>
-    <aside class="rsp"><section class="box handy"><span class="kind">AUF DEN HANDYS</span><b>${esc(i.handy[0])}</b><span class="muted">${esc(i.handy[1])}</span></section>${filmKasten()}<section class="box liste">${rechteListe()}</section></aside></div></div>`;
+    <aside class="rsp">${handyKasten(i)}${filmKasten()}<section class="box liste">${rechteListe()}</section></aside></div></div>`;
 }
 /** Aufklappliste am Handy-Zähler (Maus drüber): erst wer fehlt, dann wer eingewählt ist, je nach Name. */
 function werListe(da, on) {

@@ -98,6 +98,10 @@
         "bilder": {
           ".read": "auth != null"
         },
+        "lauftext": {
+          ".read": "auth != null",
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
         "claims": {
           ".read": "auth != null",
           "$pid": {

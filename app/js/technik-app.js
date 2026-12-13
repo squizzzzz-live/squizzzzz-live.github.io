@@ -1,11 +1,13 @@
 // Bereich „Technik“: wohin Leinwand und Ton gehen, WLAN für den QR-Code auf der Leinwand. Später kommt mehr Technik dazu.
-import { isMac, mac } from "./mac.js?v=202612131411";
-import { kopf } from "./kopf.js?v=202612131411";
-import { setzeOrdner } from "./ordner.js?v=202612131411";
-import * as A from "./abend-werk.js?v=202612131411";
-import * as L from "./live.js?v=202612131411";
-import * as T from "./technik-werk.js?v=202612131411";
-import * as H from "./handybilder.js?v=202612131411";
+import { isMac, mac } from "./mac.js?v=202612131530";
+import { kopf } from "./kopf.js?v=202612131530";
+import { setzeOrdner } from "./ordner.js?v=202612131530";
+import * as A from "./abend-werk.js?v=202612131530";
+import * as L from "./live.js?v=202612131530";
+import * as T from "./technik-werk.js?v=202612131530";
+import { db } from "./fb.js?v=202612131530";
+import { ref, get, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import * as H from "./handybilder.js?v=202612131530";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -18,6 +20,7 @@ function aendereWlan(feld, wert) {
   s.x.abend.technik = { ...(s.x.abend.technik || {}), wlan: w };
   if (s.x.abend.spieler?.foyer?.wlan) delete s.x.abend.spieler.foyer.wlan;   // zieht von „Spieler › Foyer“ hierher um
   schmutzig = s.x; clearTimeout(timer); timer = setTimeout(sichern, 900); stand("…");
+  const k = app.querySelector('details[data-k="wlan"] .kstand'); if (k) k.textContent = w.name ? `Netz „${w.name}“` : "kein Netz eingetragen";
 }
 function sichern() {
   clearTimeout(timer);
@@ -40,6 +43,7 @@ async function lade() {
   const r = await A.abende(); s.liste = r.liste; if (r.fehler.length) s.fehler = "Nicht lesbar: " + r.fehler.join(", ");
   s.x = s.x ? r.liste.find((l) => l.pfad === s.x.pfad) || A.waehle(r.liste) : A.waehle(r.liste);
   s.staff = (await H.standardBilder().catch(() => ({ Staff: [] }))).Staff;
+  if (s.x) try { s.lauftext = (await get(ref(db, `live/${L.spielcode(s.x.abend.code)}/lauftext`))).val() || ""; } catch { s.lauftext = ""; }
   await suche();
 }
 /** Bildschirme und Lautsprecher neu abfragen; nur neu zeichnen, wenn sich etwas geändert hat. */
@@ -62,15 +66,31 @@ function seite(oben) {
   const wahl = s.liste?.length > 1 ? `<select class="inp" style="width:auto" data-i="abend" aria-label="Abend">${s.liste.map((l) => `<option value="${esc(l.pfad)}" ${l.pfad === s.x?.pfad ? "selected" : ""}>${esc(l.abend.name)}</option>`).join("")}</select>` : "";
   const rechts = `<span class="small muted" id="stand" role="status"></span>${wahl}${s.x ? `<span class="code"><span>Spielcode</span><b>${esc(s.x.abend.code)}</b></span>` : ""}`;
   const alt = s.liste && !s.kann ? `<div class="err" role="alert">Diese Mac-App ist zu alt für die Technik. Bitte die neue Version „SQUIZZZzZ“ (ab 1.0.7) öffnen.</div>` : "";
+  const ohneAbend = `<p class="help">Es gibt noch keinen Abend. Lege ihn zuerst unter <a href="#abend" style="color:var(--w)">Abend vorbereiten</a> an.</p>`;
+  const wl = s.x ? T.wlanVon(s.x.abend) : null;
   return `<div class="page ab tk">${kopf("technik", rechts, s.x ? `<span class="small muted">${esc(s.x.abend.name)}</span>` : "")}${oben}${alt}
     <div id="geraete">${geraete()}</div>
-    <section class="box foyer" aria-label="Handy-Bilder"><div class="bhead"><h2>Handy-Bilder</h2><span class="small muted">Staff-Bilder für die Diashow zwischen den Runden: alle Bilder im Ordner „${esc(H.HANDYBILDER)}/Staff“. Die Wappen kommen aus dem Event-Ordner des Abends.</span></div>
-      ${s.staff ? `<p class="small muted">${s.staff.length ? `Im Ordner: ${s.staff.map((p) => esc(p.split("/").pop())).join(", ")}` : "Im Ordner liegt noch kein Bild."}</p>` : ""}
-      <div class="row"><button type="button" class="quiet rim" data-a="hbordner" ${s.kann ? "" : "disabled"}>Ordner öffnen</button><button type="button" class="prim" data-a="hbpush" ${s.x ? "" : "disabled"}>Neue Bilder an die Handys</button></div>
-      <p class="help">Das Pult prüft den Ordner bei jedem Öffnen der Show. „Neue Bilder an die Handys“ wechselt in die Show und prüft sofort; neue oder geänderte Bilder gehen hoch, die Handys zeigen sie in der nächsten Diashow.</p></section>
-    <section class="box foyer" aria-label="WLAN"><div class="bhead"><h2>WLAN</h2><span class="small muted">Die Leinwand zeigt beim Einlass einen QR-Code, mit dem die Handys ins WLAN kommen. Gilt für diesen Abend. Leer lassen, wenn es keinen braucht.</span></div>
-      ${s.x ? `<div class="row"><label class="lab" style="flex:1">Netzname<input class="inp" data-i="wlanname" value="${esc(T.wlanVon(s.x.abend).name)}" autocomplete="off" spellcheck="false"></label><label class="lab" style="flex:1">Passwort<input class="inp" data-i="wlanpass" value="${esc(T.wlanVon(s.x.abend).pass)}" autocomplete="off" spellcheck="false"></label></div>` : `<p class="help">Es gibt noch keinen Abend. Lege ihn zuerst unter <a href="#abend" style="color:var(--w)">Abend vorbereiten</a> an.</p>`}</section>
-    <p class="help">Beim Start der Show stellt das Pult den Lautsprecher ein und öffnet die Leinwand auf dem gewählten Bildschirm. Weitere Technik kommt später dazu.</p></div>`;
+    ${kasten("wlan", "WLAN", wl?.name ? `Netz „${wl.name}“` : "kein Netz eingetragen", `<p class="small muted">Die Leinwand zeigt beim Einlass einen QR-Code, mit dem die Handys ins WLAN kommen. Gilt für diesen Abend. Leer lassen, wenn es keinen braucht.</p>
+      ${s.x ? `<div class="row"><label class="lab" style="flex:1">Netzname<input class="inp" data-i="wlanname" value="${esc(wl.name)}" autocomplete="off" spellcheck="false"></label><label class="lab" style="flex:1">Passwort<input class="inp" data-i="wlanpass" value="${esc(wl.pass)}" autocomplete="off" spellcheck="false"></label></div>` : ohneAbend}`)}
+    ${kasten("bilder", "Handy-Bilder", s.staff ? `${s.staff.length} Staff-Bilder` : "", `<p class="small muted">Staff-Bilder für die Lounge zwischen den Runden: alle Bilder direkt im Ordner „${esc(H.HANDYBILDER)}/Staff“ (png, jpg, webp, gif). Die Wappen kommen aus dem Event-Ordner des Abends.</p>
+      ${s.staff ? `<p class="small">${s.staff.length ? `Im Ordner: ${s.staff.map((p) => esc(p.split("/").pop())).join(", ")}` : "Im Ordner liegt noch kein Bild."}</p>` : ""}
+      <div class="row"><button type="button" class="quiet rim" data-a="hbordner" ${s.kann ? "" : "disabled"}>Ordner öffnen</button></div>
+      <p class="help">Die Show prüft den Ordner bei jedem Öffnen, auch bei jedem Wechsel zurück in die Show. Neue oder geänderte Bilder gehen dann an die Handys.</p>`)}
+    ${kasten("lauftext", "Handy-Lauftext", s.lauftext ? `läuft: „${s.lauftext}“` : "aus", `<p class="small muted">Ein Text in Orange, der auf allen Handys von rechts nach links läuft. Solange er gesetzt ist, zeigen die Handys in der Lounge keine Bilder, nur den Text.</p>
+      ${s.x ? `<label class="lab">Text<input class="inp" data-i="lauftext" maxlength="200" value="${esc(s.lauftextEntwurf ?? s.lauftext)}" autocomplete="off" placeholder="z. B. Gleich geht es weiter!"></label>
+      <div class="row"><button type="button" class="prim" data-a="ltsenden">An die Handys senden</button><button type="button" class="quiet rim" data-a="ltweg" ${s.lauftext ? "" : "disabled"}>Löschen</button></div>
+      <p class="help">„An die Handys senden“ wechselt danach zurück in die Show, an die Stelle, an der sie stand. „Löschen“ nimmt den Text sofort weg, die Bilder kommen wieder.</p>` : ohneAbend}`)}
+    <p class="help">Beim Start der Show stellt das Pult den Lautsprecher ein und öffnet die Leinwand auf dem gewählten Bildschirm.</p></div>`;
+}
+/** Aufklappbarer Kasten (Martin, 13.12.2026): zu zeigt er nur Titel und Stand, ein Klick auf die Zeile öffnet ihn. Offen bleibt, was offen war. */
+const AUF = new Set((() => { try { return JSON.parse(localStorage.getItem("sqz-technik-auf") || "[]"); } catch { return []; } })());
+function kasten(k, titel, stand, inhalt) {
+  return `<details class="box foyer klapp" data-k="${k}" ${AUF.has(k) ? "open" : ""}><summary><h2>${esc(titel)}</h2><span class="small muted kstand">${esc(stand)}</span></summary><div class="kinhalt">${inhalt}</div></details>`;
+}
+function klappe(ev) {
+  const d = ev.target; if (!d.matches?.("details.klapp")) return;
+  d.open ? AUF.add(d.dataset.k) : AUF.delete(d.dataset.k);
+  try { localStorage.setItem("sqz-technik-auf", JSON.stringify([...AUF])); } catch { /* privat */ }
 }
 function geraete() {
   if (!s.kann || !s.screens) return "";
@@ -81,11 +101,11 @@ function geraete() {
   const lwFehlt = g.leinwand && !lw ? `<p class="warn">„${esc(g.leinwand.name)}“ ist gerade nicht angeschlossen.</p>` : "";
   const tonFehlt = g.ton && !ton ? `<p class="warn">„${esc(g.ton.name)}“ ist gerade nicht verbunden. Bluetooth-Box einschalten und in macOS verbinden, sie erscheint dann hier.</p>` : "";
   const pultHinweis = lw?.pult ? `<p class="small muted">Das ist der Bildschirm des Pults: Die Leinwand kommt dort als kleines Fenster, zum Ausprobieren.</p>` : "";
-  return `<section class="ab2" aria-label="Ausgänge">
-    <div class="box foyer"><div class="bhead"><h2>Leinwand</h2><span class="small muted">Bildschirm oder Beamer für die Leinwand</span></div><div class="tkliste">${bild}</div>${lwFehlt}${pultHinweis}
-      <div class="row"><button type="button" class="prim" data-a="lwauf" ${lw ? "" : "disabled"}>Leinwand jetzt öffnen</button><button type="button" class="quiet rim" data-a="lwzu" ${s.offen ? "" : "disabled"}>Leinwand schließen</button></div></div>
-    <div class="box foyer"><div class="bhead"><h2>Lautsprecher</h2><span class="small muted">Stellt den Tonausgang des Macs um, gilt für alle Programme</span></div><div class="tkliste">${laut}</div>${tonFehlt}
-      <div class="row"><button type="button" class="quiet rim" data-a="probe">Probeton</button></div></div></section>
+  const lwStand = g.leinwand ? (lw ? g.leinwand.name : `${g.leinwand.name} fehlt`) : "nicht gewählt", tonStand = g.ton ? (ton ? g.ton.name : `${g.ton.name} fehlt`) : "nicht gewählt";
+  return `${kasten("leinwand", "Leinwand", lwStand + (s.offen ? " · läuft" : ""), `<p class="small muted">Bildschirm oder Beamer für die Leinwand</p><div class="tkliste">${bild}</div>${lwFehlt}${pultHinweis}
+      <div class="row"><button type="button" class="prim" data-a="lwauf" ${lw ? "" : "disabled"}>Leinwand jetzt öffnen</button><button type="button" class="quiet rim" data-a="lwzu" ${s.offen ? "" : "disabled"}>Leinwand schließen</button></div>`)}
+    ${kasten("ton", "Ton", tonStand, `<p class="small muted">Stellt den Tonausgang des Macs um, gilt für alle Programme</p><div class="tkliste">${laut}</div>${tonFehlt}
+      <div class="row"><button type="button" class="quiet rim" data-a="probe">Probeton</button></div>`)}
     ${s.meld ? `<p class="okt" role="status">${esc(s.meld)}</p>` : ""}`;
 }
 function geraeteNeu() { const el = app.querySelector("#geraete"); if (el) el.innerHTML = geraete(); }
@@ -100,18 +120,27 @@ const TUN = {
   lwzu: async () => { try { await T.schliesseLeinwand(); } catch { /* schon zu */ } s.offen = false; s.meld = ""; geraeteNeu(); },
   probe: () => T.probeton(),
   hbordner: async () => { try { await mac("ordnerZeigen", { path: H.HANDYBILDER + "/Staff" }); } catch { s.fehler = "Ordner öffnen geht erst mit der neuen Mac-App (ab 1.0.20). Bitte mit ⌘Q beenden und neu öffnen."; zeichne(); } },
-  hbpush: () => { try { sessionStorage.setItem("sqz-dia-push", "1"); } catch { /* privat */ } location.hash = "#show"; },
+  // Lauftext liegt unter live/<Code>/lauftext, getrennt vom Stand der Show: so wirkt Senden und Löschen sofort, auch ohne offene Show
+  ltsenden: async () => {
+    const txt = String(s.lauftextEntwurf ?? s.lauftext ?? "").replace(/\s+/g, " ").trim().slice(0, 200); if (!txt) { s.fehler = "Erst einen Text eintragen."; zeichne(); return; }
+    try { await set(ref(db, `live/${L.spielcode(s.x.abend.code)}/lauftext`), txt); s.lauftext = txt; s.lauftextEntwurf = null; location.hash = "#show"; }
+    catch (e) { s.fehler = "Lauftext nicht gesendet: " + (e.code || e.message || e); zeichne(); }
+  },
+  ltweg: async () => {
+    try { await set(ref(db, `live/${L.spielcode(s.x.abend.code)}/lauftext`), null); s.lauftext = ""; s.lauftextEntwurf = ""; zeichne(); }
+    catch (e) { s.fehler = "Lauftext nicht gelöscht: " + (e.code || e.message || e); zeichne(); }
+  },
 };
 function klick(ev) { const b = ev.target.closest("button[data-a]"); if (!b || b.disabled || !app.contains(b)) return; TUN[b.dataset.a]?.(b.dataset.v, b); }
-function tippe(ev) { const i = ev.target.dataset?.i; if (!s.x) return; if (i === "wlanname") aendereWlan("name", ev.target.value); if (i === "wlanpass") aendereWlan("pass", ev.target.value); }
+function tippe(ev) { const i = ev.target.dataset?.i; if (!s.x) return; if (i === "lauftext") { s.lauftextEntwurf = ev.target.value; return; } if (i === "wlanname") aendereWlan("name", ev.target.value); if (i === "wlanpass") aendereWlan("pass", ev.target.value); }
 function fertig(ev) { if (ev.target.dataset?.i === "abend") tue("Öffne …", async () => { await sichern(); s.x = s.liste.find((l) => l.pfad === ev.target.value); A.merke(s.x.pfad); }); }
-const HOERT = [["click", klick], ["input", tippe], ["change", fertig]];
+const HOERT = [["click", klick], ["input", tippe], ["change", fertig], ["toggle", klappe, true]];
 
 export function start(el) {
-  app = el; for (const [n, f] of HOERT) app.addEventListener(n, f);
+  app = el; for (const [n, f, c] of HOERT) app.addEventListener(n, f, !!c);
   const weg = (ev) => { if (schmutzig) { sichern(); ev.preventDefault(); } }; addEventListener("beforeunload", weg);
   // Bluetooth-Box eingeschaltet, Beamer eingesteckt: alle 3 Sekunden neu nachsehen
   const iv = setInterval(() => { if (!document.hidden) suche().catch(() => {}); }, 3000);
   zeichne(); if (isMac()) tue("Lade …", lade);
-  return () => { sichern(); clearInterval(iv); removeEventListener("beforeunload", weg); for (const [n, f] of HOERT) el.removeEventListener(n, f); app = document.createElement("div"); };
+  return () => { sichern(); clearInterval(iv); removeEventListener("beforeunload", weg); for (const [n, f, c] of HOERT) el.removeEventListener(n, f, !!c); app = document.createElement("div"); };
 }

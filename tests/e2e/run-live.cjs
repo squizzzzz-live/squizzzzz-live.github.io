@@ -69,12 +69,13 @@ function pngBuehne(w, h) {
   const neu = async (t, n) => { await klick(`[data-a=pneu][data-v=${t}]`); const id = await pult.evaluate(() => document.activeElement.dataset.v); await pult.fill(`[data-i=pname][data-v=${id}]`, n); await pult.press(`[data-i=pname][data-v=${id}]`, 'Tab'); return id; };
   const ANNA = await neu('t1', 'Anna'), BEN = await neu('t1', 'Ben'), CARLA = await neu('t2', 'Carla'), DORA = await neu('t1', 'Dora'), EMIL = await neu('t2', 'Emil');
   await pult.locator(`.spz[data-p=${DORA}]`).dragTo(pult.locator('.tkarte[data-team=t2]')); await pult.waitForTimeout(100);
-  await klick(`[data-a=fehlt][data-v=${EMIL}]`);
+  ok('Spieler: nicht eingewählt mit ✕ „Spieler entfernen“', (await pult.innerText(`.spz[data-p=${EMIL}]`)).includes('nicht eingewählt') && (await pult.getAttribute(`.spz[data-p=${EMIL}] [data-a=pweg]`, 'title')) === 'Spieler entfernen' && !(await pult.isVisible(`.spz[data-p=${EMIL}] [data-a=pfrei]`)) && !(await pult.locator('[data-a=fehlt]').count()));
+  await klick(`[data-a=pweg][data-v=${EMIL}]`);
   await pult.waitForTimeout(1300);
   let sp = json(ABEND).spieler;
   ok('Teams gespeichert', sp.teams.map((t) => t.name).join() === 'Team Orange,Team Blau' && sp.teams[1].farbe === '#0000FF', JSON.stringify(sp.teams));
-  ok('Spieler gespeichert', sp.players.map((p) => `${p.name}:${p.team}${p.fehlt ? '-' : ''}`).join() === 'Anna:t1,Ben:t1,Carla:t2,Dora:t2,Emil:t2-', JSON.stringify(sp.players));
-  ok('Wertung mit', (await text()).includes('3 Spieler, 1 fehlt heute, Wertung mit 2'));
+  ok('Spieler gespeichert', sp.players.map((p) => `${p.name}:${p.team}${p.fehlt ? '-' : ''}`).join() === 'Anna:t1,Ben:t1,Carla:t2,Dora:t2', JSON.stringify(sp.players));
+  ok('Wertung mit', (await text()).includes('2 Spieler, Wertung mit 2') && !(await text()).includes('fehlt heute'));
   ok('Kein Begrüßungstext und kein Lauftext mehr', (await pult.locator('[data-i=gruss], [data-i=lauftext]').count()) === 0);
   ok('WLAN nicht mehr unter Spieler', (await pult.locator('[data-i=wlanname]').count()) === 0 && !(await text()).includes('unter Technik'));
   ok('Wappen geprüft', await warte(pult, 'Wappen fehlt: Team Blau') && (await pult.innerText('#ueberblick')).includes('30 Show/31 Teams/Wappen/Team Blau.png') && (await pult.innerText('#bildinfo')).includes('Automatisch: 20261231 Testabend') && (await pult.innerText('#bildinfo')).includes('06 / Abend / 30 Show / 31 Teams / Wappen') && !(await pult.innerText('#bildinfo')).includes('Bilder zwischen den Runden') && !(await pult.innerText('#bildinfo')).includes('Wappen fehlt') && (await pult.locator('#ueberblick [data-a=wappenneu]').count()) === 1 && (await pult.locator('#bildinfo [data-a=wappenneu]').count()) === 0, await pult.innerText('#bildinfo'));
@@ -83,12 +84,16 @@ function pngBuehne(w, h) {
   await klick('[data-a=teamneu]'); const T3 = await pult.evaluate(() => [...document.querySelectorAll('.tkarte')].pop().dataset.team);
   const FRITZ = await neu(T3, 'Fritz'); await klick(`[data-a=teamweg][data-v=${T3}]`); await pult.waitForTimeout(1300);
   sp = json(ABEND).spieler; ok('Team mit Spielern entfernt', sp.teams.length === 2 && sp.players.find((p) => p.id === FRITZ)?.team === 't1', JSON.stringify(sp));
-  await klick(`[data-a=pweg][data-v=${FRITZ}]`); await pult.waitForTimeout(1300); ok('Testspieler wieder weg', json(ABEND).spieler.players.length === 5);
+  await klick(`[data-a=pweg][data-v=${FRITZ}]`); await pult.waitForTimeout(1300); ok('Testspieler wieder weg', json(ABEND).spieler.players.length === 4);
   ok('Abend ohne Gruß und Lauftext', json(ABEND).spieler?.foyer?.gruss === undefined && json(ABEND).spieler?.foyer?.lauftext === undefined, JSON.stringify(json(ABEND).spieler?.foyer));
   await shot(pult, '1-spieler');
 
   // 1b Technik: Bildschirm für die Leinwand, Lautsprecher, WLAN
-  await pult.goto(B + '/app/#technik'); await ruhe(); await pult.waitForSelector('.tkwahl');
+  await pult.goto(B + '/app/#technik'); await ruhe(); await pult.waitForSelector('details.klapp[data-k=leinwand]');
+  // Aufklappbare Kästen in der Reihenfolge Leinwand, Ton, WLAN, Handy-Bilder, Handy-Lauftext; zu zeigen sie nur Titel und Stand
+  ok('Technik: Kästen in der richtigen Reihenfolge, zugeklappt', (await pult.$$eval('details.klapp', (l) => l.map((d) => d.dataset.k + (d.open ? '+' : '')).join())) === 'leinwand,ton,wlan,bilder,lauftext', await pult.$$eval('details.klapp', (l) => l.map((d) => d.dataset.k + (d.open ? '+' : '')).join()));
+  for (const k of ['leinwand', 'ton', 'wlan', 'bilder', 'lauftext']) await pult.click(`details.klapp[data-k=${k}] > summary`);
+  ok('Technik: Klick öffnet den Kasten', await pult.isVisible('.tkwahl'));
   ok('Technik: Bildschirme und Lautsprecher', (await pult.locator('[data-a=leinwand]').count()) === 2 && (await pult.locator('[data-a=ton]').count()) === 2 && (await text()).includes('Bose Testbox') && (await text()).includes('hier steht das Pult'), await text());
   ok('Technik: ohne Bildschirm kein Öffnen', await pult.isDisabled('[data-a=lwauf]'));
   await klick('[data-a=leinwand][data-v="7"]'); await klick('[data-a=ton][data-v=bose]');
@@ -102,9 +107,11 @@ function pngBuehne(w, h) {
 
   // 2 Show öffnen: Einlass, Handys wählen sich ein
   await klick('[data-a=hbordner]'); ok('Technik: Ordner der Handy-Bilder öffnen', /12 Handy-Bilder\/Staff$/.test(M.technik.ordner || ''), M.technik.ordner);
-  // „Neue Bilder an die Handys“: wechselt in die Show, die prüft den Ordner und meldet das Ergebnis
-  await klick('[data-a=hbpush]'); await ruhe(); await warte(pult, 'Einlass', 15000);
-  ok('Technik: neue Bilder an die Handys', /#show$/.test(pult.url()) && await warte(pult, 'Handy-Bilder geprüft', 20000), await text());
+  ok('Technik: kein Knopf „Neue Bilder an die Handys“ mehr', !(await pult.locator('[data-a=hbpush]').count()));
+  await pult.reload(); await ruhe(); await pult.waitForSelector('details.klapp[data-k=leinwand]');
+  ok('Technik: offene Kästen bleiben offen', await pult.$$eval('details.klapp', (l) => l.every((d) => d.open)));
+  await shot(pult, '1c-technik-auf');
+  await pult.goto(B + '/app/#show'); await ruhe(); await warte(pult, 'Einlass', 15000);
   for (let i = 0; i < 50 && M.technik.oeffnungen < 2; i++) await pult.waitForTimeout(100);
   ok('Show: Technik angewendet', M.technik.ton === 'bose' && M.technik.leinwand?.id === 7 && M.technik.oeffnungen === 2, JSON.stringify(M.technik));
   ok('Show offen', (await text()).includes('Start the Show') && (await text()).includes('Einlass') && (await text()).includes('TEST'), (await text()).slice(0, 600));
@@ -333,6 +340,20 @@ function pngBuehne(w, h) {
   // 4 Runde beenden, Siegerverkündung: Orange (Anna 16, Ben 12) = 14; Blau (Carla 21, Dora 8; Emil fehlt) = 14,5
   M.technik.toene = []; await weiter(); ok('End-Jingle', M.technik.toene.some((x) => x.pfad?.endsWith('Runde_Ende.mp3')), JSON.stringify(M.technik.toene));
   ok('Runde beendet', (await text()).includes('Runde beendet') && await handys.Anna.waitForSelector('.sc.dia img', { timeout: 10000 }).then(() => true, () => false), await text(handys.Anna));
+  ok('Pult: Auf den Handys „Lounge“ mit Miniatur', (await pult.innerText('.box.handy')).includes('Lounge') && (await pult.locator('.box.handy .hmini img').count()) === 1, await pult.innerText('.box.handy'));
+  // Lauftext (Martin, 13.12.2026): unter Technik senden → zurück in die Show; die Handys zeigen statt der Bilder den Text, das Pult blinkt
+  await pult.goto(B + '/app/#technik'); await ruhe(); await pult.waitForSelector('[data-i=lauftext]', { state: 'attached' });
+  if (!(await pult.isVisible('[data-i=lauftext]'))) await pult.click('details.klapp[data-k=lauftext] > summary');
+  await pult.fill('[data-i=lauftext]', 'Gleich geht es weiter!'); await klick('[data-a=ltsenden]');
+  ok('Lauftext: zurück in die Show', await pult.waitForFunction(() => location.hash === '#show', null, { timeout: 5000 }).then(() => true, () => false) && await warte(pult, 'Runde beendet', 15000));
+  ok('Lauftext: Handy zeigt den Text statt der Bilder', await handys.Anna.waitForSelector('.lauf span', { timeout: 8000 }).then(() => true, () => false) && (await handys.Anna.innerText('.lauf')).includes('Gleich geht es weiter!') && !(await handys.Anna.locator('.sc.dia img').count()), await text(handys.Anna));
+  await handys.Anna.waitForTimeout(1500); await shot(handys.Anna, 'handy-lauftext');
+  ok('Lauftext: Pult blinkt unter „Auf den Handys“', await pult.waitForSelector('.box.handy a.hlauf', { timeout: 5000 }).then(() => true, () => false) && (await pult.innerText('.box.handy')).includes('Lounge · Lauftext'), await pult.innerText('.box.handy'));
+  await shot(pult, '3x-lauftext');
+  await pult.click('.box.handy a.hlauf'); ok('Lauftext: Klick führt zur Technik', await pult.waitForFunction(() => location.hash === '#technik', null, { timeout: 5000 }).then(() => true, () => false));
+  await ruhe(); await pult.waitForSelector('[data-a=ltweg]', { state: 'attached' }); if (!(await pult.isVisible('[data-a=ltweg]'))) await pult.click('details.klapp[data-k=lauftext] > summary');
+  await klick('[data-a=ltweg]'); ok('Lauftext gelöscht: Bilder kommen wieder', await handys.Anna.waitForSelector('.sc.dia img', { timeout: 15000 }).then(() => true, () => false) && !(await handys.Anna.locator('.lauf').count()));
+  await pult.goto(B + '/app/#show'); await ruhe(); await warte(pult, 'Runde beendet', 15000);
   { const d = (await db()).public.dia || []; ok('Diashow: Standardbilder und Wappen', d.length === 4 && d.some((b) => b.team === 'Team Orange') && !d.some((b) => b.team === 'Team Blau'), JSON.stringify(d));
     await handys.Anna.waitForTimeout(500); await shot(handys.Anna, '8-diashow'); }
   { const d = (await db()).public.dia || [], art = (x) => (x.logo ? 'L' : x.team ? 'W' : 'S'), kette = d.map(art).join('');
@@ -349,7 +370,12 @@ function pngBuehne(w, h) {
 
   // 5 Handy freigeben: Name lässt sich neu wählen
   await klick('.dotmenu summary'); await klick('[data-a=vonvorn]'); ok('von vorn', (await db()).private.stand.bi === 0 && !(await db()).answers);
-  await klick(`[data-a=frei][data-v=${ANNA}]`); ok('freigegeben', await warte(handys.Anna, 'Wähl Deinen Namen aus'));
+  ok('Show: im Einlass nur noch der Status, kein Freigeben', !(await pult.locator('[data-a=frei]').count()) && (await text()).includes('eingewählt'), await text());
+  // Freigeben jetzt auf der Spielerseite (Martin, 13.12.2026): eingewählt mit Pfeil „<Name> freigeben“ statt ✕
+  await pult.goto(B + '/app/#spieler'); await ruhe(); await pult.waitForSelector(`.spz[data-p=${ANNA}] [data-a=pfrei]:not([hidden])`, { timeout: 8000 }).catch(() => {});
+  ok('Spieler: eingewählt mit Freigeben statt ✕', (await pult.getAttribute(`.spz[data-p=${ANNA}] [data-a=pfrei]`, 'title')) === 'Anna freigeben' && await pult.isVisible(`.spz[data-p=${ANNA}] [data-a=pfrei]`) && !(await pult.isVisible(`.spz[data-p=${ANNA}] [data-a=pweg]`)));
+  await shot(pult, '5-spieler-freigeben');
+  await klick(`[data-a=pfrei][data-v=${ANNA}]`); ok('freigegeben', await warte(handys.Anna, 'Wähl Deinen Namen aus'));
 
   ok('keine Fehler auf den Seiten', !errs.length, errs.join('\n'));
   await br.close();

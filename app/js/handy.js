@@ -1,11 +1,11 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612131411";
-import * as L from "./live.js?v=202612131411";
-import { startRibbons } from "../../js/ribbons.js?v=202612131411";
-import { startLinien } from "./linien.js?v=202612131411";
-import { startFunkeln } from "./funkeln.js?v=202612131411";
-import * as VB from "./vollbild.js?v=202612131411";
+import { auth, db } from "./fb.js?v=202612131530";
+import * as L from "./live.js?v=202612131530";
+import { startRibbons } from "../../js/ribbons.js?v=202612131530";
+import { startLinien } from "./linien.js?v=202612131530";
+import { startFunkeln } from "./funkeln.js?v=202612131530";
+import * as VB from "./vollbild.js?v=202612131530";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -82,6 +82,7 @@ function verbinde(c) {
   hoerer.push(onValue(p("roster"), (s) => { z.roster = s.val() || {}; male(); }, () => {}));
   hoerer.push(onValue(p("teams"), (s) => { z.teams = s.val() || {}; male(); }, () => {}));
   hoerer.push(onValue(p("claims"), (s) => { z.claims = s.val() || {}; male(); }, () => {}));
+  hoerer.push(onValue(p("lauftext"), (s) => { z.lauftext = String(s.val() || ""); male(); }, () => {}));
 }
 const ich = () => Object.keys(z.claims).find((pid) => z.claims[pid] === z.uid);
 
@@ -131,6 +132,8 @@ function ansicht() {
   if (p.willkommen && p.phase === "foyer") return { key: "willk", html: seite(`<div class="willk"><span class="kick">Willkommen bei</span>${MARKE}</div>`, "willkseite") };
   if (p.phase === "titel") { const tb = titelbild(p); return { key: "titel" + p.runde?.titel + (tb ? "-bild" : ""), html: tb ? seite(`<img class="tvoll" src="${tb}" alt="${esc(p.runde?.titel)}">`, "titelvoll") : seite(`${kopfz}<div class="mitte"><span class="kick">Gleich kommt</span><h1 class="gross">${esc(p.runde?.titel)}</h1><p class="muted">Macht Euch bereit.</p></div>`) }; }
   if (p.phase === "ende") return { key: "ende", html: seite(`${kopfz}<div class="mitte"><h1 class="gross">Danke fürs Mitspielen!</h1><p class="muted">Bis zum nächsten SQUIZZZzZ.</p></div>`) };
+  // Lounge (zwischen den Runden): Lauftext aus Technik ersetzt die Bilder, sonst die Diashow
+  if (p.dia?.length && z.lauftext) return lauftext(z.lauftext);
   if (p.dia?.length) { const d = diashow(p); if (d) return d; }
   return foyer(kopfz, me, tm);
 }
@@ -153,6 +156,15 @@ function holeBild(k) {
  * Staff und SQUIZZZzZ füllen den Bildschirm, Wappen stehen ganz da mit dem Teamnamen. null, solange noch kein Bild geladen ist.
  */
 const DIA_TAKT = 8000;
+/**
+ * Lauftext (Martin, 13.12.2026): eine Zeile in Orange, läuft endlos von rechts nach links über das Funkeln.
+ * Schrift doppelt so hoch wie das Logo. Tempo fest (130 Pixel je Sekunde), Start aus der Uhrzeit: alle Handys etwa im Gleichtakt.
+ */
+function lauftext(t) {
+  const px = Math.min(innerWidth * 0.8, 420) * 0.42, breite = t.length * px * 0.56 + innerWidth, dauer = Math.max(6, breite / 130);
+  const versatz = (Date.now() / 1000) % dauer;
+  return { key: "dia-lauf-" + t, html: seite(`<div class="lauf" role="marquee" aria-label="${esc(t)}"><span style="font-size:${px.toFixed(0)}px;animation-duration:${dauer.toFixed(2)}s;animation-delay:-${versatz.toFixed(2)}s">${esc(t)}</span></div>`, "dia frei laufseite") };
+}
 function diashow(p) {
   const da = p.dia.filter((b) => b.logo || holeBild(b.k)); if (!da.some((b) => !b.logo)) return null;
   const b = da[Math.floor(Date.now() / DIA_TAKT) % da.length];

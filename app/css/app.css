@@ -188,3 +188,33 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .werpop ul { list-style: none; margin: 0 0 12px; padding: 0; } .werpop ul:last-child { margin-bottom: 0; }
 .werpop li { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0; font-size: 15px; font-weight: 700; } .werpop li small { color: var(--m); font-weight: 400; font-size: 13px; }
 .werpop ul.fehlt li { color: var(--w); }
+/* Technik: aufklappbare Kästen (Martin, 13.12.2026). Zu: Titel und Stand in einer Zeile; Klick öffnet. */
+.klapp > summary { display: flex; align-items: baseline; gap: 14px; cursor: pointer; list-style: none; }
+.klapp > summary::-webkit-details-marker { display: none; }
+.klapp > summary h2 { margin: 0; }
+.klapp > summary::after { content: "›"; margin-left: auto; font-size: 22px; line-height: 1; color: rgba(255,255,255,.6); transition: transform .2s ease; align-self: center; }
+.klapp[open] > summary::after { transform: rotate(90deg); }
+.klapp > summary:hover h2, .klapp > summary:focus-visible h2 { color: var(--o); }
+.klapp > summary:focus-visible { outline: 2px solid var(--o); outline-offset: 6px; border-radius: 6px; }
+.klapp .kstand { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.klapp .kinhalt { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.klapp .kinhalt > p { margin: 0; }
+/* „Auf den Handys“ mit Miniatur rechts (Martin, 13.12.2026): Text links, ein kleines Handy mit dem, was gerade zu sehen ist */
+.rsp > .box.handy { flex-direction: row; align-items: stretch; gap: 14px; }
+.box.handy .htext { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.box.handy .hmini { flex: none; width: 74px; align-self: center; aspect-ratio: 9 / 16; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  border: 2px solid rgba(255,255,255,.22); background: radial-gradient(1.5px 1.5px at 20% 30%, #fff8 50%, transparent 51%), radial-gradient(1px 1px at 70% 18%, #fff9 50%, transparent 51%), radial-gradient(1px 1px at 40% 72%, #fff7 50%, transparent 51%), radial-gradient(1.5px 1.5px at 82% 60%, #fff6 50%, transparent 51%), radial-gradient(1px 1px at 12% 85%, #fff8 50%, transparent 51%), radial-gradient(ellipse at 50% 35%, #1b2a9e 0%, #060945 70%); }
+.box.handy .hmini img { width: 100%; height: 100%; object-fit: cover; }
+.box.handy .hmini img.mlogo { width: 82%; height: auto; object-fit: contain; }
+.box.handy .hmini .mlauf { color: var(--o); font-weight: 900; font-size: 15px; white-space: nowrap; overflow: hidden; width: 100%; text-align: left; padding-left: 6px; }
+.hlauf { margin-top: 6px; color: var(--o); font-weight: 800; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: hblink 1.4s ease-in-out infinite; }
+.hlauf:hover, .hlauf:focus-visible { text-decoration: underline; animation-play-state: paused; }
+@keyframes hblink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .hlauf { animation: none; } }
+.evw { margin-left: 10px; font-weight: 700; color: var(--w); text-decoration: none; } .evw:hover { text-decoration: underline; }
+/* Spielerseite: Wappen statt Kürzel; Zustand nicht eingewählt / eingewählt mit ✕ bzw. Freigeben (Martin, 13.12.2026) */
+.tlogo.mitw { background: transparent !important; } .tlogo img { width: 100%; height: 100%; object-fit: contain; }
+.spstat .nein { font-size: 13px; font-weight: 700; color: var(--m, rgba(244,245,255,.72)); white-space: nowrap; padding: 6px 10px; }
+.zu.frei { color: var(--g); }
+.spz [hidden] { display: none !important; }
+#geraete { display: flex; flex-direction: column; gap: 14px; } #geraete:empty { display: none; }

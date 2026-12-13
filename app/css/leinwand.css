@@ -31,7 +31,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--t); fo
 .zeile .code { font-size: inherit; font-weight: 900; letter-spacing: .12em; color: var(--o); }
 .kick { font-size: 1.6vw; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: var(--w); }
 .gross .word { font-size: 9vw; }
-.unter { font-size: 2.2vw; font-weight: 700; color: var(--m); }
+.unter { font-size: 4.4vw; font-weight: 700; color: var(--m); }
 .qrs { display: flex; gap: 6vw; align-items: flex-start; justify-content: center; }
 .qrk { display: flex; flex-direction: column; align-items: center; gap: 1.2vw; width: 26vw; }
 .qrk .nr { display: grid; place-items: center; width: 3.6vw; height: 3.6vw; border-radius: 1vw; background: var(--o); color: var(--bg); font-size: 2vw; font-weight: 900; }

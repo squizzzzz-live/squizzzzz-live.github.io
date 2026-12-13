@@ -1,14 +1,14 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac } from "./mac.js?v=202612131411";
-import { kopf } from "./kopf.js?v=202612131411";
-import { setzeOrdner } from "./ordner.js?v=202612131411";
-import * as A from "./abend-werk.js?v=202612131411";
-import * as S from "./spieler-werk.js?v=202612131411";
-import * as H from "./handybilder.js?v=202612131411";
-import * as L from "./live.js?v=202612131411";
-import { auth, db, HOST_UID } from "./fb.js?v=202612131411";
+import { isMac, mac, readBlob } from "./mac.js?v=202612131530";
+import { kopf } from "./kopf.js?v=202612131530";
+import { setzeOrdner } from "./ordner.js?v=202612131530";
+import * as A from "./abend-werk.js?v=202612131530";
+import * as S from "./spieler-werk.js?v=202612131530";
+import * as H from "./handybilder.js?v=202612131530";
+import * as L from "./live.js?v=202612131530";
+import { auth, db, HOST_UID } from "./fb.js?v=202612131530";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -44,6 +44,8 @@ async function lade() {
 // nur solange diese Seite offen ist; die Zeilen werden direkt umgeschaltet, ohne alles neu zu zeichnen.
 const live = { code: "", claims: {}, presence: {}, ab: [] };
 const eingewaehlt = (pid) => { const uid = live.claims[pid]; return !!uid && !!live.presence[uid]; };
+/** Eingewählt heißt hier: Der Name ist von einem Handy belegt (auch wenn das Handy gerade schläft). Nur dann gibt es „freigeben“. */
+const drin = (pid) => !!live.claims[pid];
 function hoereLive() {
   const code = s.x && auth.currentUser?.uid === HOST_UID ? L.spielcode(s.x.abend.code) : "";
   if (code === live.code) return;
@@ -53,7 +55,10 @@ function hoereLive() {
   live.ab.push(onValue(ref(db, `live/${code}/presence`), (x) => { live.presence = x.val() || {}; markiere(); }, () => {}));
 }
 function markiere() {
-  for (const li of app.querySelectorAll(".spz[data-p]")) { const da = eingewaehlt(li.dataset.p); li.classList.toggle("online", da); const e = li.querySelector(".ein"), c = li.querySelector(".chip2"); if (e) e.hidden = !da; if (c) c.hidden = da; }
+  for (const li of app.querySelectorAll(".spz[data-p]")) {
+    const pid = li.dataset.p, da = drin(pid); li.classList.toggle("online", eingewaehlt(pid)); li.classList.toggle("belegt", da);
+    for (const [sel, an] of [[".ein", da], [".nein", !da], ["[data-a=pweg]", !da], ["[data-a=pfrei]", da]]) { const e = li.querySelector(sel); if (e) e.hidden = !an; }
+  }
 }
 
 // ---------- Zeichnen ----------
@@ -76,7 +81,7 @@ function seite(oben) {
     <section class="tgrid" aria-label="Teams">${d.teams.map((t) => karte(d, t)).join("")}<button type="button" class="add" data-a="teamneu">+ Team hinzufügen</button></section>
     <section class="box foyer" aria-label="Wappen">
       <div id="bildinfo">${bildinfo(d)}</div></section>
-    <p class="help">Spieler ziehst Du mit der Maus in ein anderes Team. „Fehlt heute“ nimmt einen Spieler aus der Wertung, ohne ihn zu löschen; die Gewichtung rechnet dann mit der kleineren Teamgröße. Am Abend wählen sich die Spieler mit ihrem Namen ein. Kommt jemand unerwartet dazu, legst Du ihn hier an.</p></div>`;
+    <p class="help">Spieler ziehst Du mit der Maus in ein anderes Team. Wer heute nicht kommt, nimmst Du mit ✕ heraus; die Gewichtung rechnet mit der Zahl der Spieler, die im Team stehen. Am Abend wählen sich die Spieler mit ihrem Namen ein, die Zeile zeigt dann „eingewählt“. Wechselt jemand das Handy oder ist der Akku leer, gibst Du den Namen mit dem Pfeil frei. Kommt jemand unerwartet dazu, legst Du ihn hier an.</p></div>`;
 }
 /** Bilder zwischen den Runden: Event-Ordner wählen, Wappen je Team prüfen, Zahl der Staff- und SQUIZZZzZ-Bilder. */
 function bildinfo(d) {
@@ -99,6 +104,13 @@ async function ladeBilder() {
   if (n !== bilderLauf) return;
   s.bilder = { ordnerListe, auto, ordner, wappen, std, wdir: ordner ? await H.wappenOrdner(ordner) : null };
   const el = app.querySelector("#bildinfo"); if (el) el.innerHTML = bildinfo(sp());
+  // Wappen als Miniatur statt des Kürzels (Martin, 13.12.2026): einmal lesen, dann direkt in die Teamkarten setzen
+  for (const [tid, pfad] of Object.entries(wappen)) {
+    if (!pfad) continue;
+    if (!wappenUrl.has(pfad)) { try { wappenUrl.set(pfad, URL.createObjectURL(await readBlob(pfad))); } catch { continue; } }
+    if (n !== bilderLauf) return;
+    const lo = app.querySelector(`.tkarte[data-team="${tid}"] .tlogo`); if (lo) { lo.innerHTML = `<img src="${wappenUrl.get(pfad)}" alt="">`; lo.classList.add("mitw"); }
+  }
 }
 function ueberblick(d) {
   const fehlen = s.bilder && d.teams.some((t) => !s.bilder.wappen[t.id]);
@@ -107,16 +119,19 @@ function ueberblick(d) {
   return `<section class="ab4" id="ueberblick" aria-label="Überblick">${zahlen.map(([v, l]) => `<div class="box stat"><b>${v}</b><span>${esc(l)}</span></div>`).join("")}
       <div class="box s2"><h2>Noch zu erledigen</h2>${todo.length ? `<ul class="todo">${todo.map((t) => `<li><span class="warn">! </span>${esc(t)}</li>`).join("")}</ul>` : `<p class="okt">Alles bereit.</p>`}${fehlen ? `<button type="button" class="quiet o" data-a="wappenneu">Wappen neu prüfen</button>` : ""}</div></section>`;
 }
+const wappenUrl = new Map();   // Pfad → Object-URL der Wappendatei
+/** Kürzel im Farbquadrat, oder das Wappen, wenn es schon gelesen ist. */
+const teamLogo = (t) => { const pf = s.bilder?.wappen?.[t.id], u = pf && wappenUrl.get(pf); return u ? `<img src="${u}" alt="">` : kuerzel(t); };
 const kuerzel = (t) => esc((t.name.replace(/^Team\s+/i, "") || "?").slice(0, 2).toUpperCase());
 function karte(d, t) {
   const alle = d.players.filter((p) => p.team === t.id), da = alle.filter((p) => !p.fehlt), rand = t.farbe === "#000000" ? "#3A3D5C" : t.farbe;
-  const init = kuerzel(t), schrift = S.DUNKLE_SCHRIFT.has(t.farbe) ? "#060945" : "#F4F5FF";
+  const schrift = S.DUNKLE_SCHRIFT.has(t.farbe) ? "#060945" : "#F4F5FF";
   const zahl = alle.length === da.length ? `${alle.length} Spieler, Wertung mit ${da.length}` : `${alle.length} Spieler, ${alle.length - da.length} fehlt heute, Wertung mit ${da.length}`;
   return `<div class="tkarte" data-team="${t.id}" style="border-top-color:${rand}">
-    <div class="trow"><span class="tlogo" style="background:${t.farbe};color:${schrift}" aria-hidden="true">${init}</span><input class="inp tname" data-i="tname" data-v="${t.id}" value="${esc(t.name)}" aria-label="Teamname"></div>
+    <div class="trow"><span class="tlogo ${s.bilder?.wappen?.[t.id] && wappenUrl.get(s.bilder.wappen[t.id]) ? "mitw" : ""}" style="background:${t.farbe};color:${schrift}" aria-hidden="true">${teamLogo(t)}</span><input class="inp tname" data-i="tname" data-v="${t.id}" value="${esc(t.name)}" aria-label="Teamname"></div>
     <div class="swatches" role="group" aria-label="Teamfarbe">${S.FARBEN.map(([c, n]) => `<button type="button" class="sw" data-a="farbe" data-v="${t.id}" data-c="${c}" aria-label="Teamfarbe ${n}" aria-pressed="${t.farbe === c}" style="background:${c}"></button>`).join("")}</div>
     <span class="small muted">${zahl}</span>
-    <ul class="spl">${alle.map((p) => `<li class="spz ${p.fehlt ? "fehlt" : ""}" draggable="true" data-p="${p.id}"><span class="griff" aria-hidden="true">⠿</span><input class="inp" data-i="pname" data-v="${p.id}" value="${esc(p.name)}" placeholder="Name" aria-label="Name"><span class="spstat"><span class="ein" ${eingewaehlt(p.id) ? "" : "hidden"} title="Hat sich mit dem Handy eingewählt">● eingewählt</span><button type="button" class="chip2" data-a="fehlt" data-v="${p.id}" aria-pressed="${!!p.fehlt}" ${eingewaehlt(p.id) ? "hidden" : ""} title="Antippen, wenn dieser Spieler heute nicht dabei ist">fehlt heute</button></span><button type="button" class="zu" data-a="pweg" data-v="${p.id}" aria-label="${esc(p.name || "Spieler")} entfernen">✕</button></li>`).join("")}</ul>
+    <ul class="spl">${alle.map((p) => `<li class="spz ${p.fehlt ? "fehlt" : ""}" draggable="true" data-p="${p.id}"><span class="griff" aria-hidden="true">⠿</span><input class="inp" data-i="pname" data-v="${p.id}" value="${esc(p.name)}" placeholder="Name" aria-label="Name"><span class="spstat"><span class="ein" ${drin(p.id) ? "" : "hidden"} title="Hat sich mit dem Handy eingewählt">● eingewählt</span><span class="nein" ${drin(p.id) ? "hidden" : ""}>${p.fehlt ? "fehlt heute" : "nicht eingewählt"}</span></span><button type="button" class="zu" data-a="pweg" data-v="${p.id}" ${drin(p.id) ? "hidden" : ""} title="Spieler entfernen" aria-label="${esc(p.name || "Spieler")} entfernen">✕</button><button type="button" class="zu frei" data-a="pfrei" data-v="${p.id}" ${drin(p.id) ? "" : "hidden"} title="${esc(p.name || "Spieler")} freigeben" aria-label="${esc(p.name || "Spieler")} freigeben"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg></button></li>`).join("")}</ul>
     <div class="tfuss"><button type="button" class="quiet o" data-a="pneu" data-v="${t.id}">+ Spieler hinzufügen</button><button type="button" class="quiet tweg" data-a="teamweg" data-v="${t.id}" aria-label="Team ${esc(t.name)} löschen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>Team löschen</button></div></div>`;
 }
 
@@ -133,7 +148,9 @@ const TUN = {
   wappenneu: () => { s.bilder = null; const el = app.querySelector("#bildinfo"); if (el) el.innerHTML = bildinfo(sp()); ladeBilder().then(() => { const u = app.querySelector("#ueberblick"); if (u) u.outerHTML = ueberblick(sp()); }); },
   farbe: (v, b) => aendere((d) => S.setzeTeam(d, v, { farbe: b.dataset.c })),
   pneu: (v) => aendere((d) => { const id = S.neuerSpieler(d, v); s.fokus = `[data-i=pname][data-v=${id}]`; }),
-  fehlt: (v) => aendere((d) => { const p = d.players.find((x) => x.id === v); S.setzeSpieler(d, v, { fehlt: !p.fehlt }); }),
+  // Freigeben (Martin, 13.12.2026): der Name wird wieder frei, z. B. bei Handywechsel oder leerem Akku; Punkte bleiben
+  pfrei: (v) => { const p = sp().players.find((x) => x.id === v); if (!live.code || !confirm(`${p?.name || "Spieler"} freigeben?\n\nDer Name lässt sich dann neu wählen, z. B. auf einem anderen Handy. Punkte bleiben erhalten.`)) return;
+    set(ref(db, `live/${live.code}/claims/${v}`), null).catch((e) => { s.fehler = "Freigeben ging nicht: " + (e.code || e.message || e); zeichne(); }); },
   pweg: (v) => { const p = sp().players.find((x) => x.id === v); if (!p.name || confirm(`${p.name} wirklich entfernen?`)) aendere((d) => S.entferneSpieler(d, v)); },
 };
 function klick(ev) { const b = ev.target.closest("button[data-a]"); if (!b || b.disabled || !app.contains(b)) return; TUN[b.dataset.a]?.(b.dataset.v, b); }

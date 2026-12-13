@@ -2,11 +2,11 @@
 // Vor der ersten Runde läuft die Einlass-Schleife: Willkommen mit Logo, die Teams mit Wappen, WLAN-QR, Spiel-QR, Anleitung fürs Vollbild, Handy bereit?, das goldene Q.
 // Sonst steht das Grundbild: funkelnder Hintergrund mit Logo und Wappen im Wechsel, beim Rundenstart der Rundentitel.
 // Filme spielt die Mac-App selbst als Ebene über diesem Fenster (Pult → Mac-App → AVPlayer).
-import { auth, db, HANDY_URL } from "./fb.js?v=202612131411";
-import * as L from "./live.js?v=202612131411";
-import { startLinien } from "./linien.js?v=202612131411";
-import { startFunkeln } from "./funkeln.js?v=202612131411";
-import * as VB from "./vollbild.js?v=202612131411";
+import { auth, db, HANDY_URL } from "./fb.js?v=202612131530";
+import * as L from "./live.js?v=202612131530";
+import { startLinien } from "./linien.js?v=202612131530";
+import { startFunkeln } from "./funkeln.js?v=202612131530";
+import * as VB from "./vollbild.js?v=202612131530";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -75,7 +75,8 @@ function male() {
   // Rundenstart: Logo weich aus, „Jetzt kommt …“ weich ein (beide Szenen bleiben im Bild, nur „an“ wechselt)
   // QR per Knopf im Pult: die Mitspielen-Szene blendet weich über alles, bis sie wieder ausgeschaltet wird
   const an = pub.leinwand?.qr ? sz.findIndex(([n]) => n === "spiel") : vf ? szeneJetzt(sz.map(([n]) => n)) : jetzt ? 1 : 0;
-  linien.zeige(!!vf); funkeln.zeige(!vf); faeden.zeige(!vf);
+  // Rundenstart (Martin, 13.12.2026): mit dem Logo ziehen sich auch die Linien zurück, „Jetzt kommt …“ steht nur vor dem Sternenhimmel
+  linien.zeige(!!vf); funkeln.zeige(!vf); faeden.zeige(!vf && !jetzt, jetzt ? 1600 : 2400);
   const key = JSON.stringify([vf, sz]);
   if (key !== gemalt) { gemalt = key; lw.innerHTML = sz.map(([n, h], i) => `<section class="szene ${n}" data-i="${i}">${h}</section>`).join(""); }
   if (jetzt) { const t = lw.querySelector(".szene.jetzt .titel"); if (t && t.textContent !== jetzt) t.textContent = jetzt; }
