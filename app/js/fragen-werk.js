@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141046";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141046";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612141046";
-import { NEU } from "./ordner.js?v=202612141046";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141046";
-import * as N from "./notes-werk.js?v=202612141046";
-import { frontmatter } from "./games.js?v=202612141046";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141102";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141102";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612141102";
+import { NEU } from "./ordner.js?v=202612141102";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141102";
+import * as N from "./notes-werk.js?v=202612141102";
+import { frontmatter } from "./games.js?v=202612141102";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -384,6 +384,28 @@ export async function bestaetige(w, nr, rolle, path) {
     f.medien[rolle] = { datei: nach, original, sha256: sha, bestaetigt: jetzt() };
     if (!f.braucht.includes(rolle)) f.braucht.push(rolle);
   });
+}
+
+// ---------- Auflösungsbild aus dem Clip (Martin, 14.12.2026) ----------
+// Jede Frage mit Clip braucht eine Auflösung: buzzert jemand früh, hat der Saal nur einen Schnipsel gesehen.
+// Fehlt sie, nimmt der Fragenmanager das letzte Bild des Clips als Vorschlag; Martin bestätigt es beim Prüfen.
+/** Fragen des Decks mit Clip, aber ohne Auflösung (weder bestätigt noch vorgeschlagen). */
+export function ohneAufloesung(w) { return w.block.fragen.filter((nr) => datei(w, nr, "clip")?.path && !datei(w, nr, "aufloesung")); }
+/** Für jede dieser Fragen das letzte Bild des Clips als „<Nr> Auflösung.jpg“ ablegen und vorschlagen. Liefert { n, fehler }. */
+export async function aufloesungenAusClips(w, melde = () => {}) {
+  const liste = ohneAufloesung(w), fehler = []; let n = 0;
+  for (const nr of liste) {
+    const e = w.fragen.get(nr), ziel = `${e.spiel}/Medien/${nr} ${ROLLEN.aufloesung}.jpg`;
+    try {
+      const { data } = await mac("clipBild", { path: datei(w, nr, "clip").path });
+      try { await gameImage(data, ziel, ""); } catch (x) { if (x.code !== "konflikt") throw x; await gameImage(data, ziel, x.sha); }
+      await blockFreigabenWeg(w, nr);
+      await schreibeBlock(w, (b) => { (b.vorschlag ||= {})[nr] = { ...b.vorschlag[nr], aufloesung: `${NEU}/${ziel}` }; });
+      await schreibeFrage(w, nr, (f) => { f.pruefung.freigabe = null; if (!f.braucht.includes("aufloesung")) f.braucht.push("aufloesung"); });
+      melde(++n, liste.length);
+    } catch (x) { fehler.push(`Frage ${w.block.fragen.indexOf(nr) + 1}: ${x.message || x}`); }
+  }
+  return { n, fehler };
 }
 
 /** Andere Datei wählen: hebt Bestätigung und Freigabe auf, die bisherige Kopie bleibt liegen. */

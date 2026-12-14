@@ -1,13 +1,13 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612141046";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612141046";
-import { kopf } from "./kopf.js?v=202612141046";
-import { findeRunden } from "./fragen-ablage.js?v=202612141046";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612141046";
-import { setzeOrdner } from "./ordner.js?v=202612141046";
-import { waehleDatei } from "./dateiwahl.js?v=202612141046";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612141046";
-import * as W from "./fragen-werk.js?v=202612141046";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612141102";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612141102";
+import { kopf } from "./kopf.js?v=202612141102";
+import { findeRunden } from "./fragen-ablage.js?v=202612141102";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612141102";
+import { setzeOrdner } from "./ordner.js?v=202612141102";
+import { waehleDatei } from "./dateiwahl.js?v=202612141102";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612141102";
+import * as W from "./fragen-werk.js?v=202612141102";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -44,7 +44,7 @@ async function ladeStart() {
   if (!info.rootFound) throw new Error("Der Ordner SQUIZZZzZ auf dem Schreibtisch wurde nicht gefunden.");
   s.taschen = taschen(parseGames((await mac("sqNotes").catch(() => ({ notes: [] }))).notes).games);
   const { liste, fehler } = await W.alleBloecke();
-  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurDirekt = !!info.arthurDirekt; s.kannUmbenennen = !!info.umbenennen; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
+  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurDirekt = !!info.arthurDirekt; s.kannUmbenennen = !!info.umbenennen; s.kannClipBild = !!info.clipBild; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
 }
 async function ladeAuswahl() {
   const [{ dateien, fehler }, notes] = [await findeRunden((n) => { const el = document.getElementById("busy"); if (el) el.textContent = `Suche Rundendateien … ${n}`; }), await mac("sqNotes").catch(() => ({ notes: [] }))];
@@ -150,7 +150,7 @@ function tascheText(nr) {
 }
 const zeileM = (ok, label, text, knoepfe = "", lang = false) => `<div class="line g4"><span class="mark ${ok ? "ok" : ""}">${ok ? "✓" : "!"}</span><b>${label}</b><span class="muted ${lang ? "" : "cut"}" title="${esc(text)}">${esc(text)}</span><span class="btns">${knoepfe}</span></div>`;
 function material() {
-  if (!s.neu) return (s.flow === "neu" ? fragenZeilen() : "") + filmZeilen() + rundenZeilen() + modRunde();
+  if (!s.neu) return (s.flow === "neu" ? fragenZeilen() : "") + filmZeilen() + aufloesungZeile() + rundenZeilen() + modRunde();
   const n = s.neu, g = n.a.g, fehlt = (r) => n.bedarf.map((b, i) => (b.includes(r) && r !== "bild" && !n.vorschlag[i][r] ? i + 1 : 0)).filter(Boolean);
   // Titelbild, Erklärfilm und Tasche gehören zum SQUIZZZzZ und gelten für alle seine Decks.
   const gemeinsam = (k) => { const da = n.fest?.[k], pfad = n.fest?.vorschlag?.[k] || g?.[k]; return zeileM(!!(da || pfad), W.RUNDE[k], da ? "schon bestätigt, gilt für alle Decks" : pfad ? pfad.split("/").pop() : "nicht gefunden"); };
@@ -171,6 +171,14 @@ function material() {
 function filmZeilen() {
   const w = s.werk, l = w.block.filme || [];
   return `<div>${l.map((m) => { const d = W.filmDatei(w, m); return zeileM(d?.bestaetigt, `Clip ${m}`, d ? d.name + (d.bestaetigt ? "" : ", noch nicht bestätigt") : "fehlt", `${d ? `<button type="button" class="quiet rim" data-a="zeige" data-v="${m}">Ansehen</button>` : ""}<button type="button" class="quiet rim" data-a="suche" data-v="${m}">${d ? "Andere Datei" : "Zuordnen"}</button><button type="button" class="quiet rim" data-a="clipweg" data-v="${m}">Herausnehmen</button>`) + (s.rolle === m && d ? `<div style="padding:14px 0">${player(d, m)}</div>` : ""); }).join("")}<button type="button" class="quiet o" data-a="suche" data-v="neu">+ Clip je Deck</button></div>`;
+}
+/** Auflösung: Jede Frage mit Clip braucht ein Auflösungsbild (Martin, 14.12.2026). Fehlt es, das letzte Bild des Clips nehmen. */
+function aufloesungZeile() {
+  const w = s.werk, mit = w.block.fragen.filter((nr) => W.datei(w, nr, "clip")?.path); if (!mit.length) return "";
+  const ohne = W.ohneAufloesung(w);
+  const knopf = ohne.length && s.kannClipBild ? `<button type="button" class="quiet rim" data-a="ausclip">Letztes Bild der Clips nehmen</button>` : "";
+  const text = ohne.length ? `${ohne.length} von ${mit.length} Fragen mit Clip ohne Auflösung${s.kannClipBild ? "" : " (braucht die neue Mac-App)"}` : `alle ${mit.length} Fragen mit Clip haben eine`;
+  return `<div>${zeileM(!ohne.length, "Auflösung", text, knopf, true)}</div>`;
 }
 function rundenZeilen() {
   const w = s.werk;
@@ -439,6 +447,15 @@ const A = {
   clipweg: (m) => { if (confirm("Diesen Clip aus dem Deck nehmen? Die Datei und ihre Nummer bleiben bestehen.")) tue("Speichere …", async () => { await W.entferneFilm(s.werk, m); s.rolle = null; }); },
   sichern: () => { liesFelder(); return tue("Speichere …", sichern); },
   zufragen: () => { Object.assign(s, { schritt: "check", rolle: null }); zeichne(); },
+  ausclip: () => {
+    if (!confirm("Für jede Frage ohne Auflösung nehme ich das letzte Bild ihres Clips.\nDie Freigabe des Decks fällt dabei; Du siehst Dir die Bilder beim Prüfen an und bestätigst sie.")) return;
+    return tue("Hole die letzten Bilder aus den Clips …", async () => {
+      const r = await W.aufloesungenAusClips(s.werk, (n, z) => { s.busy = `Hole Bild ${n} von ${z} …`; zeichne(); });
+      s.werk = await W.oeffne(s.werk.pfad); s.bloecke = (await W.alleBloecke()).liste;
+      if (r.fehler.length) throw new Error(`${r.n} Bilder vorgeschlagen, bei diesen ging es nicht:\n${r.fehler.join("\n")}`);
+      s.hinweis = `${r.n} Auflösungsbilder vorgeschlagen. Beim Prüfen ansehen und bestätigen.`;
+    });
+  },
   tasche: () => { const v = document.getElementById("tasche").value; return tue("Speichere …", () => W.setzeTasche(s.werk, v)); },
   modrunde: () => { const m = {}; app.querySelectorAll("[data-mod]").forEach((t) => { m[t.dataset.mod] = t.value; }); return tue("Speichere …", async () => { await W.aendereBlock(s.werk, { moderation: m }); s.hinweis = "Moderation gespeichert."; }); },
 };
@@ -535,6 +552,8 @@ async function uebernimm() {
   const n = s.neu, g = n.a.g;
   for (const d of n.doppelt) if (d.wahl) n.gemeinsam.set(d.i, d.hit); else n.gemeinsam.delete(d.i);
   const pfad = await W.uebernehme({ spiel: n.a.spiel, name: n.name, runde: n.runde, vorschlag: n.vorschlag, bedarf: n.bedarf, deckClips: n.deckClips, gemeinsam: n.gemeinsam, spielInfo: { steckbrief: g?.id, titelbild: g?.titelbild, erklaerfilm: g?.erklaerfilm, tasche: g?.tasche } });
+  // Neue Decks: Auflösungsbilder gleich aus den Clips vorschlagen, wo keine dabei sind
+  if (s.kannClipBild) { const w = await W.oeffne(pfad); if (W.ohneAufloesung(w).length) { const r = await W.aufloesungenAusClips(w); if (r.fehler.length) s.fehler = r.fehler.join("\n"); } }
   await oeffneWerk(pfad, "arthur");
 }
 function ausEdit() {

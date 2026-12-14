@@ -473,3 +473,27 @@ final class MausWand {
         return p
     }
 }
+
+/// Letztes Bild eines Clips als JPEG (Auflösungsbild aus dem Clip, Martin 14.12.2026). Läuft im Hintergrund.
+enum ClipBild {
+    static func letztes(_ datei: URL, fertig: @escaping (String?, String?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let asset = AVURLAsset(url: datei)
+            let gen = AVAssetImageGenerator(asset: asset)
+            gen.appliesPreferredTrackTransform = true
+            gen.requestedTimeToleranceBefore = CMTime(seconds: 0.5, preferredTimescale: 600)
+            gen.requestedTimeToleranceAfter = .zero
+            let dauer = CMTimeGetSeconds(asset.duration)
+            guard dauer.isFinite, dauer > 0 else { DispatchQueue.main.async { fertig(nil, "Der Clip hat keine Länge.") }; return }
+            var bild: CGImage?
+            for zurueck in [0.04, 0.2, 0.5, 1.0] where bild == nil {
+                bild = try? gen.copyCGImage(at: CMTime(seconds: max(0, dauer - zurueck), preferredTimescale: 600), actualTime: nil)
+            }
+            guard let b = bild, let jpg = NSBitmapImageRep(cgImage: b).representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else {
+                DispatchQueue.main.async { fertig(nil, "Aus dem Clip lässt sich kein Bild holen.") }; return
+            }
+            let data = "data:image/jpeg;base64," + jpg.base64EncodedString()
+            DispatchQueue.main.async { fertig(data, nil) }
+        }
+    }
+}

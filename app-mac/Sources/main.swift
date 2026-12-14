@@ -80,7 +80,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "avif": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurDirekt": true, "notes": true, "umbenennen": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "avif": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurDirekt": true, "notes": true, "umbenennen": true, "clipBild": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -245,6 +245,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 pultWeb?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('sqz-leinwand', { detail: \(json) }))", completionHandler: nil)
             }
             replyHandler(["offen": true, "name": Technik.screenName(scr), "eigen": scr != pult], nil)
+
+        case "clipBild":
+            // { path } → { data: "data:image/jpeg;base64,…" }: letztes Bild eines Clips unter SQUIZZZzZ
+            guard let p = args["path"] as? String, let datei = MediaFile.resolve(p, root: ROOT) else { replyHandler(nil, "Clip nicht gefunden oder nicht erlaubt."); return }
+            ClipBild.letztes(datei) { data, fehler in data != nil ? replyHandler(["data": data!], nil) : replyHandler(nil, fehler ?? "Kein Bild") }
 
         case "leinwandFilm":
             // Film auf der Leinwand abspielen ({ pfad }) oder beenden ({ aus: true }). Der Pfad muss unter SQUIZZZzZ liegen.
