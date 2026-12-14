@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612140047";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612140047";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612140047";
-import { NEU } from "./ordner.js?v=202612140047";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612140047";
-import * as N from "./notes-werk.js?v=202612140047";
-import { frontmatter } from "./games.js?v=202612140047";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141032";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141032";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612141032";
+import { NEU } from "./ordner.js?v=202612141032";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141032";
+import * as N from "./notes-werk.js?v=202612141032";
+import { frontmatter } from "./games.js?v=202612141032";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -563,10 +563,17 @@ export async function stimmeNote(spiel) {
   if (!(await kannNotes())) return;
   const id = (await gameRead(`${spiel}/_App/squizzzzz.json`))?.data.steckbrief; if (!id) return;
   const notes = await liesNotes(), n = notes.find((x) => x.name.normalize("NFC").startsWith(id + "-")); if (!n) return;
-  const decks = (await alleBloecke()).liste.filter((x) => x.spiel === spiel)
+  const bloecke = (await alleBloecke()).liste.filter((x) => x.spiel === spiel);
+  const decks = bloecke
     .map((x) => ({ datei: x.block.quelle?.datei ? x.block.quelle.datei.split("/").pop() : null, deck: x.block.name, frei: !!x.block.freigabe, am: x.block.freigabe?.am, fragen: x.block.fragen.length }));
   const r = N.setzeDecks(n.text, decks);
-  await schreibeNote(n, N.setzeGeprueft(r.text, r.alle));
+  // Dürrenmatt-Frage (Running Gag): welche Decks eine haben, an welcher Stelle
+  const duerr = await Promise.all(bloecke.map(async (x) => {
+    const fr = await Promise.all(x.block.fragen.map((nr) => gameRead(fragePfad(spiel, nr)).then((q) => q?.data, () => null)));
+    return { deck: x.block.name, treffer: fr.map((f, i) => (N.istDuerrenmatt(f) ? i + 1 : 0)).filter(Boolean) };
+  }));
+  const t = N.setzeSteckbriefZeile(N.setzeGeprueft(r.text, r.alle), "Dürrenmatt", N.duerrenmattWert(duerr));
+  await schreibeNote(n, t);
   const v = notes.find((x) => x.name.normalize("NFC") === N.VERZEICHNIS_NOTE);
   if (v) await schreibeNote(v, N.verzeichnisGeprueft(v.text, id, r.alle));
 }

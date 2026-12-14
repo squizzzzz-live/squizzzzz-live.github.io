@@ -6,7 +6,7 @@
 // offener Punkt abgehakt und ✅ im Verzeichnis SQ-000. Verliert ein Deck die Freigabe, wird alles wieder zurückgenommen.
 // Martins Bemerkungen in der Spalte „Prüfen“ bleiben unberührt.
 
-import { cells } from "./games.js?v=202612140047";
+import { cells } from "./games.js?v=202612141032";
 
 export const VERZEICHNIS_NOTE = "SQ-000-SQUIZZZzZ-Verzeichnis.md";
 const nfc = (s) => String(s ?? "").normalize("NFC");
@@ -37,6 +37,36 @@ export function setzeSteckbrief(text, label, wert) {
   const re = new RegExp(`^\\|[ \\t]*\\*\\*${label}\\*\\*[ \\t]*\\|.*\\|[ \\t]*$`, "m");
   const teil = text.slice(r.a, r.b);
   return re.test(teil) ? ersetzeBereich(text, r, teil.replace(re, `| **${label}** | ${wert} |`)) : text;
+}
+
+/** Wie setzeSteckbrief, legt die Zeile aber an, wenn sie fehlt: hinter „nach“, sonst am Ende der Tabelle. */
+export function setzeSteckbriefZeile(text, label, wert, nach = "Geprüft") {
+  const t = setzeSteckbrief(text, label, wert); if (t !== text) return t;
+  const r = bereich(text, "Steckbrief"); if (!r) return text;
+  const zeilen = text.slice(r.a, r.b).split("\n");
+  if (zeilen.some((z) => z.includes(`**${label}**`))) return text;
+  let i = zeilen.findIndex((z) => z.startsWith("|")); if (i < 0) return text;
+  let j = i; while (j < zeilen.length && zeilen[j].startsWith("|")) j++;
+  const k = zeilen.slice(i, j).findIndex((z) => z.includes(`**${nach}**`));
+  zeilen.splice(k < 0 ? j : i + k + 1, 0, `| **${label}** | ${wert} |`);
+  return ersetzeBereich(text, r, zeilen.join("\n"));
+}
+
+// ---------- Dürrenmatt (Running Gag, Martin 14.12.2026) ----------
+const DUERRENMATT = /d(ü|ue|u)rrenmatt/i;
+/** Geht es in dieser Frage um Friedrich Dürrenmatt? Sucht in Frage, Lösung, Antworten, Zusatz und Mediennamen. */
+export function istDuerrenmatt(f) {
+  if (!f) return false;
+  const medien = Object.values(f.medien || {}).flatMap((m) => (m ? [m.datei, m.original] : []));
+  const s = [f.text, f.loesung, f.zusatz, JSON.stringify(f.antworten ?? ""), ...medien].filter(Boolean).join(" ").normalize("NFC");
+  return DUERRENMATT.test(s);
+}
+/** Steckbrief-Wert aus [{ deck, treffer: [Fragestelle 1…] }]: „ja: Deck (Frage 3), …“ oder „nein“. */
+export function duerrenmattWert(decks) {
+  if (!decks.length) return "noch keine Fragen";
+  const mit = decks.filter((d) => d.treffer.length);
+  if (!mit.length) return "nein";
+  return "ja: " + mit.map((d) => `${d.deck} (Frage ${d.treffer.join(", ")})`).join(", ");
 }
 
 /**
@@ -148,6 +178,7 @@ stand: ${heute}
 | **App** | 🟡 in Arbeit |
 | **Format** | App |
 | **Geprüft** | nein |
+| **Dürrenmatt** | noch keine Fragen |
 
 ## Decks
 
