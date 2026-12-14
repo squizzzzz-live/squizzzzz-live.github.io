@@ -452,26 +452,52 @@ final class MausWand {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: w)
     }
 
+    /// Hinweis sofort ausblenden (Kreuz oder Klick irgendwo auf den Hinweis, Martin 14.12.2026)
+    private func schliesseHinweis() {
+        weg?.cancel(); weg = nil
+        guard let pnl = hinweis, pnl.isVisible else { return }
+        NSAnimationContext.runAnimationGroup({ c in c.duration = 0.15; pnl.animator().alphaValue = 0 }, completionHandler: { pnl.orderOut(nil) })
+    }
+
     private func baueHinweis() -> NSPanel {
-        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 330, height: 74), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // Höher als früher, damit beide Sätze umbrechen statt abgeschnitten zu werden (Martin, 14.12.2026)
+        let breite: CGFloat = 360, hoehe: CGFloat = 104
+        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: breite, height: hoehe), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .statusBar; p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
-        p.ignoresMouseEvents = true; p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; p.isReleasedWhenClosed = false
-        let box = NSView(frame: p.contentRect(forFrameRect: p.frame)); box.wantsLayer = true
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; p.isReleasedWhenClosed = false
+        // Klickbar: das Kreuz oben rechts oder ein Klick irgendwo auf den Hinweis schließt ihn sofort
+        let box = KlickWeg(frame: NSRect(x: 0, y: 0, width: breite, height: hoehe)) { [weak self] in self?.schliesseHinweis() }
+        box.wantsLayer = true
         box.layer?.backgroundColor = NSColor(red: 6 / 255, green: 9 / 255, blue: 69 / 255, alpha: 0.96).cgColor
         box.layer?.cornerRadius = 14; box.layer?.borderWidth = 1; box.layer?.borderColor = NSColor(white: 1, alpha: 0.18).cgColor
         let taste = NSTextField(labelWithString: "⌥")
         taste.font = .systemFont(ofSize: 30, weight: .semibold); taste.textColor = NSColor(red: 1, green: 140 / 255, blue: 0, alpha: 1)
-        taste.frame = NSRect(x: 16, y: 18, width: 40, height: 38); taste.alignment = .center
-        let oben = NSTextField(labelWithString: "Die Maus bleibt hier, nicht auf der Leinwand.")
+        taste.frame = NSRect(x: 14, y: (hoehe - 38) / 2, width: 40, height: 38); taste.alignment = .center
+        let oben = NSTextField(wrappingLabelWithString: "Die Maus bleibt hier, nicht auf der Leinwand.")
         oben.font = .systemFont(ofSize: 13, weight: .semibold); oben.textColor = .white
-        oben.frame = NSRect(x: 64, y: 40, width: 256, height: 18)
-        let unten = NSTextField(labelWithString: "Doch hinüber: ⌥ (Option) gedrückt halten.")
+        oben.frame = NSRect(x: 62, y: 50, width: breite - 62 - 44, height: 38)
+        let unten = NSTextField(wrappingLabelWithString: "Doch hinüber: ⌥ (Option) gedrückt halten.")
         unten.font = .systemFont(ofSize: 13); unten.textColor = NSColor(white: 1, alpha: 0.78)
-        unten.frame = NSRect(x: 64, y: 18, width: 256, height: 18)
-        for v in [taste, oben, unten] { box.addSubview(v) }
+        unten.frame = NSRect(x: 62, y: 12, width: breite - 62 - 44, height: 36)
+        let kreuz = NSTextField(labelWithString: "✕")
+        kreuz.font = .systemFont(ofSize: 15, weight: .bold); kreuz.textColor = NSColor(white: 1, alpha: 0.85); kreuz.alignment = .center
+        kreuz.frame = NSRect(x: breite - 38, y: hoehe - 34, width: 26, height: 22)
+        kreuz.toolTip = "Hinweis schließen"; kreuz.setAccessibilityLabel("Hinweis schließen")
+        for v in [taste, oben, unten, kreuz] { box.addSubview(v) }
         p.contentView = box
         return p
     }
+}
+
+/// Fläche des Mauswand-Hinweises: nimmt jeden Klick selbst an (auch ohne aktives Fenster) und ruft dann `klick`.
+final class KlickWeg: NSView {
+    private let klick: () -> Void
+    init(frame: NSRect, klick: @escaping () -> Void) { self.klick = klick; super.init(frame: frame) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) wird nicht benutzt") }
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { klick() }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }
 
 /// Letztes Bild eines Clips als JPEG (Auflösungsbild aus dem Clip, Martin 14.12.2026). Läuft im Hintergrund.

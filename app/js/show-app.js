@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612141312";
-import { kopf } from "./kopf.js?v=202612141312";
-import { setzeOrdner } from "./ordner.js?v=202612141312";
-import * as A from "./abend-werk.js?v=202612141312";
-import * as S from "./spieler-werk.js?v=202612141312";
-import * as H from "./handybilder.js?v=202612141312";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612141312";
-import * as L from "./live.js?v=202612141312";
-import * as W from "./show-werk.js?v=202612141312";
-import * as T from "./technik-werk.js?v=202612141312";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612141312";
+import { isMac, mac, readBlob } from "./mac.js?v=202612141330";
+import { kopf } from "./kopf.js?v=202612141330";
+import { setzeOrdner } from "./ordner.js?v=202612141330";
+import * as A from "./abend-werk.js?v=202612141330";
+import * as S from "./spieler-werk.js?v=202612141330";
+import * as H from "./handybilder.js?v=202612141330";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612141330";
+import * as L from "./live.js?v=202612141330";
+import * as W from "./show-werk.js?v=202612141330";
+import * as T from "./technik-werk.js?v=202612141330";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612141330";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -393,6 +393,7 @@ function hoereFrage() {
   else laufHoerer.push(onValue(ref(db, pfad("answers/" + k)), (x) => { s.answers = x.val() || {}; ticke(); const li = app.querySelector("section.box.liste"); if (li) li.innerHTML = rechteListe(); }));
 }
 function buzzKam() {
+  if (!s.st) return;   // Show schon geschlossen, ein später Datenbank-Rückruf
   if (s.st.phase !== "open") return zeichne();
   const b = W.ersterBuzz(s.buzzes, s.st.locks, pidByUid()); if (!b) return zeichne();
   s.hist.push(s.st); s.st = { ...s.st, phase: "buzzed", buzz: { uid: b.uid, pid: b.pid, t: b.t } }; buzzName(b.pid);
@@ -402,10 +403,10 @@ function buzzKam() {
 let zeitTimer = 0;
 function zeitUm() {
   clearTimeout(zeitTimer);
-  if (s.st.phase !== "time" || s.st.zu) return;
+  if (!s.st || s.st.phase !== "time" || s.st.zu) return;
   if (!s.st.seit) { s.st.seit = Date.now(); }
   const rest = s.st.seit + s.st.dauer * 1000 + 600 - Date.now();
-  zeitTimer = setTimeout(() => { if (s.st.phase === "time" && !s.st.zu) { s.st = { ...s.st, zu: true }; zeichne(); veroeffentliche(); } }, Math.max(0, rest));
+  zeitTimer = setTimeout(() => { if (s.st?.phase === "time" && !s.st.zu) { s.st = { ...s.st, zu: true }; zeichne(); veroeffentliche(); } }, Math.max(0, rest));
 }
 /**
  * Countdown-Ton (Timer_10.mp3 aus dem Soundscheme, Martin 13.12.2026): startet so, dass er genau bei 0 endet.
@@ -504,7 +505,7 @@ const TUN = {
   login: () => signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => { s.fehler = "Anmeldung fehlgeschlagen: " + (e.code || e.message); zeichne(); }),
   weiter, richtig: () => rf(true), falsch: () => rf(false),
   // Knopf „Auflösung“ bei Buzzin: keiner weiß es, wie WEITER bei freiem Buzzer
-  aufl: () => { if (s.st.phase === "open") weiter(); },
+  aufl: () => { if (s.st?.phase === "open") weiter(); },
   zurueck: () => { if (!s.hist.length) return; s.st = s.hist.pop(); zeichne(); veroeffentliche(); },
   sprung: (v) => { const i = +v; if (i === s.st.bi) return; if (confirm(`Zu „${s.plan[i].block.title}“ wechseln? Der laufende Block wird verlassen.`)) { film.vor = i > s.st.bi; springe({ bi: i, phase: W.erster(s.plan[i].block), qi: 0, locks: {} }); } },
   vor: () => { const e = eintrag(); if (s.st.qi + 1 < (e.fragen?.length || 0)) springe({ qi: s.st.qi + 1, phase: W.frageStart(e.fragen[s.st.qi + 1], e.block) }); },
