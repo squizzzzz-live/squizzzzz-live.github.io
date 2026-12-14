@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141102";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141102";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612141102";
-import { NEU } from "./ordner.js?v=202612141102";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141102";
-import * as N from "./notes-werk.js?v=202612141102";
-import { frontmatter } from "./games.js?v=202612141102";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141130";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141130";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612141130";
+import { NEU } from "./ordner.js?v=202612141130";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141130";
+import * as N from "./notes-werk.js?v=202612141130";
+import { frontmatter } from "./games.js?v=202612141130";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -581,6 +581,7 @@ async function liesNotes() { return (await mac("sqNotes")).notes || []; }
 const schreibeNote = (n, text) => (text === n.text ? null : mac("noteWrite", { name: n.name, text, base: n.sha }));
 
 /** Note eines SQUIZZZzZ mit dem Stand seiner Decks abgleichen: Spalte „Geprüft“, und ob das Ganze geprüft ist. */
+const zaehle = (block, fr, rolle) => block.fragen.filter((nr, i) => fr[i]?.medien?.[rolle] || block.vorschlag?.[nr]?.[rolle]).length;
 export async function stimmeNote(spiel) {
   if (!(await kannNotes())) return;
   const id = (await gameRead(`${spiel}/_App/squizzzzz.json`))?.data.steckbrief; if (!id) return;
@@ -590,7 +591,9 @@ export async function stimmeNote(spiel) {
   const decks = await Promise.all(bloecke.map(async (x) => {
     const fr = await Promise.all(x.block.fragen.map((nr) => gameRead(fragePfad(spiel, nr)).then((q) => q?.data, () => null)));
     return { datei: x.block.quelle?.datei ? x.block.quelle.datei.split("/").pop() : null, deck: x.block.name, frei: !!x.block.freigabe, am: x.block.freigabe?.am, fragen: x.block.fragen.length,
-      treffer: fr.map((f, i) => (N.istDuerrenmatt(f) ? i + 1 : 0)).filter(Boolean) };
+      treffer: fr.map((f, i) => (N.istDuerrenmatt(f) ? i + 1 : 0)).filter(Boolean),
+      // Clips und Auflösungsbilder je Deck (bestätigt oder vorgeschlagen), für die Spalten „Clips“ und „Auflösung“
+      clips: zaehle(x.block, fr, "clip"), aufl: zaehle(x.block, fr, "aufloesung") };
   }));
   const r = N.setzeDecks(n.text, decks);
   await schreibeNote(n, N.setzeGeprueft(r.text, r.alle));

@@ -63,28 +63,59 @@ const plain = (s) => String(s ?? "").replace(/\*\*|\*|`/g, "").trim();
 const num = (s) => { const n = parseInt(String(s).replace(/\D/g, ""), 10); return Number.isFinite(n) ? n : null; };
 const asList = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(String).filter(Boolean);
 
-/** Eine Note → Spiel. */
+/** Kasten „> [!info]- Technik“ (neuer Aufbau, Martin 14.12.2026): Zeilen „> - **Label:** Wert“ → { Label: Wert }. */
+export function technik(text) {
+  const out = {}, m = /^>\s*\[!info\][-+]?\s*Technik.*$/m.exec(text); if (!m) return out;
+  for (const l of text.slice(m.index + m[0].length).split(/\r?\n/).slice(1)) {
+    if (!l.startsWith(">")) break;
+    const kv = /^>\s*-\s*\*\*(.+?):?\*\*:?\s*(.*)$/.exec(l); if (kv) out[kv[1].replace(/:$/, "").trim()] = kv[2].trim();
+  }
+  return out;
+}
+const pfadIn = (s) => (/`([^`]+)`/.exec(String(s || "")) || [])[1] || "";
+const MECH = ["Buzzin", "Keypad", "Nearest Wins"];
+const MEDIEN = ["Film", "Ton", "Bild", "keine"];
+
+/** Eine Note → Spiel. Versteht den neuen Aufbau („Auf einen Blick“, Kasten „Technik“) und den alten (Steckbrief, Kopfdaten). */
 export function parseGame(name, text) {
-  const fm = frontmatter(text);
+  const fm = frontmatter(text), tech = technik(text);
   const steck = {};
-  for (const r of table(section(text, "Steckbrief"))) {
+  for (const r of [...table(section(text, "Steckbrief")), ...table(section(text, "Auf einen Blick"))]) {
     const keys = Object.keys(r);
     if (keys.length >= 2) steck[plain(r[keys[0]])] = plain(r[keys[1]]);
   }
-  const decks = table(section(text, "Decks")).map((r) => ({
-    nr: plain(r["Nr."]),
-    deck: plain(r.Deck),
-    datei: plain(r.Datei),
-    mechanik: plain(r.Mechanik) || null,
-    fragearten: plain(r.Fragearten) || null,
-    fragen: num(r.Fragen),
-    clips: num(r.Clips),
-    pruefen: plain(r["Prüfen"]),
-  })).filter((d) => d.datei || d.deck);
+  const hat = (k) => Object.prototype.hasOwnProperty.call(fm, k);
+  const mechZeile = steck.Mechanik || "";
+  const mech = hat("mechanik") ? asList(fm.mechanik) : MECH.map((m) => [m, mechZeile.indexOf(m)]).filter((x) => x[1] >= 0).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+  const arten = (/Keypad\s*\(([^)]*)\)/.exec(mechZeile) || [])[1];
+  // Dateien der Decks stehen im neuen Aufbau im Technik-Kasten: „1 `a.sqb` · 2 `b.sqb`“; Decks ohne Eintrag gibt es nur in der App
+  const dateiNr = {};
+  for (const x of String(tech["Dateien der Decks"] || "").matchAll(/(\d+)\s*`([^`]+)`/g)) dateiNr[x[1]] = x[2];
+  const neuAufbau = !!section(text, "Auf einen Blick");
+  const decks = table(section(text, "Decks")).map((r) => {
+    const nr = plain(r["Nr."]), m = plain(r.Mechanik) || null, keypad = (m || (mech.length === 1 ? mech[0] : "")) === "Keypad";
+    return {
+      nr,
+      deck: plain(r.Deck),
+      datei: plain(r.Datei) || dateiNr[nr] || (neuAufbau ? "App" : ""),
+      mechanik: m,
+      fragearten: plain(r.Fragearten) || (neuAufbau && keypad && arten ? arten : null),
+      fragen: num(r.Fragen),
+      clips: num(r.Clips),
+      pruefen: plain(r["Prüfen"]),
+    };
+  }).filter((d) => d.datei || d.deck);
   const id = String(fm.id || (/^(SQ-\d{3})/.exec(name) || [])[1] || "");
-  const mech = asList(fm.mechanik);
-  const arten = (/Keypad\s*\(([^)]*)\)/.exec(steck.Mechanik || "") || [])[1];
   const mechanikText = mech.length ? mech.map((m) => (m === "Keypad" && arten ? `Keypad (${arten})` : m)).join(", ") : "keine Rundendatei";
+  const medienZeile = steck.Medien || "", medienWort = MEDIEN.find((x) => medienZeile.startsWith(x));
+  // Tasche: alter Aufbau eigener Abschnitt, neuer Aufbau „Nr. 19 · Hermès · Kelly Bag 28 · Farbe: Pink“, Preis im Technik-Kasten
+  const tZeile = steck.Tasche || "", tNr = /^Nr\.\s*(\d+)/.exec(tZeile)?.[1];
+  const taschenInfo = (() => {
+    const r = table(section(text, "Tasche"))[0];
+    if (r && plain(r.Name)) return { designer: plain(r.Designer), name: plain(r.Name), farbe: plain(r.Farbe ?? r["Farbe/Form"]), preis: plain(r.Preis) };
+    const t = tZeile.split(/\s*·\s*/); if (!tNr || t.length < 3) return null;
+    return { designer: t[1], name: t[2], farbe: t.slice(3).join(" · ").replace(/^(Farbe|Form):\s*/, ""), preis: plain(tech["Preis der Tasche"]).replace(/\s*\(.*$/, "") };
+  })();
   return {
     id,
     typ: String(fm.typ || ""),
@@ -92,17 +123,17 @@ export function parseGame(name, text) {
     name: String(fm.name || name.replace(/^SQ-\d{3}-/, "").replace(/\.md$/, "")),
     mechanik: mech,
     mechanikText,
-    medien: String(fm.medien || "keine"),
-    dauer: String(fm.dauer || ""),
-    ordner: String(fm.ordner || ""),
-    erklaerfilm: String(fm.erklaerfilm || ""),
-    titelbild: String(fm.titelbild || ""),
-    tasche: fm.tasche === "" || fm.tasche == null ? null : String(fm.tasche),
+    medien: String(fm.medien || medienWort || "keine"),
+    dauer: String(fm.dauer || (steck.Dauer || "").replace(/^ca\.\s*/, "").replace(/\s*\(.*$/, "").replace(/^[–-]$/, "")),
+    ordner: String(fm.ordner || pfadIn(tech.Fragensammlung)),
+    erklaerfilm: String(fm.erklaerfilm || pfadIn(tech["Erklärfilm in der Fragensammlung"])),
+    titelbild: String(fm.titelbild || pfadIn(tech["Titelbild in der Fragensammlung"])),
+    tasche: hat("tasche") ? (fm.tasche === "" || fm.tasche == null ? null : String(fm.tasche)) : tNr || null,
     app: String(fm.app || ""),
     format: String(fm.format || ""),
     geprueft: fm.geprueft === true,
-    taschenInfo: (() => { const r = table(section(text, "Tasche"))[0]; return r && plain(r.Name) ? { designer: plain(r.Designer), name: plain(r.Name), farbe: plain(r.Farbe ?? r["Farbe/Form"]), preis: plain(r.Preis) } : null; })(),
-    kurz: (/^>\s*(.+)$/m.exec(text) || [])[1]?.trim() || "",
+    taschenInfo,
+    kurz: (/^>\s*(?!\[!)(.+)$/m.exec(text) || [])[1]?.trim() || "",
     steckbrief: steck,
     decks,
   };

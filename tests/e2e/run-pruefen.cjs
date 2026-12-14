@@ -24,7 +24,7 @@ const mac = async ({ cmd, args: a }) => {
   throw new Error('nicht erlaubt: ' + cmd);
 };
 // Taschenangaben nur zur Laufzeit aus dem Steckbrief: für Money Bag sind sie Lösungen
-const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) => f.startsWith('SQ-001'))), 'utf8').split('## Tasche')[1].split('\n').filter((l) => l.startsWith('|'))[2].split('|').slice(2, 6).map((x) => x.trim());
+const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) => f.startsWith('SQ-001'))), 'utf8').match(/^\| \*\*Tasche\*\* \| (.*) \|$/m)[1].split(' · ').slice(1).map((x) => x.replace(/^(Farbe|Form): /, ''));
 (async () => {
   const deck = path.join(ROOT, '00 Fragensammlung/Dalli-SQUIZZZzZ/00 Decks/04 Around the World'), stand = () => JSON.stringify(fs.readdirSync(deck).filter((f) => fs.statSync(path.join(deck, f)).isFile()).map((f) => [f, fsha(path.join(deck, f)), fs.statSync(path.join(deck, f)).mtimeMs]));
   const clip = (nr) => fs.readdirSync(deck).find((f) => f.startsWith(nr + ' ') && f.endsWith('.mp4'));   // keine Clip-Namen hier: sie verraten Lösungen

@@ -4,9 +4,9 @@
 // Geprüft: Ist ein Deck im Fragenmanager freigegeben, steht in der Note in der Deck-Zeile, Spalte „Geprüft“, „✅ Datum“.
 // Sind alle Decks der Note geprüft, gilt das ganze SQUIZZZzZ als geprüft: geprueft: true, Steckbrief „ja“,
 // offener Punkt abgehakt und ✅ im Verzeichnis SQ-000. Verliert ein Deck die Freigabe, wird alles wieder zurückgenommen.
-// Martins Bemerkungen in der Spalte „Prüfen“ bleiben unberührt.
+// Neuer Aufbau (APP-010): „Auf einen Blick“ statt Steckbrief, Dateien der Decks im Kasten „Technik“.
 
-import { cells } from "./games.js?v=202612141102";
+import { cells, technik } from "./games.js?v=202612141130";
 
 export const VERZEICHNIS_NOTE = "SQ-000-SQUIZZZzZ-Verzeichnis.md";
 const nfc = (s) => String(s ?? "").normalize("NFC");
@@ -31,9 +31,9 @@ function bereich(text, titel) {
 }
 const ersetzeBereich = (text, r, neu) => text.slice(0, r.a) + neu + text.slice(r.b);
 
-/** Steckbrief-Zeile „| **Geprüft** | nein |“ setzen. */
+/** Zeile „| **Geprüft** | nein |“ in „Auf einen Blick“ (neuer Aufbau) oder im Steckbrief (alter) setzen. */
 export function setzeSteckbrief(text, label, wert) {
-  const r = bereich(text, "Steckbrief"); if (!r) return text;
+  const r = bereich(text, "Auf einen Blick") || bereich(text, "Steckbrief"); if (!r) return text;
   const re = new RegExp(`^\\|[ \\t]*\\*\\*${label}\\*\\*[ \\t]*\\|.*\\|[ \\t]*$`, "m");
   const teil = text.slice(r.a, r.b);
   return re.test(teil) ? ersetzeBereich(text, r, teil.replace(re, `| **${label}** | ${wert} |`)) : text;
@@ -60,8 +60,8 @@ export function setzeDecks(text, decks) {
   let r = bereich(text, "Decks");
   if (!r) {   // Note ohne Deck-Tabelle: Abschnitt vor „## Medien“ (oder am Ende) anlegen
     if (!decks.length) return { text, alle: false };
-    const m = /^## Medien\s*$/m.exec(text), at = m ? m.index : text.length;
-    text = text.slice(0, at) + "## Decks\n\n| Nr. | Deck | Datei | Fragen | Prüfen | Geprüft | Dürrenmatt |\n|:--:|---|---|:--:|---|:--:|:--:|\n\n" + text.slice(at);
+    const m = /^## (Ablauf am Abend|Medien)\s*$/m.exec(text), at = m ? m.index : text.length;
+    text = text.slice(0, at) + "## Decks\n\n" + DECK_KOPF + "\n\n" + text.slice(at);
     r = bereich(text, "Decks");
   }
   const teil = text.slice(r.a, r.b), z = teil.split("\n");
@@ -74,11 +74,15 @@ export function setzeDecks(text, decks) {
   let dz = kopf.findIndex((h) => ohne(h) === "Dürrenmatt");
   const neuSpalte = dz < 0 && decks.some((d) => d.treffer);
   if (neuSpalte) { dz = g + 1; kopf.splice(dz, 0, "Dürrenmatt"); trenn.splice(dz, 0, ":--:"); }
-  const iDatei = kopf.findIndex((h) => ohne(h) === "Datei"), iDeck = kopf.findIndex((h) => ohne(h) === "Deck"), iNr = kopf.findIndex((h) => ohne(h) === "Nr."), iFragen = kopf.findIndex((h) => ohne(h) === "Fragen");
+  const sp = (n) => kopf.findIndex((h) => ohne(h) === n);
+  const iDatei = sp("Datei"), iDeck = sp("Deck"), iNr = sp("Nr."), iFragen = sp("Fragen"), iClips = sp("Clips"), iAufl = sp("Auflösung");
+  // neuer Aufbau: Dateinamen der Decks im Technik-Kasten („1 `a.sqb` · 2 `b.sqb`“)
+  const nrVon = {}; for (const x of String(technik(text)["Dateien der Decks"] || "").matchAll(/(\d+)\s*`([^`]+)`/g)) nrVon[nfc(x[2])] = x[1];
   const reihen = z.slice(ti + 2, ende).map((l) => { const c = cells(l); if (neuSpalte && c.length >= dz) c.splice(dz, 0, ""); while (c.length < kopf.length) c.push(""); return c; });
   const zelle = (d) => (d.frei ? `✅ ${datum(d.am)}`.trim() : "");
   for (const d of decks) {
     let c = d.datei && iDatei >= 0 ? reihen.find((x) => ohne(x[iDatei]) === nfc(d.datei)) : null;
+    if (!c && d.datei && iNr >= 0 && nrVon[nfc(d.datei)]) c = reihen.find((x) => ohne(x[iNr]) === nrVon[nfc(d.datei)]);
     if (!c && iDeck >= 0) c = reihen.find((x) => ohne(x[iDeck]) === nfc(d.deck));
     if (!c) {   // nur in der App gebautes Deck
       c = kopf.map(() => "–"); c[g] = "";
@@ -91,21 +95,30 @@ export function setzeDecks(text, decks) {
     }
     c[g] = zelle(d);
     if (dz >= 0 && d.treffer) c[dz] = duerrenmattZelle(d.treffer);
+    // Zahlen aus der App (neuer Aufbau): Fragen, Clips, Auflösungsbilder
+    if (iFragen >= 0 && d.fragen != null && iDatei < 0) c[iFragen] = String(d.fragen);
+    if (iClips >= 0 && d.clips != null) c[iClips] = String(d.clips);
+    if (iAufl >= 0 && d.aufl != null) c[iAufl] = d.aufl ? String(d.aufl) : "–";
     // geprüft: Prüfhinweise aus der Speedquizzing-Zeit sind erledigt
     const p = kopf.findIndex((h) => ohne(h) === "Prüfen"); if (p >= 0 && d.frei) c[p] = "";
   }
-  const alle = reihen.length > 0 && reihen.every((c) => c[g].startsWith("✅"));
+  const alle = reihen.length > 0 && reihen.every((c) => c[g].startsWith("✅")), k = reihen.filter((c) => c[g].startsWith("✅")).length;
   const neu = [...z.slice(0, ti), zeile(kopf), zeile(trenn), ...reihen.map(zeile), ...z.slice(ende)].join("\n");
-  return { text: ersetzeBereich(text, r, neu), alle };
+  const t = ersetzeBereich(text, r, neu);
+  return { text: bereich(t, "Auf einen Blick") ? setzeSteckbrief(t, "Decks", deckZahl(reihen.length, k)) : t, alle };
 }
 
-/** Ganzes SQUIZZZzZ geprüft oder nicht: Frontmatter, Steckbrief und offener Punkt. */
+/** Ganzes SQUIZZZzZ geprüft oder nicht: Frontmatter, „Auf einen Blick“ (oder Steckbrief) und offener Punkt. */
 export function setzeGeprueft(text, ja) {
   let t = setzeFeld(text, "geprueft", ja);
-  t = setzeSteckbrief(t, "Geprüft", ja ? "ja" : "nein");
-  t = t.replace(/^- \[[ x]\] (Steckbrief, Decks und Medien prüfen.*)$/m, `- [${ja ? "x" : " "}] $1`);
+  const neu = !!bereich(t, "Auf einen Blick");
+  t = setzeSteckbrief(t, "Geprüft", ja ? (neu ? "✅ ja" : "ja") : "nein");
+  t = t.replace(/^- \[[ x]\] ((Steckbrief, Decks und Medien prüfen|Alle Decks im Fragenmanager prüfen).*)$/m, `- [${ja ? "x" : " "}] $1`);
   return t;
 }
+/** Zeile „Decks“ in „Auf einen Blick“: „5, alle geprüft“. */
+export function deckZahl(n, k) { return !n ? "noch keine" : `${n}, ${k === n ? (n === 1 ? "geprüft" : "alle geprüft") : k ? `${k} geprüft` : n === 1 ? "noch nicht geprüft" : "noch keins geprüft"}`; }
+export const DECK_KOPF = "| Nr. | Deck | Fragen | Clips | Auflösung | Geprüft | Dürrenmatt |\n|:--:|---|:--:|:--:|:--:|:--:|:--:|";
 
 /** Verzeichnis SQ-000: letzte Spalte (Geprüft) der Zeile „| SQ-0xx |“. */
 export function verzeichnisGeprueft(text, id, ja) {
@@ -128,23 +141,14 @@ export function naechsteId(namen) {
 /** Dateiname der Note: „SQ-046-Name.md“; Zeichen, die in Dateinamen stören, fallen weg. */
 export const notizName = (id, name) => `${id}-${nfc(name).replace(/[\/\\:*?"<>|#^[\]]/g, "").replace(/\s+/g, " ").trim()}.md`;
 
-/** Neue Spiel-Note im Aufbau der bestehenden (Vorlage SQ-006). */
+/** Neue Spiel-Note im Aufbau von APP-010 (Martin, 14.12.2026). */
 export function neueNote(id, name, { idee = "", heute = new Date().toISOString().slice(0, 10) } = {}) {
   return `---
 typ: Spiel
 notentyp: Objekt-Note
 id: ${id}
 name: ${JSON.stringify(name)}
-mechanik: []
-medien: keine
-dauer: ""
-ordner: ""
-erklaerfilm: ""
-tasche: ""
-app: "in Arbeit"
-format: App
 geprueft: false
-titelbild: ""
 stand: ${heute}
 ---
 
@@ -152,59 +156,46 @@ stand: ${heute}
 
 > ${idee.trim() || "Kurzbeschreibung noch eintragen."}
 
-*Angelegt vom Fragenmanager. Die Fragen stehen in der App (00 SQUIZZZzZe/${name}).*
+## So wird gespielt
 
-## Steckbrief
+*Noch beschreiben: was auf der Leinwand und auf den Handys passiert, wer antwortet und wie gewertet wird.*
+
+## Auf einen Blick
 
 | | |
 |---|---|
 | **Mechanik** | – |
 | **Medien** | keine |
-| **Leinwand** | Grundbild |
-| **Handys** | – |
-| **Tasche** | – |
 | **Dauer** | – |
-| **App** | 🟡 in Arbeit |
-| **Format** | App |
+| **Decks** | noch keine |
+| **Tasche** | – |
 | **Geprüft** | nein |
 
 ## Decks
 
-| Nr. | Deck | Datei | Fragen | Prüfen | Geprüft | Dürrenmatt |
-|:--:|---|---|:--:|---|:--:|:--:|
+${DECK_KOPF}
 
-## Medien
+## Ablauf am Abend
 
-| QLab | Was | Datei |
-|---|---|---|
-| – | Titelbild | fehlt noch |
-| \`n.0\` | Erklärfilm | fehlt noch |
+*Noch beschreiben.*
 
-## Tasche
+## Für die Bühne
 
-Noch keine Tasche zugeordnet.
-
-*Master ist die Taschensammlung von [[CH-011 Alain|Alain]].*
-
-## Material
-
-**Auf die Bühne**
 - *noch eintragen*
-
-**Fehlt noch**
-- [ ] Titelbild (Handys und Pult)
 
 ## Offene Punkte
 
+- [ ] Titelbild und Erklärfilm im Fragenmanager zuordnen
 - [ ] Tasche zuordnen (Nummer aus der Taschensammlung)
-- [ ] Steckbrief, Decks und Medien prüfen, dann \`geprueft: true\`
+- [ ] Alle Decks im Fragenmanager prüfen
+
+> [!info]- Technik (aufklappen)
+> - **Ordner in der App:** \`00 SQUIZZZzZe/${name}\`
+> - **Herkunft:** im Fragenmanager neu angelegt
 
 ## Verknüpfungen
 
-- [[SQ-000-SQUIZZZzZ-Verzeichnis]]
-- [[Live-SQUIZZZzZ]]
-- [[CH-008 Arthur]]
-- [[CH-012 Oskar]]
+- [[SQ-000-SQUIZZZzZ-Verzeichnis]] · [[Live-SQUIZZZzZ]] · [[CH-008 Arthur]] · [[CH-011 Alain]] · [[CH-012 Oskar]]
 `;
 }
 

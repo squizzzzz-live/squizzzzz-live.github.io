@@ -2,7 +2,7 @@
 const V_ = require('fs').readFileSync(__dirname + '/.work/app/index.html', 'utf8').match(/sqz-build" content="(\d+)/)[1];
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), M = require('./mac-fake.cjs'), { ok, NEU, echt } = M, B = 'http://localhost:8770';
 // Der Test braucht ein Deck, das noch nicht übernommen ist: Dalli „Promis“ aus der Fragensammlung (in der echten Note seit 14.12.2026 durch „Prominent!“ ersetzt)
-{ const f = fs.readdirSync(M.VK).find((n) => n.startsWith('SQ-001-')); if (f) fs.writeFileSync(M.VK + '/' + f, fs.readFileSync(M.VK + '/' + f, 'utf8').replace(/^\|\s*3\s*\|\s*Prominent!.*$/m, '| 3 | Promis | `00_DalliSQUIZZZzZ_03.sqb` | 13 | 22 | – | Test |')); }
+{ const f = fs.readdirSync(M.VK).find((n) => n.startsWith('SQ-001-')); if (f) fs.writeFileSync(M.VK + '/' + f, fs.readFileSync(M.VK + '/' + f, 'utf8').replace(/^\|\s*3\s*\|\s*Prominent!.*$/m, '| 3 | Promis | 13 | 22 | – |  | nein |').replace(/^(> - \*\*Dateien der Decks:\*\* .*)$/m, '$1 · 3 `00_DalliSQUIZZZzZ_03.sqb`')); }
 (async () => {
   const mj = __dirname + '/.work/app/js/mac.js'; fs.writeFileSync(mj, fs.readFileSync(mj, 'utf8').replace('"sqz-media://datei/"', '"/__media/"'));
   const br = await chromium.launch(), page = await (await br.newContext({ viewport: { width: 1440, height: 1000 } })).newPage(), errs = [];
@@ -44,13 +44,13 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   // Spiel-Note (14.12.2026): beim Anlegen entstanden, jetzt Deck und SQUIZZZzZ abgehakt, Verzeichnis mit Haken
   const NOTE = () => fs.readFileSync(M.VK + '/' + json(S).steckbrief + '-Testo Magico!.md', 'utf8'), VZ = () => fs.readFileSync(M.VK + '/SQ-000-SQUIZZZzZ-Verzeichnis.md', 'utf8');
   ok('Spiel-Note angelegt', /^SQ-0\d\d$/.test(json(S).steckbrief) && NOTE().includes('# ' + json(S).steckbrief + ' Testo Magico!') && VZ().includes(`[[${json(S).steckbrief}-Testo Magico!\\|Testo Magico!]]`));
-  ok('Deck in der Note geprüft', /\| Deck 1 \| App \|.*✅ \d\d\.\d\d\.\d{4} \|/.test(NOTE()) && /^geprueft: true$/m.test(NOTE()) && NOTE().includes('| **Geprüft** | ja |'), NOTE().split('## Decks')[1]?.slice(0, 400));
-  ok('Dürrenmatt in der Note', /\| Deck 1 \| App \|.*✅ \d\d\.\d\d\.\d{4} \| ja \(Frage 2\) \|/.test(NOTE()) && NOTE().includes('| Geprüft | Dürrenmatt |') && !NOTE().includes('**Dürrenmatt**'), NOTE().split('## Decks')[1]?.slice(0, 400));
+  ok('Deck in der Note geprüft', /\| 1 \| Deck 1 \|.*✅ \d\d\.\d\d\.\d{4} \|/.test(NOTE()) && /^geprueft: true$/m.test(NOTE()) && NOTE().includes('| **Geprüft** | ✅ ja |') && NOTE().includes('| **Decks** | 1, geprüft |'), NOTE().split('## Decks')[1]?.slice(0, 400));
+  ok('Dürrenmatt in der Note', /\| 1 \| Deck 1 \|.*✅ \d\d\.\d\d\.\d{4} \| ja \(Frage 2\) \|/.test(NOTE()) && NOTE().includes('| Geprüft | Dürrenmatt |') && !NOTE().includes('**Dürrenmatt**'), NOTE().split('## Decks')[1]?.slice(0, 400));
   ok('Verzeichnis abgehakt', new RegExp(`^\\| ${json(S).steckbrief} \\|.*✅ \\|$`, 'm').test(VZ()));
   ok('Knopf Umbenennen', !!(await page.$('[data-a=umbenennen]')));
   // zurück in die Entwicklung: Änderung hebt Freigabe auf, Reihenfolge nicht
   for (let i = 0; i < 5; i++) await klick('[data-a=zurueck]'); ok('wieder Sammeln', (await text()).includes('Fragen sammeln')); await klick('[data-a=runter][data-v=F0001]'); ok('Reihenfolge lässt Freigabe', !!json(D).freigabe); await sammle('Frage D'); ok('neue Frage hebt auf', !json(D).freigabe && json(D).fragen.length === 4);
-  ok('Note: Haken wieder weg', /^geprueft: false$/m.test(NOTE()) && !/\| Deck 1 \| App \|.*✅/.test(NOTE()) && new RegExp(`^\\| ${json(S).steckbrief} \\|.*⬜ \\|$`, 'm').test(VZ()));
+  ok('Note: Haken wieder weg', /^geprueft: false$/m.test(NOTE()) && !/\| 1 \| Deck 1 \|.*✅/.test(NOTE()) && new RegExp(`^\\| ${json(S).steckbrief} \\|.*⬜ \\|$`, 'm').test(VZ()));
   await klick('[data-a=zurueck]'); ok('Idee bearbeitbar, Namen fest', (await text()).includes('Worum geht es') && !(await page.$('[data-i=sqName]')) && !(await page.$('[data-i=name]'))); await page.fill('[data-i=idee]', 'geändert'); await klick('[data-a=weiter]'); ok('Idee gespeichert', json(D).entwurf.idee === 'geändert');
 
   // 2 Neues Deck eines vorhandenen SQUIZZZzZes

@@ -14,7 +14,7 @@ const mac = async ({ cmd, args: a }) => {
   throw new Error('nicht erlaubt: ' + cmd);
 };
 // Taschenangaben nur zur Laufzeit aus dem Steckbrief: für Money Bag sind sie Lösungen
-const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) => f.startsWith('SQ-001'))), 'utf8').split('## Tasche')[1].split('\n').filter((l) => l.startsWith('|'))[2].split('|').slice(2, 6).map((x) => x.trim());
+const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) => f.startsWith('SQ-001'))), 'utf8').match(/^\| \*\*Tasche\*\* \| (.*) \|$/m)[1].split(' · ').slice(1).map((x) => x.replace(/^(Farbe|Form): /, ''));
 (async () => {
   const br = await chromium.launch(), page = await (await br.newContext({ viewport: { width: 1440, height: 1100 } })).newPage(), errs = [];
   page.on('pageerror', (e) => errs.push(e.message)); await page.exposeFunction('__mac', mac); await page.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });
