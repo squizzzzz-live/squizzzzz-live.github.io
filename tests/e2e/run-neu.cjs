@@ -45,7 +45,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   const NOTE = () => fs.readFileSync(M.VK + '/' + json(S).steckbrief + '-Testo Magico!.md', 'utf8'), VZ = () => fs.readFileSync(M.VK + '/SQ-000-SQUIZZZzZ-Verzeichnis.md', 'utf8');
   ok('Spiel-Note angelegt', /^SQ-0\d\d$/.test(json(S).steckbrief) && NOTE().includes('# ' + json(S).steckbrief + ' Testo Magico!') && VZ().includes(`[[${json(S).steckbrief}-Testo Magico!\\|Testo Magico!]]`));
   ok('Deck in der Note geprüft', /\| Deck 1 \| App \|.*✅ \d\d\.\d\d\.\d{4} \|/.test(NOTE()) && /^geprueft: true$/m.test(NOTE()) && NOTE().includes('| **Geprüft** | ja |'), NOTE().split('## Decks')[1]?.slice(0, 400));
-  ok('Dürrenmatt in der Note', NOTE().includes('| **Dürrenmatt** | ja: Deck 1 (Frage 2) |'), (NOTE().match(/^.*Dürrenmatt\*\*.*$/m) || [])[0]);
+  ok('Dürrenmatt in der Note', /\| Deck 1 \| App \|.*✅ \d\d\.\d\d\.\d{4} \| ja \(Frage 2\) \|/.test(NOTE()) && NOTE().includes('| Geprüft | Dürrenmatt |') && !NOTE().includes('**Dürrenmatt**'), NOTE().split('## Decks')[1]?.slice(0, 400));
   ok('Verzeichnis abgehakt', new RegExp(`^\\| ${json(S).steckbrief} \\|.*✅ \\|$`, 'm').test(VZ()));
   ok('Knopf Umbenennen', !!(await page.$('[data-a=umbenennen]')));
   // zurück in die Entwicklung: Änderung hebt Freigabe auf, Reihenfolge nicht

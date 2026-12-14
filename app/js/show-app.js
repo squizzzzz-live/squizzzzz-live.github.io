@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612141032";
-import { kopf } from "./kopf.js?v=202612141032";
-import { setzeOrdner } from "./ordner.js?v=202612141032";
-import * as A from "./abend-werk.js?v=202612141032";
-import * as S from "./spieler-werk.js?v=202612141032";
-import * as H from "./handybilder.js?v=202612141032";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612141032";
-import * as L from "./live.js?v=202612141032";
-import * as W from "./show-werk.js?v=202612141032";
-import * as T from "./technik-werk.js?v=202612141032";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612141032";
+import { isMac, mac, readBlob } from "./mac.js?v=202612141046";
+import { kopf } from "./kopf.js?v=202612141046";
+import { setzeOrdner } from "./ordner.js?v=202612141046";
+import * as A from "./abend-werk.js?v=202612141046";
+import * as S from "./spieler-werk.js?v=202612141046";
+import * as H from "./handybilder.js?v=202612141046";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612141046";
+import * as L from "./live.js?v=202612141046";
+import * as W from "./show-werk.js?v=202612141046";
+import * as T from "./technik-werk.js?v=202612141046";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612141046";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -301,7 +301,7 @@ function filmSteuern() {
 /** Buzz: genau dieser Clip pausiert; bei Falsch (wieder „Buzzer frei“) läuft er an derselben Stelle weiter. */
 function buzzPause(st) {
   if (film.art !== "clip" || film.stand !== "laeuft") return;
-  const soll = st.phase === "buzzed"; if (soll === film.buzzPause) return;
+  const soll = st?.phase === "buzzed"; if (soll === film.buzzPause) return;
   film.buzzPause = soll; mac("leinwandSteuer", { was: soll ? "pause" : "spiel" }).then(filmZeit).catch(() => {});
 }
 addEventListener("sqz-leinwand", (ev) => {
@@ -314,6 +314,7 @@ addEventListener("sqz-leinwand", (ev) => {
   if (d.art === "ende") {
     film.stand = "ende"; film.nochmal = { st: s.st, nach: s.st, wie: "Zu Ende" };
     // Nach „Start the Show“ springt das Pult von selbst zur Begrüßung (nur hier, Martin 13.12.2026)
+    if (!s.st) return zeichne();   // Show schon geschlossen
     if (s.st.phase === "block" && istStartFilm(eintrag()?.block) && W.naechster(s.plan, s.st)) { film.nochmal = null; return weiter(); }
     // Ist der Film vor der Pause vorbei (Jovis tanzt), steht gleich das Pausenbild mit Countdown (Martin, 14.12.2026)
     if (s.st.phase === "block" && eintrag()?.block.type === "film" && s.plan[s.st.bi + 1]?.block.type === "pause") { film.nochmal = null; return weiter(); }

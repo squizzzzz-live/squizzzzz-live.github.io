@@ -6,7 +6,7 @@
 // offener Punkt abgehakt und ✅ im Verzeichnis SQ-000. Verliert ein Deck die Freigabe, wird alles wieder zurückgenommen.
 // Martins Bemerkungen in der Spalte „Prüfen“ bleiben unberührt.
 
-import { cells } from "./games.js?v=202612141032";
+import { cells } from "./games.js?v=202612141046";
 
 export const VERZEICHNIS_NOTE = "SQ-000-SQUIZZZzZ-Verzeichnis.md";
 const nfc = (s) => String(s ?? "").normalize("NFC");
@@ -39,19 +39,6 @@ export function setzeSteckbrief(text, label, wert) {
   return re.test(teil) ? ersetzeBereich(text, r, teil.replace(re, `| **${label}** | ${wert} |`)) : text;
 }
 
-/** Wie setzeSteckbrief, legt die Zeile aber an, wenn sie fehlt: hinter „nach“, sonst am Ende der Tabelle. */
-export function setzeSteckbriefZeile(text, label, wert, nach = "Geprüft") {
-  const t = setzeSteckbrief(text, label, wert); if (t !== text) return t;
-  const r = bereich(text, "Steckbrief"); if (!r) return text;
-  const zeilen = text.slice(r.a, r.b).split("\n");
-  if (zeilen.some((z) => z.includes(`**${label}**`))) return text;
-  let i = zeilen.findIndex((z) => z.startsWith("|")); if (i < 0) return text;
-  let j = i; while (j < zeilen.length && zeilen[j].startsWith("|")) j++;
-  const k = zeilen.slice(i, j).findIndex((z) => z.includes(`**${nach}**`));
-  zeilen.splice(k < 0 ? j : i + k + 1, 0, `| **${label}** | ${wert} |`);
-  return ersetzeBereich(text, r, zeilen.join("\n"));
-}
-
 // ---------- Dürrenmatt (Running Gag, Martin 14.12.2026) ----------
 const DUERRENMATT = /d(ü|ue|u)rrenmatt/i;
 /** Geht es in dieser Frage um Friedrich Dürrenmatt? Sucht in Frage, Lösung, Antworten, Zusatz und Mediennamen. */
@@ -61,13 +48,8 @@ export function istDuerrenmatt(f) {
   const s = [f.text, f.loesung, f.zusatz, JSON.stringify(f.antworten ?? ""), ...medien].filter(Boolean).join(" ").normalize("NFC");
   return DUERRENMATT.test(s);
 }
-/** Steckbrief-Wert aus [{ deck, treffer: [Fragestelle 1…] }]: „ja: Deck (Frage 3), …“ oder „nein“. */
-export function duerrenmattWert(decks) {
-  if (!decks.length) return "noch keine Fragen";
-  const mit = decks.filter((d) => d.treffer.length);
-  if (!mit.length) return "nein";
-  return "ja: " + mit.map((d) => `${d.deck} (Frage ${d.treffer.join(", ")})`).join(", ");
-}
+/** Zelle der Spalte „Dürrenmatt“: „ja (Frage 3)“ oder „nein“. */
+export function duerrenmattZelle(treffer) { return treffer.length ? `ja (Frage ${treffer.join(", ")})` : "nein"; }
 
 /**
  * Deck-Tabelle: Spalte „Geprüft“ führen. decks: [{ datei, deck, frei, am, fragen }] aus dem Fragenmanager.
@@ -79,7 +61,7 @@ export function setzeDecks(text, decks) {
   if (!r) {   // Note ohne Deck-Tabelle: Abschnitt vor „## Medien“ (oder am Ende) anlegen
     if (!decks.length) return { text, alle: false };
     const m = /^## Medien\s*$/m.exec(text), at = m ? m.index : text.length;
-    text = text.slice(0, at) + "## Decks\n\n| Nr. | Deck | Datei | Fragen | Prüfen | Geprüft |\n|:--:|---|---|:--:|---|:--:|\n\n" + text.slice(at);
+    text = text.slice(0, at) + "## Decks\n\n| Nr. | Deck | Datei | Fragen | Prüfen | Geprüft | Dürrenmatt |\n|:--:|---|---|:--:|---|:--:|:--:|\n\n" + text.slice(at);
     r = bereich(text, "Decks");
   }
   const teil = text.slice(r.a, r.b), z = teil.split("\n");
@@ -88,8 +70,12 @@ export function setzeDecks(text, decks) {
   const kopf = cells(z[ti]), trenn = cells(z[ti + 1]);
   let g = kopf.findIndex((h) => ohne(h) === "Geprüft");
   if (g < 0) { kopf.push("Geprüft"); trenn.push(":--:"); g = kopf.length - 1; }
+  // Spalte „Dürrenmatt“ (Running Gag, Martin 14.12.2026) direkt hinter „Geprüft“
+  let dz = kopf.findIndex((h) => ohne(h) === "Dürrenmatt");
+  const neuSpalte = dz < 0 && decks.some((d) => d.treffer);
+  if (neuSpalte) { dz = g + 1; kopf.splice(dz, 0, "Dürrenmatt"); trenn.splice(dz, 0, ":--:"); }
   const iDatei = kopf.findIndex((h) => ohne(h) === "Datei"), iDeck = kopf.findIndex((h) => ohne(h) === "Deck"), iNr = kopf.findIndex((h) => ohne(h) === "Nr."), iFragen = kopf.findIndex((h) => ohne(h) === "Fragen");
-  const reihen = z.slice(ti + 2, ende).map((l) => { const c = cells(l); while (c.length < kopf.length) c.push(""); return c; });
+  const reihen = z.slice(ti + 2, ende).map((l) => { const c = cells(l); if (neuSpalte && c.length >= dz) c.splice(dz, 0, ""); while (c.length < kopf.length) c.push(""); return c; });
   const zelle = (d) => (d.frei ? `✅ ${datum(d.am)}`.trim() : "");
   for (const d of decks) {
     let c = d.datei && iDatei >= 0 ? reihen.find((x) => ohne(x[iDatei]) === nfc(d.datei)) : null;
@@ -104,6 +90,9 @@ export function setzeDecks(text, decks) {
       reihen.push(c);
     }
     c[g] = zelle(d);
+    if (dz >= 0 && d.treffer) c[dz] = duerrenmattZelle(d.treffer);
+    // geprüft: Prüfhinweise aus der Speedquizzing-Zeit sind erledigt
+    const p = kopf.findIndex((h) => ohne(h) === "Prüfen"); if (p >= 0 && d.frei) c[p] = "";
   }
   const alle = reihen.length > 0 && reihen.every((c) => c[g].startsWith("✅"));
   const neu = [...z.slice(0, ti), zeile(kopf), zeile(trenn), ...reihen.map(zeile), ...z.slice(ende)].join("\n");
@@ -178,12 +167,11 @@ stand: ${heute}
 | **App** | 🟡 in Arbeit |
 | **Format** | App |
 | **Geprüft** | nein |
-| **Dürrenmatt** | noch keine Fragen |
 
 ## Decks
 
-| Nr. | Deck | Datei | Fragen | Prüfen | Geprüft |
-|:--:|---|---|:--:|---|:--:|
+| Nr. | Deck | Datei | Fragen | Prüfen | Geprüft | Dürrenmatt |
+|:--:|---|---|:--:|---|:--:|:--:|
 
 ## Medien
 
