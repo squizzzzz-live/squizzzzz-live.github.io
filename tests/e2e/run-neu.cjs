@@ -145,6 +145,12 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   ok('Note umbenannt', fs.existsSync(M.VK + `/${SQ}-Testo Neu.md`) && !fs.existsSync(M.VK + `/${SQ}-Testo Magico!.md`) && fs.readFileSync(M.VK + `/${SQ}-Testo Neu.md`, 'utf8').includes(`# ${SQ} Testo Neu`) && /^name: "Testo Neu"$/m.test(fs.readFileSync(M.VK + `/${SQ}-Testo Neu.md`, 'utf8')));
   ok('Verweis im Verzeichnis', VZ().includes(`[[${SQ}-Testo Neu\\|Testo Neu]]`) && !VZ().includes('Testo Magico!'));
   ok('Fragenverzeichnis', json('_App/System/Fragenverzeichnis.json').fragen.filter((f) => f.spiel === 'Testo Neu').length >= 3 && !json('_App/System/Fragenverzeichnis.json').fragen.some((f) => f.spiel === 'Testo Magico!'));
+  // Auflösungsbild austauschen (14.12.2026): gleicher Dateiname, aber neue Adresse, sonst zeigt das Fenster das alte Bild
+  const AT = await page.evaluate(async (v) => { const W = await import('/app/js/fragen-werk.js?v=' + v), { mediaUrl } = await import('/app/js/mac.js?v=' + v); const p = 'Testo Neu/_App/Decks/Deck 1.json'; let w = await W.oeffne(p); const nr = w.block.fragen[1];
+    await W.aufloesungAusBild(w, nr, 'data:image/jpeg;base64,AAAA', 'a bei 0:01'); w = await W.oeffne(p); const a = W.datei(w, nr, 'aufloesung');
+    await W.aufloesungAusBild(w, nr, 'data:image/jpeg;base64,BBBB', 'a bei 0:02'); w = await W.oeffne(p); const b = W.datei(w, nr, 'aufloesung');
+    return { gleich: a.path === b.path, ua: mediaUrl(a.path, a.sha), ub: mediaUrl(b.path, b.sha) }; }, V_);
+  ok('Auflösung austauschen: neue Adresse', AT.gleich && AT.ua !== AT.ub && /\?v=/.test(AT.ub), JSON.stringify(AT));
   // Finder des Mac (14.12.2026): mit neuer Mac-App statt des eigenen Fensters; nur passende Dateiarten, abbrechen gibt null
   M.technik.finderAn = true; M.technik.finderAntwort = ['00 SQUIZZZzZe/_Eingang/Foto.jpg'];
   const FI = await page.evaluate(async (v) => { const D = await import('/app/js/dateiwahl.js?v=' + v); const eins = await D.waehleDatei({ titel: 'Bild', start: '00 SQUIZZZzZe', re: /\.(jpe?g|png)$/i }); const viele = await D.waehleDatei({ titel: 'Clips', re: /\.(mp4|mov)$/i, mehrere: true }); return { eins, viele, dialog: !!document.querySelector('dialog[open]') }; }, V_);

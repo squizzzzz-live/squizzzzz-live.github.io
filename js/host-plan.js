@@ -1,12 +1,12 @@
 // Regieplan: den Abend vorbereiten (Reiter „Regieplan“) und im Pult Schritt für Schritt abarbeiten (Leiste im Reiter „Spiel“).
 // Ein Block ist Film, Moderation, Runde, Pause oder Siegerverkündung. Runden zeigen auf eine Datei im Ordner SQUIZZZzZ,
 // die das Pult (Mac-App) erst beim Start der Runde liest. QLab kommt in P3 dazu.
-import { db } from "./fb.js?v=202612142009";
-import { parseSpeedquizzing } from "./sqq.js?v=202612142009";
-import { shrink } from "./images.js?v=202612142009";
-import { buildSpec, fill, countCues, setAudioPatch, setStage, listOutputs, clipMap } from "./qlab.js?v=202612142009";
-import { problems as clipProblems } from "./clipmap.js?v=202612142009";
-import { isMac, readText, readBlob, listDir } from "./mac.js?v=202612142009";
+import { db } from "./fb.js?v=202612142040";
+import { parseSpeedquizzing } from "./sqq.js?v=202612142040";
+import { shrink } from "./images.js?v=202612142040";
+import { buildSpec, fill, countCues, setAudioPatch, setStage, listOutputs, clipMap } from "./qlab.js?v=202612142040";
+import { problems as clipProblems } from "./clipmap.js?v=202612142040";
+import { isMac, readText, readBlob, listDir } from "./mac.js?v=202612142040";
 import { ref, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const $ = (id) => document.getElementById(id);

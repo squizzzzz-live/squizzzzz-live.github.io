@@ -6,7 +6,7 @@
 // offener Punkt abgehakt und ✅ im Verzeichnis SQ-000. Verliert ein Deck die Freigabe, wird alles wieder zurückgenommen.
 // Neuer Aufbau (APP-010): „Auf einen Blick“ statt Steckbrief, Dateien der Decks im Kasten „Technik“.
 
-import { cells, technik } from "./games.js?v=202612142009";
+import { cells, technik } from "./games.js?v=202612142040";
 
 export const VERZEICHNIS_NOTE = "SQ-000-SQUIZZZzZ-Verzeichnis.md";
 const nfc = (s) => String(s ?? "").normalize("NFC");

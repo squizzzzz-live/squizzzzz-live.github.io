@@ -1,14 +1,14 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612142009";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612142009";
-import { kopf } from "./kopf.js?v=202612142009";
-import { findeRunden } from "./fragen-ablage.js?v=202612142009";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612142009";
-import { setzeOrdner, NEU } from "./ordner.js?v=202612142009";
-import * as N from "./notes-werk.js?v=202612142009";
-import { waehleDatei } from "./dateiwahl.js?v=202612142009";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612142009";
-import * as W from "./fragen-werk.js?v=202612142009";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612142040";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612142040";
+import { kopf } from "./kopf.js?v=202612142040";
+import { findeRunden } from "./fragen-ablage.js?v=202612142040";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612142040";
+import { setzeOrdner, NEU } from "./ordner.js?v=202612142040";
+import * as N from "./notes-werk.js?v=202612142040";
+import { waehleDatei } from "./dateiwahl.js?v=202612142040";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612142040";
+import * as W from "./fragen-werk.js?v=202612142040";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -237,7 +237,7 @@ function deckListe() {
 /** Fenster mit Erklärfilm oder Titelbild, ✕ schließt. Ist die Datei noch nicht bestätigt, lässt sie sich hier bestätigen. */
 function fenster() {
   const k = s.fenster, d = k && rundeInfo(k); if (!d) return "";
-  const key = "runde:" + k, src = esc(mediaUrl(d.path));
+  const key = "runde:" + k, src = esc(mediaUrl(d.path, d.sha));
   const el = k === "titelbild" ? `<img data-media data-key="${key}" src="${src}" alt="Titelbild">` : `<video data-media data-key="${key}" controls playsinline autoplay src="${src}"></video>`;
   const ok = d.bestaetigt ? "" : `<button type="button" class="prim big" data-a="rundeok" data-v="${k}" data-wartet="${key}" ${s.gesehen.has(key) ? "" : "disabled"}>Gehört zum SQUIZZZzZ</button><span class="small muted">${k === "titelbild" ? "" : "Zum Bestätigen einmal starten. "}${s.werk ? "Wird in den Ordner des SQUIZZZzZes kopiert, das Original bleibt liegen." : "Wird beim Übernehmen des Decks bestätigt."}</span>`;
   return `<div class="fenster" role="dialog" aria-modal="true" aria-label="${W.RUNDE[k]}"><div class="fkarte"><div class="fkopf"><b>${W.RUNDE[k]} · ${esc(spielName())}</b><span class="sp"></span><button type="button" class="xzu" data-a="fensterzu" aria-label="Schließen" autofocus>✕</button></div><div class="fbuehne">${el}</div><span class="warn mfehl"></span><div class="row">${ok}</div></div></div>`;
@@ -331,7 +331,7 @@ const artVon = (d) => (!d ? "" : d.path === null || W.ROLLE_ART.bild.test(d.path
 const altSrc = () => (s.altBild?.nr === s.nr ? s.altBild.data || "" : "");
 /** Player mit „Gehört zur Frage“ (Ausarbeiten, Vollständigkeit, Freigeben). Bestätigen geht erst, wenn die Datei gesehen ist. */
 function player(d, rolle) {
-  const fest = d.bestaetigt, art = artVon(d), src = d.path ? mediaUrl(d.path) : altSrc();
+  const fest = d.bestaetigt, art = artVon(d), src = d.path ? mediaUrl(d.path, d.sha) : altSrc();
   const key = istM(rolle) ? "film:" + rolle : rolle in W.RUNDE ? "runde:" + rolle : keyM(s.nr, rolle);
   const el = art === "bild" ? `<img data-media data-key="${key}" src="${esc(src)}" alt="">` : art === "ton" ? `<audio data-media data-key="${key}" controls src="${esc(src)}"></audio>` : `<video data-media data-key="${key}" controls playsinline src="${esc(src)}"></video>`;
   const gehoert = `<button type="button" class="prim" data-a="passt" data-v="${esc(rolle)}" ${fest ? "disabled" : `data-wartet="${key}" ${s.gesehen.has(key) ? "" : "disabled"}`}>${fest ? "Verbunden" : rolle in W.RUNDE ? "Gehört zum SQUIZZZzZ" : istM(rolle) ? "Gehört zu diesen Fragen" : "Gehört zur Frage"}</button>`;
@@ -391,7 +391,7 @@ function fragenZeilen() {
 // bestätigt die gesehenen Dateien und gibt frei. Das Auflösungsbild lässt sich an jeder Stelle eines Clips wählen.
 const MEDIUM = { clip: "Clip", bild: "Bild", ton: "Ton" }, ANDERE = { clip: "Anderer Film", bild: "Anderes Bild", ton: "Anderer Ton" };
 function medienEl(d, key) {
-  const art = artVon(d), src = d.path === null ? altSrc() : mediaUrl(d.path);
+  const art = artVon(d), src = d.path === null ? altSrc() : mediaUrl(d.path, d.sha);
   if (art === "bild") return src ? `<img data-media data-key="${key}" src="${esc(src)}" alt="" data-a="gross" data-v="${esc(d.name || "Bild")}" title="Groß ansehen">` : `<span class="muted">Lade Bild …</span>`;
   if (art === "ton") return `<audio data-media data-key="${key}" controls src="${esc(src)}"></audio>`;
   return `<video data-media data-key="${key}" controls playsinline preload="metadata" src="${esc(src)}"></video>`;

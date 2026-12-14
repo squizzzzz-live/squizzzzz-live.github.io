@@ -61,7 +61,9 @@ export const gameRestore = async (path, id, base) => settled(await mac("gameRest
 
 // ---------- Medien ----------
 /** Adresse, unter der die Seite einen Film, Ton oder ein Bild zeigen kann (Pfad relativ zu SQUIZZZzZ). */
-export const mediaUrl = (path) => "sqz-media://datei/" + path.split("/").map(encodeURIComponent).join("/");
+/** Adresse einer Datei unter SQUIZZZzZ. v (z. B. Prüfsumme): neue Adresse, wenn eine Datei unter gleichem Namen ersetzt wurde,
+ *  sonst zeigt das Fenster das alte Bild aus seinem Speicher (Martin, 14.12.2026: Auflösungsbild austauschen). Die Mac-App liest nur den Pfad. */
+export const mediaUrl = (path, v) => "sqz-media://datei/" + path.split("/").map(encodeURIComponent).join("/") + (v ? "?v=" + encodeURIComponent(String(v).slice(0, 16)) : "");
 /** { sha, size } einer Mediendatei. */
 export const mediaHash = (path) => mac("mediaHash", { path });
 /** Kopie nach „00 SQUIZZZzZe“; das Original wird nur gelesen. Liefert die Prüfsumme. */

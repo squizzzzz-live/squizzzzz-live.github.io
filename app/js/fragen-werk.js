@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612142009";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612142009";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612142009";
-import { NEU } from "./ordner.js?v=202612142009";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612142009";
-import * as N from "./notes-werk.js?v=202612142009";
-import { frontmatter } from "./games.js?v=202612142009";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612142040";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612142040";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612142040";
+import { NEU } from "./ordner.js?v=202612142040";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612142040";
+import * as N from "./notes-werk.js?v=202612142040";
+import { frontmatter } from "./games.js?v=202612142040";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -355,7 +355,7 @@ export async function herausnehmen(w, nr) {
 /** Datei, die zu einer Rolle gehört: bestätigte Kopie, sonst Vorschlag. { path, bestaetigt, original } oder null */
 export function datei(w, nr, rolle) {
   const e = w.fragen.get(nr), m = e.f.medien[rolle];
-  if (m) return { path: `${NEU}/${e.spiel}/Medien/${m.datei}`, name: m.datei, bestaetigt: true };
+  if (m) return { path: `${NEU}/${e.spiel}/Medien/${m.datei}`, name: m.datei, bestaetigt: true, sha: m.sha256 || m.bestaetigt || "" };
   const v = w.block.vorschlag?.[nr]?.[rolle];
   if (v) return { path: v, name: v.split("/").pop(), bestaetigt: false };
   if (rolle === "bild" && e.f.herkunft?.bild) return { path: null, name: "Bild aus der alten Datei", bestaetigt: false };
@@ -500,7 +500,7 @@ async function filmFreigabenWeg(w, m) {
 export const istClip = (p) => VIDEO.test(p) || AUDIO.test(p);
 export function filmDatei(w, m) {
   const e = w.filme.get(m); if (!e) return null;
-  if (e.f.bestaetigt) return { path: `${NEU}/${e.spiel}/Medien/${e.f.datei}`, name: e.f.datei, bestaetigt: true };
+  if (e.f.bestaetigt) return { path: `${NEU}/${e.spiel}/Medien/${e.f.datei}`, name: e.f.datei, bestaetigt: true, sha: e.f.sha256 || e.f.bestaetigt || "" };
   return e.f.vorschlag ? { path: e.f.vorschlag, name: e.f.vorschlag.split("/").pop(), bestaetigt: false } : null;
 }
 export async function bestaetigeFilm(w, m, path) {
@@ -556,7 +556,7 @@ async function imOrdner(spiel) {
  */
 export function rundenDatei(w, k) {
   const m = w.spielInfo[k], o = w.imOrdner?.[k];
-  if (m && (!o || o === m.datei.normalize("NFC"))) return { path: `${NEU}/${w.spiel}/${m.datei}`, name: m.datei, bestaetigt: true };
+  if (m && (!o || o === m.datei.normalize("NFC"))) return { path: `${NEU}/${w.spiel}/${m.datei}`, name: m.datei, bestaetigt: true, sha: m.sha256 || m.bestaetigt || "" };
   if (o) return { path: `${NEU}/${w.spiel}/${o}`, name: o, bestaetigt: false, imOrdner: true };
   const v = w.spielInfo.vorschlag?.[k]; return v ? { path: v, name: v.split("/").pop(), bestaetigt: false } : null;
 }
