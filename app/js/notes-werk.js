@@ -6,7 +6,7 @@
 // offener Punkt abgehakt und ✅ im Verzeichnis SQ-000. Verliert ein Deck die Freigabe, wird alles wieder zurückgenommen.
 // Neuer Aufbau (APP-010): „Auf einen Blick“ statt Steckbrief, Dateien der Decks im Kasten „Technik“.
 
-import { cells, technik } from "./games.js?v=202612141330";
+import { cells, technik } from "./games.js?v=202612141415";
 
 export const VERZEICHNIS_NOTE = "SQ-000-SQUIZZZzZ-Verzeichnis.md";
 const nfc = (s) => String(s ?? "").normalize("NFC");
@@ -209,4 +209,20 @@ export function ersetzeVerweise(text, altNotiz, neuNotiz, altName, neuName) {
   const a = altNotiz.replace(/\.md$/, ""), n = neuNotiz.replace(/\.md$/, ""), esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return text.replace(new RegExp(`\\[\\[${esc(a)}(#[^\\]|\\\\]*)?(\\\\?\\|([^\\]]*))?\\]\\]`, "g"), (_, anker = "", trenn = "", alias) =>
     `[[${n}${anker}${trenn ? trenn.replace(/[^\\|]/g, "") + (nfc(alias) === nfc(altName) ? neuName : alias) : ""}]]`);
+}
+
+// ---------- Spielerklärung ändern (Fragenmanager, Seite „SQUIZZZzZ“, Martin 14.12.2026) ----------
+/** Kurzbeschreibung: die erste Zitatzeile unter der Überschrift (kein Kasten). Zeilenumbrüche werden zu Leerzeichen. */
+export function setzeKurz(text, kurz) {
+  const k = String(kurz ?? "").replace(/\s+/g, " ").trim(), re = /^>\s*(?!\[!)(.+)$/m;
+  if (re.test(text)) return text.replace(re, () => `> ${k}`);
+  return k ? text.replace(/^(# .+\n)/m, (h) => `${h}\n> ${k}\n`) : text;
+}
+/** Inhalt eines Abschnitts „## Titel“ ersetzen. Fehlt er, kommt er vor „## Verknüpfungen“ bzw. ans Ende. */
+export function setzeAbschnitt(text, titel, inhalt) {
+  const body = String(inhalt ?? "").replace(/\r/g, "").trim(), neu = `## ${titel}\n\n${body}\n\n`;
+  const re = new RegExp(`^## ${titel}[ \\t]*\\n[\\s\\S]*?(?=^## |^> \\[!|(?![\\s\\S]))`, "m");
+  if (re.test(text)) return text.replace(re, () => neu);
+  const v = /^## Verknüpfungen/m.exec(text);
+  return v ? text.slice(0, v.index) + neu + text.slice(v.index) : text.replace(/\s*$/, "\n\n") + neu;
 }

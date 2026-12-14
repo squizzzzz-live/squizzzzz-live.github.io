@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141330";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141330";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612141330";
-import { NEU } from "./ordner.js?v=202612141330";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141330";
-import * as N from "./notes-werk.js?v=202612141330";
-import { frontmatter } from "./games.js?v=202612141330";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141415";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141415";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612141415";
+import { NEU } from "./ordner.js?v=202612141415";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141415";
+import * as N from "./notes-werk.js?v=202612141415";
+import { frontmatter } from "./games.js?v=202612141415";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -390,7 +390,7 @@ export async function bestaetige(w, nr, rolle, path) {
 // Jede Frage mit Clip braucht eine Auflösung: buzzert jemand früh, hat der Saal nur einen Schnipsel gesehen.
 // Fehlt sie, nimmt der Fragenmanager das letzte Bild des Clips als Vorschlag; Martin bestätigt es beim Prüfen.
 /** Fragen des Decks mit Clip, aber ohne Auflösung (weder bestätigt noch vorgeschlagen). */
-export function ohneAufloesung(w) { return w.block.fragen.filter((nr) => datei(w, nr, "clip")?.path && !datei(w, nr, "aufloesung")); }
+export function ohneAufloesung(w) { return w.block.fragen.filter((nr) => datei(w, nr, "clip")?.path && !datei(w, nr, "aufloesung") && !w.fragen.get(nr).f.weg?.includes("aufloesung")); }
 /** Für jede dieser Fragen das letzte Bild des Clips als „<Nr> Auflösung.jpg“ ablegen und vorschlagen. Liefert { n, fehler }. */
 export async function aufloesungenAusClips(w, melde = () => {}) {
   const liste = ohneAufloesung(w), fehler = []; let n = 0;
@@ -400,7 +400,7 @@ export async function aufloesungenAusClips(w, melde = () => {}) {
       const { data } = await mac("clipBild", { path: datei(w, nr, "clip").path });
       try { await gameImage(data, ziel, ""); } catch (x) { if (x.code !== "konflikt") throw x; await gameImage(data, ziel, x.sha); }
       await blockFreigabenWeg(w, nr);
-      await schreibeBlock(w, (b) => { (b.vorschlag ||= {})[nr] = { ...b.vorschlag[nr], aufloesung: `${NEU}/${ziel}` }; });
+      await schreibeBlock(w, (b) => { (b.vorschlag ||= {})[nr] = { ...b.vorschlag[nr], aufloesung: `${NEU}/${ziel}`, aufloesungAus: "clipende" }; });
       await schreibeFrage(w, nr, (f) => { f.pruefung.freigabe = null; if (!f.braucht.includes("aufloesung")) f.braucht.push("aufloesung"); });
       melde(++n, liste.length);
     } catch (x) { fehler.push(`Frage ${w.block.fragen.indexOf(nr) + 1}: ${x.message || x}`); }
@@ -412,8 +412,44 @@ export async function aufloesungenAusClips(w, melde = () => {}) {
 export async function andereDatei(w, nr, rolle, path) {
   if (!ROLLE_ART[rolle].test(path)) throw new Error(`Diese Datei passt nicht als ${ROLLEN[rolle]}.`);
   await blockFreigabenWeg(w, nr);
-  await schreibeBlock(w, (b) => { (b.vorschlag ||= {})[nr] = { ...b.vorschlag[nr], [rolle]: path }; });
-  await schreibeFrage(w, nr, (f) => { delete f.medien[rolle]; f.pruefung.freigabe = null; if (!f.braucht.includes(rolle)) f.braucht.push(rolle); });
+  await schreibeBlock(w, (b) => { const v = { ...b.vorschlag?.[nr], [rolle]: path }; if (rolle === "aufloesung") delete v.aufloesungAus; (b.vorschlag ||= {})[nr] = v; });
+  await schreibeFrage(w, nr, (f) => { delete f.medien[rolle]; f.pruefung.freigabe = null; if (!f.braucht.includes(rolle)) f.braucht.push(rolle); if (f.weg) f.weg = f.weg.filter((x) => x !== rolle); });
+}
+
+/**
+ * Auflösungsbild an einer frei gewählten Stelle eines Clips (Martin, 14.12.2026): Martin spult im Fragenmanager
+ * an die Stelle, die Mac-App schneidet genau dieses Bild aus der Originaldatei. Er hat es gesehen, es gilt sofort als bestätigt.
+ * data: JPEG als data:-URL, herkunft: z. B. „02 Eiffelturm.mp4 bei 0:11.04“.
+ */
+export async function aufloesungAusBild(w, nr, data, herkunft) {
+  const e = w.fragen.get(nr), nach = `${nr} ${ROLLEN.aufloesung}.jpg`, ziel = `${e.spiel}/Medien/${nach}`;
+  let sha; try { sha = await gameImage(data, ziel, ""); } catch (x) { if (x.code !== "konflikt") throw x; sha = await gameImage(data, ziel, x.sha); }
+  await blockFreigabenWeg(w, nr);
+  await schreibeBlock(w, (b) => { if (b.vorschlag?.[nr]) { const v = { ...b.vorschlag[nr] }; delete v.aufloesung; delete v.aufloesungAus; b.vorschlag[nr] = v; } });
+  await schreibeFrage(w, nr, (f) => {
+    f.medien.aufloesung = { datei: nach, original: herkunft, sha256: sha, bestaetigt: jetzt(), ausClip: true };
+    f.pruefung.freigabe = null; if (!f.braucht.includes("aufloesung")) f.braucht.push("aufloesung"); if (f.weg) f.weg = f.weg.filter((x) => x !== "aufloesung");
+  });
+}
+/**
+ * „Weglassen“ bzw. „Keine Auflösung“: die Frage braucht diese Datei nicht. Die kopierte Datei bleibt liegen.
+ * Ein Clip des Decks (film) gilt danach nicht mehr für diese Frage.
+ */
+export async function weglassen(w, nr, rolle) {
+  if (rolle === "film") return aendereFrage(w, nr, { film: null });
+  await blockFreigabenWeg(w, nr);
+  await schreibeBlock(w, (b) => { if (b.vorschlag?.[nr]) { const v = { ...b.vorschlag[nr] }; delete v[rolle]; if (rolle === "aufloesung") delete v.aufloesungAus; b.vorschlag[nr] = v; } });
+  await schreibeFrage(w, nr, (f) => { delete f.medien[rolle]; f.braucht = f.braucht.filter((x) => x !== rolle); f.weg = [...new Set([...(f.weg || []), rolle])]; f.pruefung.freigabe = null; });
+  return nr;
+}
+/** „Braucht dieses Deck“ (Seite Vollständigkeit): Rolle bei allen Fragen des Decks verlangen oder nicht mehr verlangen. */
+export async function setzeBedarf(w, rolle, an) {
+  for (const nr of w.block.fragen) {
+    const f = w.fragen.get(nr).f;
+    if (an ? f.braucht.includes(rolle) && !f.weg?.includes(rolle) : !f.braucht.includes(rolle)) continue;
+    await schreibeFrage(w, nr, (x) => { x.braucht = an ? [...new Set([...x.braucht, rolle])] : x.braucht.filter((r) => r !== rolle); if (an && x.weg) x.weg = x.weg.filter((r) => r !== rolle); });
+  }
+  if (an) await schreibeBlock(w, (b) => { b.freigabe = null; });
 }
 
 /** Vergleicht alle bestätigten Dateien mit ihrer Prüfsumme. Passt etwas nicht, fällt die Bestätigung. Liefert Texte. */
@@ -528,6 +564,13 @@ export async function bestaetigeRunde(w, k, path) {
   await schreibeSpiel(w, (s) => { s[k] = { datei, original: path, sha256: sha, bestaetigt: jetzt() }; });
 }
 export async function andereRundenDatei(w, k, path) { await spielFreigabenWeg(w); await schreibeSpiel(w, (s) => { s[k] = null; s.vorschlag = { ...s.vorschlag, [k]: path }; }); }
+/**
+ * Spielerklärung (Seite „SQUIZZZzZ“, Martin 14.12.2026): Kurzbeschreibung, So wird gespielt, Ablauf am Abend, Für die Bühne
+ * aus der Spiel-Note. Martin gibt sie einmal je SQUIZZZzZ frei; ändert sich der Text, gilt sie wieder als offen.
+ */
+export const erklaerungStand = (g) => (g ? JSON.stringify([g.kurz, g.gespielt, g.ablauf, g.buehne].map((x) => String(x || "").replace(/\s+/g, " ").trim())) : "");
+export const erklaerungFrei = (w, stand) => !!w.spielInfo?.erklaerung && (stand == null || w.spielInfo.erklaerung.stand === stand);
+export async function gibErklaerungFrei(w, stand) { await schreibeSpiel(w, (s) => { s.erklaerung = { am: jetzt(), von: "Martin", stand: stand ?? "" }; }); }
 export async function setzeTasche(w, t) { const v = String(t ?? "").trim() || null; if (!v) await spielFreigabenWeg(w); await schreibeSpiel(w, (s) => { s.tasche = v; }); }
 
 // ---------- Freigeben ----------
@@ -543,20 +586,21 @@ export async function gibFrageFrei(w, nr) {
   await schreibeFrage(w, nr, (f) => { f.pruefung.freigabe = { am: jetzt(), von: "Martin" }; });
 }
 /** Was dem Block zur Freigabe fehlt. */
-export function offenBlock(w) {
+export function offenBlock(w, stand) {
   const o = [];
   if (!w.block.fragen.length) o.push("noch keine Fragen");
   const n = w.block.fragen.filter((nr) => !frei(w.fragen.get(nr).f, w)).length;
   if (n) o.push(n === 1 ? "eine Frage ist noch nicht freigegeben" : `${n} Fragen sind noch nicht freigegeben`);
   for (const k of ["titelbild", "erklaerfilm"]) if (!w.spielInfo[k]) o.push(`${RUNDE[k]} noch nicht bestätigt`);
   if (!w.spielInfo.tasche) o.push("Tasche fehlt");
+  if (!erklaerungFrei(w, stand)) o.push("Spielerklärung noch nicht freigegeben");
   return o;
 }
 export const frei = (f, w) => !!f.pruefung.freigabe && !offen(f, w).length;
 
-export async function gibBlockFrei(w) {
+export async function gibBlockFrei(w, stand) {
   const weg = await pruefeDateien(w); if (weg.length) throw new Error(weg.join(", "));
-  const o = offenBlock(w); if (o.length) throw new Error(o.join(", "));
+  const o = offenBlock(w, stand); if (o.length) throw new Error(o.join(", "));
   await schreibeBlock(w, (b) => { b.freigabe = { am: jetzt(), von: "Martin" }; });
   await etikett(w.spiel);
   await schreibeVerzeichnis().catch(() => {});
@@ -682,13 +726,14 @@ const ANLEITUNG = [
   "Bei „clipStelltFrage“: true stellt ein Film die Frage. Den Film kannst Du nicht sehen; prüfe dann nur die Lösung (der Dateiname des Clips hilft als Hinweis).",
   "Lege Dein Ergebnis als JSON-Datei unter dem Pfad aus „ergebnisDatei“ ab, relativ zum Ordner „00 SQUIZZZzZe“, mit genau diesem Dateinamen. Ändere nie die Auftragsdatei und schreibe nirgends sonst in „00 SQUIZZZzZe“.",
   "Aufbau: { \"format\": 1, \"auftrag\": <Wert von „auftrag“>, \"von\": \"Arthur\", \"am\": <Datum>, \"fragen\": [ { \"nummer\": \"F0001\", \"ergebnis\": \"ok\" } oder { \"nummer\": \"F0002\", \"ergebnis\": \"hinweis\", \"hinweis\": <kurz, auf Deutsch>, \"quelle\": <Link oder Werk>, \"vorschlag\": { \"loesung\": <bessere Lösung> } } ], \"neu\": [ optional weitere Fragen: { \"art\", \"text\", \"loesung\", \"quelle\" } ] }.",
-  "„vorschlag“ ist freiwillig und darf „loesung“, „text“ oder „zusatz“ enthalten. Jede Frage aus dem Auftrag bekommt genau einen Eintrag.",
+  "Alte Fragen aus Speedquizzing haben oft mehr in der Lösung stehen als die Lösung selbst: Text zum Vorlesen (z. B. was auf der Bühne gezeigt oder gesagt wird) und Wissen zur Auflösung. Trenne das auf: „loesung“ nur die Lösung, „stichworte“ den Hinweis zur Frage (wird vorgelesen), „zusatz“ die Erklärung zur Auflösung. Steht dort schon etwas („hinweis“, „zusatz“ im Auftrag), ergänze nur, was fehlt.",
+  "„vorschlag“ ist freiwillig und darf „loesung“, „text“, „stichworte“ oder „zusatz“ enthalten. Jede Frage aus dem Auftrag bekommt genau einen Eintrag.",
 ];
 const auftraege = new Map();   // direkte Aufträge dieser Sitzung, Name → Auftrag
 function arthurFragen(w) {
   return w.block.fragen.map((nr) => {
     const f = w.fragen.get(nr).f, c = datei(w, nr, "clip");
-    return { nummer: nr, art: f.art, frage: f.text, clipStelltFrage: !f.text && !!(c || f.film), antworten: f.antworten, loesung: f.loesung, richtig: f.richtig, zusatz: f.zusatz, einheit: f.einheit, clip: c ? (f.medien.clip?.original || c.path || "").split("/").pop() : null, stand: arthurStand(f) };
+    return { nummer: nr, art: f.art, frage: f.text, clipStelltFrage: !f.text && !!(c || f.film), antworten: f.antworten, loesung: f.loesung, richtig: f.richtig, zusatz: f.zusatz, hinweis: f.moderation?.stichworte || "", einheit: f.einheit, clip: c ? (f.medien.clip?.original || c.path || "").split("/").pop() : null, stand: arthurStand(f) };
   });
 }
 const auftragVon = (w, name, fragen) => ({ format: FORMAT, auftrag: name.replace(/\.json$/, ""), erstellt: jetzt(), squizzzzz: w.spiel, steckbrief: w.spielInfo?.steckbrief || null, deck: w.block.name, anleitung: ANLEITUNG, ergebnisDatei: ergebnisPfad(name), fragen });
@@ -734,7 +779,7 @@ export async function liesArthur(w, st) {
     const x = zuEintrag.get(nr);
     if (!stand.has(nr) || !x) { sum.ohne.push(nr); continue; }
     if (stand.get(nr) !== arthurStand(w.fragen.get(nr).f)) { sum.geaendert.push(nr); continue; }
-    const ok = x.ergebnis === "ok", v = x.vorschlag && typeof x.vorschlag === "object" ? Object.fromEntries(["loesung", "text", "zusatz"].filter((k) => text(x.vorschlag[k])).map((k) => [k, text(x.vorschlag[k])])) : {};
+    const ok = x.ergebnis === "ok", v = x.vorschlag && typeof x.vorschlag === "object" ? Object.fromEntries(["loesung", "text", "stichworte", "zusatz"].filter((k) => text(x.vorschlag[k])).map((k) => [k, text(x.vorschlag[k])])) : {};
     ok ? sum.ok++ : sum.hinweise++;
     await schreibeFrage(w, nr, (f) => { f.pruefung.arthur = { ergebnis: ok ? "ok" : "hinweis", hinweis: text(x.hinweis), quelle: text(x.quelle), vorschlag: Object.keys(v).length ? v : null, am, auftrag: auf.auftrag }; });
   }
@@ -746,7 +791,8 @@ export async function liesArthur(w, st) {
 /** Arthurs Vorschlag in die Frage übernehmen; die Frage gilt danach als von Arthur geprüft. */
 export async function uebernimmArthur(w, nr) {
   const a = w.fragen.get(nr).f.pruefung.arthur; if (!a?.vorschlag) return nr;
-  const neu = await aendereFrage(w, nr, a.vorschlag);
+  const { stichworte, ...rest } = a.vorschlag, f = w.fragen.get(nr).f;
+  const neu = await aendereFrage(w, nr, { ...rest, ...(stichworte != null ? { moderation: { ...f.moderation, stichworte } } : {}) });
   await schreibeFrage(w, neu, (f) => { f.pruefung.arthur = { ...a, ergebnis: "ok", uebernommen: jetzt() }; });
   return neu;
 }

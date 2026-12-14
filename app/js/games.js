@@ -134,6 +134,10 @@ export function parseGame(name, text) {
     geprueft: fm.geprueft === true,
     taschenInfo,
     kurz: (/^>\s*(?!\[!)(.+)$/m.exec(text) || [])[1]?.trim() || "",
+    // Spielerklärung für den Fragenmanager (Seite „SQUIZZZzZ“): Abschnitte wie in der Note, Markdown
+    gespielt: section(text, "So wird gespielt").trim(),
+    ablauf: section(text, "Ablauf am Abend").trim(),
+    buehne: section(text, "Für die Bühne").trim(),
     steckbrief: steck,
     decks,
   };

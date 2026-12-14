@@ -515,11 +515,29 @@ enum ClipBild {
             for zurueck in [0.04, 0.2, 0.5, 1.0] where bild == nil {
                 bild = try? gen.copyCGImage(at: CMTime(seconds: max(0, dauer - zurueck), preferredTimescale: 600), actualTime: nil)
             }
-            guard let b = bild, let jpg = NSBitmapImageRep(cgImage: b).representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else {
-                DispatchQueue.main.async { fertig(nil, "Aus dem Clip lässt sich kein Bild holen.") }; return
-            }
-            let data = "data:image/jpeg;base64," + jpg.base64EncodedString()
-            DispatchQueue.main.async { fertig(data, nil) }
+            melde(bild, fertig)
         }
+    }
+    /// Bild genau an der Stelle `zeit` (Sekunden). Erst ohne Spielraum, damit es das Bild ist, das Martin im Player gesehen hat.
+    static func an(_ datei: URL, zeit: Double, fertig: @escaping (String?, String?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let asset = AVURLAsset(url: datei)
+            let gen = AVAssetImageGenerator(asset: asset)
+            gen.appliesPreferredTrackTransform = true
+            var bild: CGImage?
+            for spiel in [0.0, 0.05, 0.25] where bild == nil {
+                gen.requestedTimeToleranceBefore = CMTime(seconds: spiel, preferredTimescale: 600)
+                gen.requestedTimeToleranceAfter = CMTime(seconds: spiel, preferredTimescale: 600)
+                bild = try? gen.copyCGImage(at: CMTime(seconds: max(0, zeit), preferredTimescale: 600), actualTime: nil)
+            }
+            melde(bild, fertig)
+        }
+    }
+    private static func melde(_ bild: CGImage?, _ fertig: @escaping (String?, String?) -> Void) {
+        guard let b = bild, let jpg = NSBitmapImageRep(cgImage: b).representation(using: .jpeg, properties: [.compressionFactor: 0.88]) else {
+            DispatchQueue.main.async { fertig(nil, "Aus dem Clip lässt sich kein Bild holen.") }; return
+        }
+        let data = "data:image/jpeg;base64," + jpg.base64EncodedString()
+        DispatchQueue.main.async { fertig(data, nil) }
     }
 }
