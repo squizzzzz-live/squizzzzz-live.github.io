@@ -4,6 +4,8 @@
 // Seit 1.0.25 geht es auch ohne Dateien („direkt“): Der Auftrag kommt mit dem Start, das Ergebnis bleibt im Speicher und kommt über status().
 
 import Foundation
+import AVFoundation
+import AppKit
 
 final class Arthur {
     let vault: URL, store: Store, storeQueue: DispatchQueue
@@ -35,15 +37,16 @@ final class Arthur {
 
     static let appHinweis = """
     <AppAuftrag>
-    Du wirst gerade direkt von der SQUIZZZzZ-App (Fragenmanager) gestartet, nicht im Chat mit Martin. In diesem Lauf hast Du keinen Dateizugriff, nur Websuche und Webseiten. Die Nachricht enthält einen Prüfauftrag als JSON. Befolge dessen "anleitung", prüfe jede Frage und antworte ausschließlich mit dem Ergebnis nach dem vorgegebenen Schema; die App legt es für Dich ab. Hinweise schreibst Du auf Deutsch, kurz und ohne Gedankenstriche.
+    Du wirst gerade direkt von der SQUIZZZzZ-App (Fragenmanager) gestartet, nicht im Chat mit Martin. In diesem Lauf hast Du nur Websuche und Webseiten; Dateien liest Du nur, wenn der Auftrag unter "bilder" Bilder nennt: Sie liegen in Deinem Arbeitsordner, sieh sie Dir mit Read an. Die Nachricht enthält einen Prüfauftrag als JSON. Befolge dessen "anleitung", prüfe jede Frage und antworte ausschließlich mit dem Ergebnis nach dem vorgegebenen Schema; die App legt es für Dich ab. Hinweise schreibst Du auf Deutsch, kurz und ohne Gedankenstriche.
     </AppAuftrag>
     """
 
     static let schema = #"{"type":"object","properties":{"fragen":{"type":"array","items":{"type":"object","properties":{"nummer":{"type":"string"},"ergebnis":{"type":"string","enum":["ok","hinweis"]},"hinweis":{"type":"string"},"quelle":{"type":"string"},"vorschlag":{"type":"object","properties":{"loesung":{"type":"string"},"text":{"type":"string"},"zusatz":{"type":"string"}}}},"required":["nummer","ergebnis"]}},"neu":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string"},"text":{"type":"string"},"loesung":{"type":"string"},"quelle":{"type":"string"}}}}},"required":["fragen"]}"#
 
-    static func argumente(prompt: String) -> [String] {
+    /// bilder: Arthur darf zusätzlich lesen, aber nur im eigenen, leeren Arbeitsordner (dort liegen die Bilder zur Frage).
+    static func argumente(prompt: String, bilder: Bool = false) -> [String] {
         ["-p", "--output-format", "json", "--json-schema", schema, "--system-prompt", prompt,
-         "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch", "--permission-mode", "dontAsk",
+         "--tools", bilder ? "WebSearch,WebFetch,Read" : "WebSearch,WebFetch", "--allowedTools", bilder ? "WebSearch,WebFetch,Read(./**)" : "WebSearch,WebFetch", "--permission-mode", "dontAsk",
          "--strict-mcp-config", "--setting-sources", "project", "--no-session-persistence"]
     }
 
@@ -68,7 +71,8 @@ final class Arthur {
 
     /// Startet Arthur für einen Auftrag in „_Arthur/Aufträge“, oder direkt mit dem mitgegebenen Auftrag (ohne Dateien).
     /// Antwortet sofort; der Stand kommt über status().
-    func start(_ name: String, auftrag direkt: String? = nil, fertig: @escaping (String?) -> Void) {
+    /// bilder: Bilder und Clips zur Frage (Fragenmanager, „Arthur fragen“); von Clips nimmt die App einige Standbilder.
+    func start(_ name: String, auftrag direkt: String? = nil, bilder: [URL] = [], fertig: @escaping (String?) -> Void) {
         if (stand[name]?["stand"] as? String) == "laeuft" { fertig(nil); return }
         guard let claude = Arthur.claudePfad() else { fertig("Claude Code ist auf diesem Mac nicht installiert. Bitte Arthur den Auftrag von Hand geben."); return }
         storeQueue.async {
@@ -82,8 +86,9 @@ final class Arthur {
                 guard let ad = text.data(using: .utf8), let auf = (try? JSONSerialization.jsonObject(with: ad)) as? [String: Any], let id = auf["auftrag"] as? String else { throw StoreError("Der Auftrag ist nicht lesbar.") }
                 let noteText = try String(contentsOf: self.vault.appendingPathComponent(Arthur.note), encoding: .utf8)
                 let prompt = try Arthur.systemprompt(ausNote: noteText)
+                let dateien = Arthur.bilderFuer(bilder)
                 DispatchQueue.main.async {
-                    do { try self.lauf(name, id: id, auftrag: text, direkt: direkt != nil, prompt: prompt, claude: claude); fertig(nil) }
+                    do { try self.lauf(name, id: id, auftrag: text, direkt: direkt != nil, prompt: prompt, claude: claude, bilder: dateien); fertig(nil) }
                     catch { fertig(error.localizedDescription) }
                 }
             } catch {
@@ -93,12 +98,46 @@ final class Arthur {
         }
     }
 
-    private func lauf(_ name: String, id: String, auftrag: String, direkt: Bool, prompt: String, claude: URL) throws {
+    /// Bilder für Arthur: Bilddateien wie sie sind, von Clips vier Standbilder. Name → Daten, Namen „bild-1.jpg“ usw.
+    static func bilderFuer(_ urls: [URL]) -> [(String, Data)] {
+        var r: [(String, Data)] = []
+        for u in urls.prefix(6) {
+            let ext = u.pathExtension.lowercased()
+            if ["jpg", "jpeg", "png", "gif", "webp", "heic", "avif"].contains(ext) {
+                if let d = try? Data(contentsOf: u), d.count < 30_000_000 {
+                    // Arthur liest JPEG und PNG sicher; alles andere als JPEG
+                    if ["jpg", "jpeg", "png"].contains(ext) { r.append(("bild-\(r.count + 1).\(ext == "png" ? "png" : "jpg")", d)) }
+                    else if let b = NSImage(data: d), let t = b.tiffRepresentation, let j = NSBitmapImageRep(data: t)?.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) { r.append(("bild-\(r.count + 1).jpg", j)) }
+                }
+                continue
+            }
+            let asset = AVURLAsset(url: u), gen = AVAssetImageGenerator(asset: asset)
+            gen.appliesPreferredTrackTransform = true
+            gen.maximumSize = CGSize(width: 1600, height: 1600)
+            gen.requestedTimeToleranceBefore = CMTime(seconds: 0.3, preferredTimescale: 600); gen.requestedTimeToleranceAfter = CMTime(seconds: 0.3, preferredTimescale: 600)
+            let dauer = CMTimeGetSeconds(asset.duration)
+            guard dauer.isFinite, dauer > 0 else { continue }
+            for anteil in [0.2, 0.45, 0.7, 0.97] {
+                if let b = try? gen.copyCGImage(at: CMTime(seconds: dauer * anteil, preferredTimescale: 600), actualTime: nil),
+                   let j = NSBitmapImageRep(cgImage: b).representation(using: .jpeg, properties: [.compressionFactor: 0.85]) { r.append(("bild-\(r.count + 1).jpg", j)) }
+            }
+        }
+        return r
+    }
+
+    private func lauf(_ name: String, id: String, auftrag: String, direkt: Bool, prompt: String, claude: URL, bilder: [(String, Data)] = []) throws {
         let fm = FileManager.default, leer = fm.temporaryDirectory.appendingPathComponent("sqz-arthur-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: leer, withIntermediateDirectories: true)
+        for (n, d) in bilder { try d.write(to: leer.appendingPathComponent(n)) }
+        // Die Bildnamen gehören in den Auftrag, damit Arthur weiß, was er ansehen soll
+        var auftrag = auftrag
+        if !bilder.isEmpty, let ad = auftrag.data(using: .utf8), var o = (try? JSONSerialization.jsonObject(with: ad)) as? [String: Any] {
+            o["bilder"] = bilder.map { $0.0 }
+            if let neu = try? JSONSerialization.data(withJSONObject: o), let s = String(data: neu, encoding: .utf8) { auftrag = s }
+        }
         let p = Process(), rein = Pipe(), raus = Pipe(), fehler = Pipe()
         p.executableURL = claude
-        p.arguments = Arthur.argumente(prompt: prompt)
+        p.arguments = Arthur.argumente(prompt: prompt, bilder: !bilder.isEmpty)
         p.currentDirectoryURL = leer            // leerer Ordner: kein Projekt, keine CLAUDE.md
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = [env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin", claude.deletingLastPathComponent().path, "/opt/homebrew/bin", "/usr/local/bin"].joined(separator: ":")

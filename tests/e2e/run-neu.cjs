@@ -105,7 +105,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   await klick('[data-a=zurueck]'); ok('zurück bei Arthur ohne Hinweise', (await text()).includes('2 in Ordnung, 0 mit Hinweis'), (await text()).slice(0, 400));
   await page.evaluate(async ([v, nr]) => { const W = await import('/app/js/fragen-werk.js?v=' + v); const w = await W.oeffne('Dalli-SQUIZZZzZ/_App/Decks/Aus Dateien.json'); await W.aendereFrage(w, nr, { loesung: 'geändert' }); }, [V_, nrsA[0]]); ok('Änderung löscht Arthurs Ergebnis', FD(nrsA[0]).pruefung.arthur === null);
   // 3d Arthur automatisch: die Mac-App startet ihn im Hintergrund, die Seite liest das Ergebnis selbst ein
-  M.arthur.auto = true; M.arthur.modus = 'fehler'; await start(); await klick(`[data-a=oeffne][data-v="${DA}"]`); if (!(await text()).includes('Arthur prüft vor')) { await klick('[data-a=zurueck]'); }
+  M.arthur.auto = true; M.arthur.modus = 'fehler'; await start(); await klick(`[data-a=oeffne][data-v="${DA}"]`); if ((await page.innerText('.steps [aria-current=step]')) !== 'Arthur prüft vor') await klick('[data-a=springe][data-v=arthur]');
   ok('Arthur-Schritt offen', (await text()).includes('Arthur prüft vor'), (await text()).slice(0, 300));
   page.removeAllListeners('dialog'); page.on('dialog', (d) => d.accept());
   await klick('[data-a=anarthur]'); const A2 = json(DA).arthur; ok('Auftrag automatisch gestartet, ohne Datei', A2.direkt === true && !fs.existsSync(path.join(NEU, '_Arthur/Aufträge', A2.datei)) && A2.auto === true && M.arthur.starts === 1 && A2.datei !== AB.datei && (await text()).includes('Arthur prüft gerade'), (await text()).slice(0, 500)); await shot('14-arthur-laeuft');
@@ -113,6 +113,14 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   M.arthur.modus = 'gut'; await klick('[data-a=arthurlos]'); ok('neu gestartet', M.arthur.starts === 2);
   await page.waitForFunction(() => document.body.innerText.includes('Arthur ist fertig'), null, { timeout: 15000 }); t = await text(); const nrsC = json(DA).fragen;
   ok('automatisch eingelesen', !!json(DA).arthur.gelesen && FD(nrsC[0]).pruefung.arthur.hinweis === 'Automatischer Testhinweis' && t.includes('Automatischer Testhinweis') && t.includes('1 mit Hinweis'), t.slice(0, 500)); await shot('15-arthur-fertig');
+  // Arthur zu einer Frage fragen (Martin, 14.12.2026): Wunsch und Bilder gehen mit, die Antwort steht in Arthurs Kasten
+  await klick('[data-a=springe][data-v=check]'); ok('zu Fragen prüfen gesprungen', !!(await page.$('.fp'))); const nrF = await page.getAttribute('.fp', 'data-fnr');
+  await klick('[data-a=fragauf]'); await page.fill('#fragwunsch', 'Wer ist auf dem Bild zu sehen?'); await shot('16-arthur-fragen'); await klick('[data-a=fraglos]');
+  const la = M.arthur.letzter, laf = JSON.parse(la.auftrag); ok('Auftrag zu einer Frage', laf.fragen.length === 1 && laf.fragen[0].nummer === nrF && laf.anleitung[0].includes('Wer ist auf dem Bild zu sehen?') && Array.isArray(la.bilder) && la.bilder.length >= 1 && la.datei.includes(nrF), JSON.stringify(la).slice(0, 400));
+  ok('Arthur arbeitet', (await text()).includes('Arthur sieht sich die Frage an'));
+  await page.waitForFunction(() => document.body.innerText.includes('Automatischer Testhinweis') && !document.body.innerText.includes('Arthur sieht sich die Frage an'), null, { timeout: 15000 });
+  ok('Antwort im Kasten', FD(nrF).pruefung.arthur.hinweis === 'Automatischer Testhinweis' && FD(nrF).pruefung.arthur.frage === 'Wer ist auf dem Bild zu sehen?'); await shot('17-arthur-antwort');
+  await klick('[data-a=springe][data-v=material]'); ok('zurück zur Vollständigkeit', (await text()).includes('Was wird noch gebraucht?'));
   M.arthur.auto = false;
   // 4 Deck löschen und zurückholen
   await klick('[data-a=home]'); await klick('[data-a=pruefen]'); const alt = '[data-a=wahl][data-titel="Dalli-SQUIZZZzZ, Promis"]'; await page.click(alt); for (let i = 0; i < 3; i++) await klick('[data-a=weiter]'); const DP = 'Dalli-SQUIZZZzZ/_App/Decks/Promis.json', pn = json(DP).fragen; await klick('[data-a=home]');

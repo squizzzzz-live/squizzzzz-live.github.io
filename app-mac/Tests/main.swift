@@ -250,6 +250,8 @@ do {
     fails("Abbruch") { _ = try Arthur.ergebnis(ausAusgabe: aus(["subtype": "error_max_turns", "is_error": false]), auftrag: "A") }
     fails("ohne Fragen") { _ = try Arthur.ergebnis(ausAusgabe: aus(["subtype": "success", "is_error": false, "result": "Alles gut!"]), auftrag: "A") }
     fails("kein JSON") { _ = try Arthur.ergebnis(ausAusgabe: Data("hallo".utf8), auftrag: "A") }
+    let mitBild = Arthur.argumente(prompt: "P", bilder: true).joined(separator: " ")
+    check("mit Bildern nur Lesen im Arbeitsordner", mitBild.contains("Read(./**)") && !mitBild.contains("Bash") && !mitBild.contains("Write") && !mitBild.contains("Edit"))
     let args = Arthur.argumente(prompt: "P")
     check("nur Websuche, kein Dateizugriff", args.contains("WebSearch,WebFetch") && !args.joined(separator: " ").contains("Bash") && !args.contains("--dangerously-skip-permissions") && args.contains("--strict-mcp-config"))
     let root = fresh(), s = Store(root: root)

@@ -58,6 +58,10 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
   ok('Teilstand', fs.readdirSync(NEU + '/Dalli-SQUIZZZzZ/_App/Fragen').length < 10); verweigern = 0;
   await start(); ok('zum Weitermachen', (await text()).includes('Weitermachen')); await klick('[data-a=oeffne]');
   const F = NEU + '/Dalli-SQUIZZZzZ/_App/Fragen'; ok('nachgeholt', fs.readdirSync(F).length === 10, fs.readdirSync(F)); ok('Nummern', fs.readdirSync(F).sort().join() === Array.from({ length: 10 }, (_, i) => `F${String(i + 1).padStart(4, '0')}.json`).join());
+  // Weitermachen (Martin, 14.12.2026): ist auf der Seite SQUIZZZzZ noch etwas offen, beginnt es dort; die Schritte sind anklickbar
+  t = await text(); ok('Weitermachen zeigt offenes SQUIZZZzZ', t.includes('Spielerklärung noch nicht freigegeben') && (await page.innerText('.steps [aria-current=step]')) === 'SQUIZZZzZ', t.slice(0, 500));
+  ok('Schritte zum Springen', (await page.$$('.steps [data-a=springe]')).length === 4 && !(await page.$('.steps [data-a=springe][data-v=pick]')));
+  await klick('[data-a=springe][data-v=material]'); ok('Vollständigkeit', (await page.innerText('.steps [aria-current=step]')) === 'Vollständigkeit'); await klick('[data-a=springe][data-v=check]');
   await shot('4-frage');
   // Fragen prüfen (Martin, 14.12.2026): alles auf einer Seite, Clip sofort da; großer Knopf erst nach dem Ansehen, dann Leertaste
   const haupt = () => page.$eval('#haupt', (b) => [b.dataset.a, b.textContent.trim(), b.disabled]);
@@ -125,7 +129,9 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
 
   // Keypad mit eingebetteten Bildern
   await start(); await waehleBlock('Kraut und Rüben, Deck 1').catch(() => {}); await klick('[data-a=weiter]'); t = await text(); ok('Kraut eingelesen', t.includes('18 eingelesen') && (t.includes('18 in der alten Datei') || t.includes('18 von 18 gefunden')), t.slice(0, 600)); await klick('[data-a=weiter]'); await klick('[data-a=weiter]');
-  await page.waitForSelector('.fp img[data-media]'); await page.waitForFunction(() => document.querySelector('.fp img[data-media]').naturalWidth > 0); await shot('9-bild'); ok('Bild sofort da', (await page.textContent('#haupt')).includes('Freigeben')); await klick('#haupt');
+  await page.waitForSelector('.fp img[data-media]'); await page.waitForFunction(() => document.querySelector('.fp img[data-media]').naturalWidth > 0); await shot('9-bild');
+  ok('Bild ganz zu sehen', await page.$eval('.fp .mbuehne img', (i) => { const b = i.parentElement.getBoundingClientRect(), r = i.getBoundingClientRect(); return r.height <= b.height + 1 && r.width <= b.width + 1 && r.height > 50; }));
+  await klick('.fp .mbuehne img[data-a=gross]'); ok('Bild groß', await page.isVisible('.fenster img')); await shot('9b-gross'); await page.keyboard.press('Escape'); await page.waitForTimeout(60); ok('Esc schließt', !(await page.$('.fenster'))); ok('Bild sofort da', (await page.textContent('#haupt')).includes('Freigeben')); await klick('#haupt');
   const kb = fs.readdirSync(NEU + '/Kraut und Rüben/Medien'); ok('Bild abgelegt', kb.length === 1 && /^F\d+ Bild\.jpg$/.test(kb[0]), kb);
   // Clip je Deck: Muhviestar (Film vor den Fragen)
   await start(); await waehleBlock('Muhviestar, Tour Eiffel'); await klick('[data-a=weiter]'); t = await text(); const sch = (v) => page.getAttribute(`[data-a=schalter][data-v=${v}]`, 'aria-checked');
@@ -135,7 +141,7 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
   ok('erst Clip ansehen', await page.isDisabled('#haupt') && (await page.textContent('#haupt')).includes('Clip des Decks einmal starten'), await page.textContent('#haupt'));
   ok('gilt für alle', (await text()).includes('gilt für 17 Fragen')); await angesehen(); await shot('12-muhviestar'); await klick('#haupt'); ok('Clip kopiert', fs.readdirSync(NEU + '/Muhviestar/Medien').join() === 'M0001 Film.mp4' && !!json('Muhviestar/_App/Filme/M0001.json').bestaetigt);
   await klick('#haupt'); ok('zwei freigegeben, Film nur einmal', (await text()).includes('2 von 17 freigegeben'));
-  fs.appendFileSync(NEU + '/Muhviestar/Medien/M0001 Film.mp4', 'x'); await start(); await klick('[data-a=oeffne]:has-text("Muhviestar")'); ok('Austausch am Clip', (await text()).includes('Clip M0001: Datei wurde ausgetauscht') && mq().every((q) => !q.pruefung.freigabe)); await angesehen(); await klick('#haupt'); ok('wieder verbunden', (await text()).includes('1 von 17 freigegeben'));
+  fs.appendFileSync(NEU + '/Muhviestar/Medien/M0001 Film.mp4', 'x'); await start(); await klick('[data-a=oeffne]:has-text("Muhviestar")'); ok('Austausch am Clip', (await text()).includes('Clip M0001: Datei wurde ausgetauscht') && mq().every((q) => !q.pruefung.freigabe)); if (!(await page.$('.fp'))) await klick('[data-a=springe][data-v=check]'); await angesehen(); await klick('#haupt'); ok('wieder verbunden', (await text()).includes('1 von 17 freigegeben'));
   const oet = await page.evaluate(async () => { const W = await import('/app/js/fragen-werk.js?v=' + V), P = await import('/app/js/fragen.js?v=' + V), M = await import('/app/js/mac.js?v=' + V), out = {}; const lies = async (d) => { const r = await P.leseRunde(await M.readText(d), d); return [r, await W.dateiVorschlag(r, 'Film')]; };
     const [r, v] = await lies('00 Fragensammlung/Muhviestar/09 Dr. Oetker/00_Muhviehstar_Oetker.sqb'); out.zwei = v.deckClips.length; const w = await W.oeffne(await W.uebernehme({ spiel: 'Muhviestar', name: 'Oe', runde: r, ...v })); out.filme = w.block.filme.length; const [m1, m2] = w.block.filme, nr = w.block.fragen[0];
     await W.aendereFrage(w, nr, { film: m2 }); out.zweiter = w.fragen.get(nr).f.film === m2; await W.bestaetigeFilm(w, m2, W.filmDatei(w, m2).path); await W.gibFrageFrei(w, nr); out.frei = W.frei(w.fragen.get(nr).f, w); try { await W.gibFrageFrei(w, w.block.fragen[1]); out.gesperrt = false; } catch { out.gesperrt = true; }

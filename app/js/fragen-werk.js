@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141415";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141415";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612141415";
-import { NEU } from "./ordner.js?v=202612141415";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141415";
-import * as N from "./notes-werk.js?v=202612141415";
-import { frontmatter } from "./games.js?v=202612141415";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141609";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141609";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612141609";
+import { NEU } from "./ordner.js?v=202612141609";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141609";
+import * as N from "./notes-werk.js?v=202612141609";
+import { frontmatter } from "./games.js?v=202612141609";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -730,8 +730,8 @@ const ANLEITUNG = [
   "„vorschlag“ ist freiwillig und darf „loesung“, „text“, „stichworte“ oder „zusatz“ enthalten. Jede Frage aus dem Auftrag bekommt genau einen Eintrag.",
 ];
 const auftraege = new Map();   // direkte Aufträge dieser Sitzung, Name → Auftrag
-function arthurFragen(w) {
-  return w.block.fragen.map((nr) => {
+function arthurFragen(w, nrs = w.block.fragen) {
+  return nrs.map((nr) => {
     const f = w.fragen.get(nr).f, c = datei(w, nr, "clip");
     return { nummer: nr, art: f.art, frage: f.text, clipStelltFrage: !f.text && !!(c || f.film), antworten: f.antworten, loesung: f.loesung, richtig: f.richtig, zusatz: f.zusatz, hinweis: f.moderation?.stichworte || "", einheit: f.einheit, clip: c ? (f.medien.clip?.original || c.path || "").split("/").pop() : null, stand: arthurStand(f) };
   });
@@ -803,6 +803,35 @@ export async function neuVonArthur(w, i) {
   if (x.loesung) await aendereFrage(w, nr, { loesung: x.loesung });
   await schreibeBlock(w, (b) => { b.arthur.neu[i] = { ...b.arthur.neu[i], angelegt: nr }; });
   return nr;
+}
+// ---------- Arthur zu einer Frage fragen (Martin, 14.12.2026) ----------
+// Martin schreibt, was Arthur herausfinden soll („Wer ist auf dem Bild zu sehen?“). Die Mac-App startet Arthur mit dieser einen Frage
+// und ihren Bildern (von Clips einige Standbilder); die Antwort landet in Arthurs Kasten an der Frage, nie direkt in den Feldern.
+const anleitungFrage = (wunsch) => [
+  `Hallo Arthur, Martin prüft gerade diese eine Frage und bittet Dich: „${wunsch}“`,
+  "Liegen Bilder bei (Liste „bilder“, die Dateien liegen in Deinem Arbeitsordner), sieh sie Dir mit Read an. Bei Clips sind es Standbilder aus dem Film. Nutze bei Bedarf die Websuche.",
+  "Antworte mit genau einem Eintrag in „fragen“ für diese Frage: \"ergebnis\": \"hinweis\", Deine Antwort auf Martins Bitte in „hinweis“ (Deutsch, knapp, ohne Gedankenstriche), die Quelle in „quelle“, wenn es eine gibt. Bist Du Dir nicht sicher, sag es offen.",
+  "Passt dabei etwas an der Frage nicht, darfst Du einen „vorschlag“ machen (loesung, text, stichworte, zusatz). „neu“ bleibt leer.",
+];
+/** Arthur zu einer Frage fragen. bilder: Pfade unter SQUIZZZzZ. Liefert den Namen des Auftrags (für arthurLaeuftFrage). */
+export async function fragArthur(w, nr, wunsch, bilder = []) {
+  wunsch = String(wunsch || "").trim().slice(0, 1000); if (!wunsch) throw new Error("Bitte schreib, was Arthur herausfinden soll.");
+  const d = new Date(), z = (n) => String(n).padStart(2, "0");
+  const name = `${sichererName(w.spiel)}, ${nr} (${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()} ${z(d.getHours())}.${z(d.getMinutes())}.${z(d.getSeconds())}).json`;
+  const auf = { format: FORMAT, auftrag: name.replace(/\.json$/, ""), erstellt: jetzt(), squizzzzz: w.spiel, steckbrief: w.spielInfo?.steckbrief || null, deck: w.block.name, anleitung: anleitungFrage(wunsch), fragen: arthurFragen(w, [nr]) };
+  await mac("arthurStart", { datei: name, auftrag: JSON.stringify(auf), bilder });
+  return name;
+}
+export const arthurLaeuftFrage = (name) => mac("arthurStatus", { datei: name });
+/** Arthurs Antwort zu einer Frage an die Frage schreiben (Kasten „Arthur meint“). */
+export async function liesArthurFrage(w, nr, st, wunsch) {
+  let e; try { e = JSON.parse(st.ergebnisText); } catch (x) { throw new Error("Arthurs Antwort ist nicht lesbar: " + (x.message || x)); }
+  const x = (e.fragen || []).find((y) => y?.nummer === nr) || (e.fragen || [])[0];
+  if (!x) throw new Error("Arthur hat zu dieser Frage nichts geantwortet.");
+  const text = (y) => (typeof y === "string" ? y.trim().slice(0, 4000) : "");
+  const v = x.vorschlag && typeof x.vorschlag === "object" ? Object.fromEntries(["loesung", "text", "stichworte", "zusatz"].filter((k) => text(x.vorschlag[k])).map((k) => [k, text(x.vorschlag[k])])) : {};
+  if (!w.fragen.has(nr)) return;
+  await schreibeFrage(w, nr, (f) => { f.pruefung.arthur = { ergebnis: "hinweis", hinweis: text(x.hinweis), quelle: text(x.quelle), vorschlag: Object.keys(v).length ? v : null, am: jetzt(), auftrag: e.auftrag || null, frage: wunsch }; });
 }
 /** Arthur im Hintergrund starten (Mac-App mit Claude Code). Liefert den Stand: laeuft, fertig, fehler, unbekannt. */
 export async function starteArthur(w) {

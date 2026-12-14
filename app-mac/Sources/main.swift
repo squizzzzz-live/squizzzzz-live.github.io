@@ -80,7 +80,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "avif": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurDirekt": true, "notes": true, "umbenennen": true, "clipBild": true, "clipStelle": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "avif": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurDirekt": true, "notes": true, "umbenennen": true, "clipBild": true, "clipStelle": true, "arthurBilder": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -214,7 +214,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         // Arthur prüft vor: Claude Code im Hintergrund, Ergebnis legt die App ab (Arthur.swift)
         case "arthurStart":
             guard let name = args["datei"] as? String else { replyHandler(nil, "Auftrag fehlt."); return }
-            arthur.start(name, auftrag: args["auftrag"] as? String) { f in if let f { replyHandler(nil, f) } else { replyHandler(self.arthur.status(name), nil) } }
+            // „bilder“: Pfade unter SQUIZZZzZ (Bilder oder Clips einer Frage); was nicht dort liegt, fällt still weg
+            let bilder = ((args["bilder"] as? [String]) ?? []).compactMap { MediaFile.resolve($0, root: ROOT) }
+            arthur.start(name, auftrag: args["auftrag"] as? String, bilder: bilder) { f in if let f { replyHandler(nil, f) } else { replyHandler(self.arthur.status(name), nil) } }
 
         case "arthurStatus":
             guard let name = args["datei"] as? String else { replyHandler(nil, "Auftrag fehlt."); return }

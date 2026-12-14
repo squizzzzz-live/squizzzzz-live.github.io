@@ -1,14 +1,14 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612141415";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612141415";
-import { kopf } from "./kopf.js?v=202612141415";
-import { findeRunden } from "./fragen-ablage.js?v=202612141415";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612141415";
-import { setzeOrdner, NEU } from "./ordner.js?v=202612141415";
-import * as N from "./notes-werk.js?v=202612141415";
-import { waehleDatei } from "./dateiwahl.js?v=202612141415";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612141415";
-import * as W from "./fragen-werk.js?v=202612141415";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612141609";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612141609";
+import { kopf } from "./kopf.js?v=202612141609";
+import { findeRunden } from "./fragen-ablage.js?v=202612141609";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612141609";
+import { setzeOrdner, NEU } from "./ordner.js?v=202612141609";
+import * as N from "./notes-werk.js?v=202612141609";
+import { waehleDatei } from "./dateiwahl.js?v=202612141609";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612141609";
+import * as W from "./fragen-werk.js?v=202612141609";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -22,7 +22,7 @@ const folge = () => (s.flow === "neu" ? SCHRITTE_NEU.filter(([k]) => k !== "samm
 const titel = (f) => f.text || f.loesung || "(noch leer)";
 const BRAUCHT = { clip: "Clip je Frage", aufloesung: "Auflösung je Frage", bild: "Bild je Frage", ton: "Ton je Frage" };
 
-const s = { flow: "pruefen", idee: null, ansicht: "home", schritt: "pick", fehler: "", hinweis: "", busy: "", bloecke: null, wahl: null, suche: "", neu: null, werk: null, nr: null, rolle: null, gesehen: new Set(), edit: null, such: null, pick: null, pos: {}, fenster: null, tEdit: null, tascheEdit: false, altBild: null };
+const s = { flow: "pruefen", idee: null, ansicht: "home", schritt: "pick", fehler: "", hinweis: "", busy: "", bloecke: null, wahl: null, suche: "", neu: null, werk: null, nr: null, rolle: null, gesehen: new Set(), edit: null, such: null, pick: null, pos: {}, fenster: null, gross: null, frag: new Map(), fragOffen: false, fragText: "", tEdit: null, tascheEdit: false, altBild: null };
 let ende = false;   // verhindert Doppelklicks, solange etwas läuft
 
 /** Etwas Längeres ausführen: Anzeige, Fehler abfangen, danach neu zeichnen. */
@@ -45,7 +45,7 @@ async function ladeStart() {
   if (!info.rootFound) throw new Error("Der Ordner SQUIZZZzZ auf dem Schreibtisch wurde nicht gefunden.");
   await ladeNotes();
   const { liste, fehler } = await W.alleBloecke();
-  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurDirekt = !!info.arthurDirekt; s.kannUmbenennen = !!info.umbenennen; s.kannClipBild = !!info.clipBild; s.kannClipStelle = !!info.clipStelle; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
+  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurDirekt = !!info.arthurDirekt; s.kannUmbenennen = !!info.umbenennen; s.kannClipBild = !!info.clipBild; s.kannClipStelle = !!info.clipStelle; s.kannArthurFrage = !!info.arthurBilder && !!info.arthurAuto; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
 }
 /** Spiel-Notes (Steckbriefe) frisch lesen: Taschen, Spielerklärung. */
 async function ladeNotes() {
@@ -79,10 +79,19 @@ async function oeffneWerk(pfad, schritt) {
   if (weg.length) s.hinweis = "Diese Dateien musst Du neu bestätigen:\n" + weg.join("\n");
   const erste = s.werk.block.fragen.find((nr) => !W.frei(s.werk.fragen.get(nr).f, s.werk)) || s.werk.block.fragen[0];
   const entwurf = s.werk.block.entwurf;
-  Object.assign(s, { pick: null, fenster: null, tEdit: null, tascheEdit: false, altBild: null });
+  Object.assign(s, { pick: null, fenster: null, gross: null, fragOffen: false, tEdit: null, tascheEdit: false, altBild: null });
   Object.assign(s, { folge: false, zuvor: null, ansicht: "werk", flow: entwurf ? "neu" : "pruefen", schritt: schritt || (s.werk.block.freigabe ? "release" : entwurf ? entwurf.schritt : "check"), nr: erste || null, rolle: null, edit: null, neu: null, idee: null });
+  // Ist auf der Seite „SQUIZZZzZ“ noch etwas offen (Spielerklärung, Erklärfilm, Titelbild, Tasche), dort anfangen, wenn das Deck schon weiter ist
+  if (!schritt && !s.werk.block.freigabe) {
+    if (!s.notes) await ladeNotes();
+    const F = folge(), iS = F.findIndex(([k]) => k === "spiel"), iJ = F.findIndex(([k]) => k === s.schritt);
+    if (iS >= 0 && iJ > iS && spielOffen()) { s.schritt = "spiel"; if (s.flow === "neu") await gehe("spiel"); }
+  }
+  if (s.schritt === "spiel" && !s.notes) await ladeNotes();
   if (s.schritt === "bauen") await oeffneEdit();
 }
+/** Auf der Seite „SQUIZZZzZ“ fehlt noch etwas. */
+const spielOffen = () => !erklFrei() || ["erklaerfilm", "titelbild"].some((k) => !rundeInfo(k)?.bestaetigt) || !tascheNr();
 const frage = () => s.werk.fragen.get(s.nr).f;
 
 // ---------- Zeichnen ----------
@@ -127,7 +136,9 @@ function home(oben) {
 function werk(oben) {
   const F = folge(), i = F.findIndex(([k]) => k === s.schritt), wer = s.werk ? [s.werk.spielInfo.name, s.werk.block.name] : s.neu ? [s.neu.a.spiel, s.neu.name] : null;
   const T = s.folge && ["check", "bauen"].includes(s.schritt) ? ["Reihenfolge der Fragen", "Mischen, ziehen oder beides. Die Nummern der Fragen und ihre Freigabe bleiben."] : { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], spiel: ["Das SQUIZZZzZ", "Kommt bei jedem Deck zuerst. Spielerklärung, Erklärfilm, Titelbild und Tasche gelten für alle Decks."], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Arthur prüft Lösungen, Schreibweisen und Fakten. Ändern und freigeben bleibt bei Dir. Du kannst den Schritt auch überspringen."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
-  const schritte = `<nav class="steps" aria-label="Schritte">${F.map(([, n], k) => `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
+  // Springen (Martin, 14.12.2026): jeder Schritt außer „Deck wählen“, solange das Deck schon da ist; vor dem Übernehmen nur zurück
+  const springbar = (k, key) => key !== "pick" && key !== s.schritt && !s.folge && (s.werk ? !(key === "idee" && !s.werk.block.entwurf) : s.neu ? k < i : false);
+  const schritte = `<nav class="steps" aria-label="Schritte">${F.map(([key, n], k) => springbar(k, key) ? `<button type="button" class="${k < i ? "past" : ""}" data-a="springe" data-v="${key}" title="Zu „${n}“ springen">${n}</button>` : `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
   const inhalt = s.folge && ["check", "bauen"].includes(s.schritt) ? liste(false) + `<div class="row"><button type="button" class="prim big" data-a="folgefertig">Fertig</button></div>` : { idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, spiel: spielTeil, material: material, arthur: arthurTeil, check: check, release: release }[s.schritt]();
   return `${schritte}<main class="mid fm ${["spiel", "check"].includes(s.schritt) ? "breit" : ""}"><div><h1>${T[0]}</h1>${wer ? `<dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(wer[0])}${s.werk && s.kannUmbenennen ? ` <button type="button" class="quiet rim klein" data-a="umbenennen" title="SQUIZZZzZ umbenennen: Ordner, Decks und Spiel-Note">Umbenennen</button>` : ""}</dd><dt>Deck</dt><dd>${esc(wer[1])}</dd></dl>` : ""}<span class="help">${T[1]}</span></div>${oben}${inhalt}</main>${fuss()}`;
 }
@@ -381,7 +392,7 @@ function fragenZeilen() {
 const MEDIUM = { clip: "Clip", bild: "Bild", ton: "Ton" }, ANDERE = { clip: "Anderer Film", bild: "Anderes Bild", ton: "Anderer Ton" };
 function medienEl(d, key) {
   const art = artVon(d), src = d.path === null ? altSrc() : mediaUrl(d.path);
-  if (art === "bild") return src ? `<img data-media data-key="${key}" src="${esc(src)}" alt="">` : `<span class="muted">Lade Bild …</span>`;
+  if (art === "bild") return src ? `<img data-media data-key="${key}" src="${esc(src)}" alt="" data-a="gross" data-v="${esc(d.name || "Bild")}" title="Groß ansehen">` : `<span class="muted">Lade Bild …</span>`;
   if (art === "ton") return `<audio data-media data-key="${key}" controls src="${esc(src)}"></audio>`;
   return `<video data-media data-key="${key}" controls playsinline preload="metadata" src="${esc(src)}"></video>`;
 }
@@ -475,7 +486,7 @@ function check() {
     ${ta("vorlesen", "Vorlesetext", 2)}${ta("aussprache", "Aussprache", 2)}${ta("wissen", "Wissenswertes", 2)}${inp("schlagwoerter", "Schlagwörter, mit Komma getrennt")}</div></details>`;
   return `<div class="dots">${dots}<span style="flex:1"></span><span class="muted small">${nFrei} von ${nrs.length} freigegeben</span><button type="button" class="quiet c" data-a="folge">Reihenfolge</button></div>
     <section class="card fp" data-fnr="${s.nr}"><div class="fpkopf"><span class="snr" aria-label="Frage ${i + 1} von ${nrs.length}">${i + 1}</span><textarea class="inp ftitel" rows="2" data-e="text" placeholder="${esc(frageTitel({ ...f, text: "" }))}" aria-label="Frage">${esc(e.text)}</textarea><span class="muted small">${ART_NAME[e.art] || e.art} · ${f.nummer}${f.verknuepft ? ", verknüpft mit " + f.verknuepft : ""}</span><span class="pill2 ${frei ? "ok" : ""}">${frei ? "freigegeben" : "noch nicht freigegeben"}</span></div>
-    ${geteilt}${medienFelder(f)}${antworten}${loes}${ta("stichworte", "Hinweis zur Frage, zum Vorlesen", 2)}${ta("zusatz", "Erklärung zur Auflösung", 2)}${arthurKasten(f, true)}${weiteres}</section>
+    ${geteilt}${medienFelder(f)}${antworten}${loes}${ta("stichworte", "Hinweis zur Frage, zum Vorlesen", 2)}${ta("zusatz", "Erklärung zur Auflösung", 2)}${arthurKasten(f, true)}${arthurFragTeil(f)}${weiteres}</section>${grossFenster()}
     <section class="nxtp">${danach()}${hauptPruefen()}</section>
     <nav class="navq" aria-label="Fragen">${i > 0 ? `<button type="button" class="quiet c" data-a="frage" data-v="${nrs[i - 1]}">◀ Frage ${i}</button>` : ""}${i < nrs.length - 1 ? `<button type="button" class="quiet c" data-a="frage" data-v="${nrs[i + 1]}">Frage ${i + 2} ▶</button>` : ""}<span class="sp"></span><button type="button" class="quiet c" data-a="neufrage">+ Neue Frage</button><button type="button" class="quiet c" data-a="raus" ${nrs.length < 2 ? "disabled" : ""}>Frage herausnehmen</button></nav>`;
 }
@@ -492,7 +503,7 @@ function arthurKasten(f, imEdit) {
   const vor = Object.entries(x.vorschlag || {}).map(([k, v]) => `<span><b>${ARTHUR_FELD[k] || k}:</b> ${esc(v)}</span>`).join("");
   const quelle = x.quelle ? (/^https?:\/\//.test(x.quelle) ? `<a href="${esc(x.quelle)}" target="_blank" rel="noopener">${esc(x.quelle)}</a>` : esc(x.quelle)) : "";
   const imHinweis = imEdit ? (s.edit.stichworte || "").includes(x.hinweis) : (f.moderation?.stichworte || "").includes(x.hinweis);
-  return `<div class="arthur" role="note" aria-label="Arthurs Hinweis"><span class="arthurkopf">Arthur meint</span><span class="arthurtext">${esc(x.hinweis) || "(ohne Text)"}</span>${vor ? `<span class="arthurvor">Vorschlag: ${vor}</span>` : ""}${quelle ? `<span class="small muted">Quelle: ${quelle}</span>` : ""}
+  return `<div class="arthur" role="note" aria-label="Arthurs Hinweis"><span class="arthurkopf">Arthur meint</span>${x.frage ? `<span class="small muted">Du hast gefragt: „${esc(x.frage)}“</span>` : ""}<span class="arthurtext">${esc(x.hinweis) || "(ohne Text)"}</span>${vor ? `<span class="arthurvor">Vorschlag: ${vor}</span>` : ""}${quelle ? `<span class="small muted">Quelle: ${quelle}</span>` : ""}
     <div class="row">${x.vorschlag ? `<button type="button" class="quiet rim" data-a="arthurja" data-v="${f.nummer}">${imEdit ? "Vorschlag eintragen" : "Vorschlag übernehmen"}</button>` : ""}${x.hinweis ? `<button type="button" class="quiet rim" data-a="arthurhinweis" ${imHinweis ? "disabled" : ""}>${imHinweis ? "Steht im Hinweis" : "In Hinweis übernehmen"}</button>` : ""}<button type="button" class="quiet rim" data-a="arthurerledigt">Erledigt</button></div></div>`;
 }
 function formular(f) {
@@ -507,6 +518,43 @@ function formular(f) {
     <details><summary>Medien</summary><div class="chips" style="flex-direction:row">${Object.entries(W.ROLLEN).map(([r, l]) => `<button type="button" class="chip" data-a="braucht" data-v="${r}" aria-pressed="${e.braucht.includes(r)}">${l}</button>`).join("")}</div>${s.werk.filme.size ? `<div class="chips" style="flex-direction:row">${[["", "kein Clip des Decks"], ...[...s.werk.filme.keys()].map((m) => [m, "Clip " + m])].map(([m, l]) => `<button type="button" class="chip" data-a="filmfuer" data-v="${m}" aria-pressed="${(e.film || "") === m}">${l}</button>`).join("")}</div>` : ""}</details>
     <details><summary>Moderation</summary><div>${inp("vorlesen", "Vorlesetext", 2)}${inp("aussprache", "Aussprache", 2)}${inp("wissen", "Wissenswertes", 2)}</div></details>
     <details><summary>Weiteres</summary><div>${inp("schlagwoerter", "Schlagwörter, mit Komma getrennt")}</div></details>`;
+}
+/** Bild groß ansehen (Klick aufs Bild beim Prüfen), Esc oder ✕ schließt. */
+function grossFenster() {
+  const g = s.gross; if (!g) return "";
+  return `<div class="fenster" role="dialog" aria-modal="true" aria-label="${esc(g.titel)}"><div class="fkarte"><div class="fkopf"><b>${esc(g.titel)}</b><span class="sp"></span><button type="button" class="xzu" data-a="grosszu" aria-label="Schließen" autofocus>✕</button></div><div class="fbuehne"><img src="${esc(g.src)}" alt="${esc(g.titel)}"></div></div></div>`;
+}
+/**
+ * „Arthur fragen“ an jeder Frage (Martin, 14.12.2026): Martin schreibt, was Arthur herausfinden soll, Arthur sieht die Bilder der Frage
+ * (bei Clips Standbilder) und antwortet in seinen Kasten. Läuft im Hintergrund; Martin kann weiter prüfen.
+ */
+function arthurFragTeil(f) {
+  const nr = f.nummer, l = s.frag.get(nr);
+  if (l?.stand === "laeuft") return `<div class="arthurlauf klein" role="status"><span class="spin" aria-hidden="true"></span><b>Arthur sieht sich die Frage an …</b><span class="small muted">„${esc(l.wunsch)}“ · seit ${dauer(l.seit)}. Du kannst solange weiterprüfen, die Antwort erscheint hier.</span></div>`;
+  const fehler = l?.stand === "fehler" ? `<span class="warn small">${esc(l.fehler)}</span>` : "";
+  if (!s.kannArthurFrage) return "";
+  if (!s.fragOffen) return `<div class="row">${fehler}<button type="button" class="chip" data-a="fragauf">Arthur fragen …</button></div>`;
+  return `<div class="feld2 arthurfrag"><span class="lab2">Arthur fragen</span><textarea class="inp" id="fragwunsch" rows="2" placeholder="z. B. Wer ist auf dem Bild zu sehen? Welche vier Schauspieler sind das?">${esc(s.fragText || "")}</textarea><span class="row"><button type="button" class="chip an" data-a="fraglos">An Arthur schicken</button><button type="button" class="chip" data-a="fragzu">Abbrechen</button><span class="small muted">Arthur sieht die Bilder dieser Frage, bei Clips einige Standbilder. Seine Antwort steht danach in seinem Kasten.</span></span>${fehler}</div>`;
+}
+/** Bilder und Clips der Frage für Arthur (nur Dateien mit Pfad, keine eingebetteten alten Bilder). */
+function arthurBilder(f) {
+  const w = s.werk, r = [];
+  for (const x of [...W.rollen(f), "aufloesung"]) { const d = W.datei(w, s.nr, x); if (d?.path && !r.includes(d.path) && artVon(d) !== "ton") r.push(d.path); }
+  const m = f.film && W.filmDatei(w, f.film); if (m?.path && !r.includes(m.path)) r.push(m.path);
+  return r;
+}
+async function fragPruefen() {
+  if (!s.werk || ende || !app.isConnected) return;
+  for (const [nr, l] of s.frag) {
+    if (l.stand !== "laeuft") continue;
+    let st; try { st = await W.arthurLaeuftFrage(l.datei); } catch { continue; }
+    if (st.stand === "laeuft") { if (s.schritt === "check" && s.nr === nr) { const b = app.querySelector(".arthurlauf.klein .small"); if (b) b.textContent = `„${l.wunsch}“ · seit ${dauer(l.seit)}. Du kannst solange weiterprüfen, die Antwort erscheint hier.`; } continue; }
+    if (st.stand === "fertig" && st.ergebnisText) {
+      try { await W.liesArthurFrage(s.werk, nr, st, l.wunsch); s.frag.delete(nr); if (s.nr !== nr) s.hinweis = `Arthur hat zu Frage ${s.werk.block.fragen.indexOf(nr) + 1} geantwortet.`; }
+      catch (e) { s.frag.set(nr, { ...l, stand: "fehler", fehler: e.message || String(e) }); }
+    } else s.frag.set(nr, { ...l, stand: "fehler", fehler: st.fehler || "Arthur hat nicht geantwortet." });
+    if (s.schritt === "check" && !document.querySelector("dialog[open]")) { liesFelder(); zeichne(); }
+  }
 }
 /** Arthur im Hintergrund starten; ein Fehler bleibt beim Auftrag stehen, statt die Seite zu blockieren. */
 async function arthurLos() { try { s.arthurLauf = await W.starteArthur(s.werk); } catch (e) { s.arthurLauf = { stand: "fehler", fehler: e.message || String(e) }; } }
@@ -645,6 +693,32 @@ const A = {
   frage: (nr) => { if (s.schritt === "bauen") return bau(async () => { s.nr = nr; }); if (s.schritt === "check") return wechsle(() => { s.nr = nr; }); Object.assign(s, { nr, rolle: null, edit: null, fehler: "", hinweis: "" }); zeichne(); },
   zeige: (r) => { if (s.edit) liesFelder(); if (s.rolle === r) { s.rolle = null; return zeichne(); } const alt = !istM(r) && !(r in W.RUNDE) && W.datei(s.werk, s.nr, r)?.path === null; if (!alt || (s.altBild?.nr === s.nr && s.altBild.data)) { s.rolle = r; return zeichne(); } return tue("Lade Bild …", async () => { s.altBild = { nr: s.nr, data: await W.altesBild(s.werk, s.nr) }; s.rolle = r; }); },
   passt: (v) => { if (s.edit) liesFelder(); const r = v || s.rolle, key = istM(r) ? "film:" + r : r in W.RUNDE ? "runde:" + r : keyM(s.nr, r); if (!s.gesehen.has(key)) return; return tue("Kopiere und vergleiche …", async () => { if (istM(r)) { await W.bestaetigeFilm(s.werk, r, W.filmDatei(s.werk, r).path); s.rolle = null; return; } if (r in W.RUNDE) { await W.bestaetigeRunde(s.werk, r, W.rundenDatei(s.werk, r).path); s.rolle = null; return; } await W.bestaetige(s.werk, s.nr, r, W.datei(s.werk, s.nr, r).path); const f = frage(), next = W.rollen(f).find((x) => !f.medien[x] && W.datei(s.werk, s.nr, x)); s.rolle = null; if (next && next !== "bild") s.rolle = next; }); },
+  // ---------- Schritte springen ----------
+  springe: (k) => {
+    if (s.schritt === "check" && geaendert(true)) return tue("Speichere …", sicherePruefung).then(() => { if (!s.fehler) A.springe(k); });
+    const los = () => {
+      if (s.flow === "neu" && s.werk) return s.schritt === "bauen" ? bau(() => gehe(k)) : tue("Öffne …", () => gehe(k));
+      Object.assign(s, { schritt: k, rolle: null, edit: null, pick: null, fenster: null, gross: null, tEdit: null, tascheEdit: false, folge: false, fehler: "", hinweis: "", fragOffen: false });
+      scrollTo(0, 0);
+      return k === "spiel" ? tue("Lade …", ladeNotes) : zeichne();
+    };
+    if (s.schritt === "bauen" && s.edit) liesFelder();
+    return los();
+  },
+  gross: (titel) => { const img = app.querySelector(".fp img[data-a=gross][data-v=\"" + CSS.escape(titel) + "\"]") || app.querySelector(".fp img[data-a=gross]"); if (!img) return; liesFelder(); s.gross = { src: img.src, titel }; zeichne(); },
+  grosszu: () => { liesFelder(); s.gross = null; zeichne(); },
+  fragauf: () => { liesFelder(); s.fragOffen = true; zeichne(); document.getElementById("fragwunsch")?.focus(); },
+  fragzu: () => { liesFelder(); s.fragOffen = false; s.fragText = ""; zeichne(); },
+  fraglos: () => {
+    const wunsch = (document.getElementById("fragwunsch")?.value || "").trim(); liesFelder();
+    if (!wunsch) { s.fragText = ""; return document.getElementById("fragwunsch")?.focus(); }
+    const nr = s.nr, f = frage();
+    return tue("Gebe Arthur Bescheid …", async () => {
+      try { const datei = await W.fragArthur(s.werk, nr, wunsch, arthurBilder(f)); s.frag.set(nr, { datei, wunsch, seit: Date.now(), stand: "laeuft" }); }
+      catch (e) { s.frag.set(nr, { wunsch, stand: "fehler", fehler: e.message || String(e) }); }
+      s.fragOffen = false; s.fragText = "";
+    });
+  },
   // ---------- Seite „SQUIZZZzZ“ ----------
   erklfrei: () => { const st = aktStand(); if (s.neu) { s.neu.erklaerung = st; return zeichne(); } return tue("Gebe die Spielerklärung frei …", () => W.gibErklaerungFrei(s.werk, st)); },
   textedit: () => { const g = spielG(); if (!g) return; s.tEdit = { kurz: g.kurz, gespielt: g.gespielt, ablauf: g.ablauf, buehne: g.buehne }; zeichne(); },
@@ -924,10 +998,10 @@ export function start(el) {
   const tasten = (ev) => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || !app.isConnected || ende) return;
     const z = ev.target, feld = z.closest?.("input:not([type=range]),textarea,select,[contenteditable]");
-    if (ev.key === "Escape") { if (s.fenster) { s.fenster = null; zeichne(); } else if (s.pick) { liesFelder(); s.pick = null; zeichne(); } return; }
+    if (ev.key === "Escape") { if (s.gross) { liesFelder(); s.gross = null; zeichne(); } else if (s.fenster) { s.fenster = null; zeichne(); } else if (s.pick) { liesFelder(); s.pick = null; zeichne(); } return; }
     if (feld) return;
     if (s.pick && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) { ev.preventDefault(); bildSchritt((ev.key === "ArrowRight" ? 1 : -1) * (ev.shiftKey ? 25 : 1)); return; }
-    if (ev.key === " " && s.schritt === "check" && !s.pick && !s.fenster && !z.closest?.("button,video,audio,a,summary,input")) { const b = app.querySelector("#haupt"); if (b && !b.disabled) { ev.preventDefault(); b.click(); } }
+    if (ev.key === " " && s.schritt === "check" && !s.pick && !s.fenster && !s.gross && !z.closest?.("button,video,audio,a,summary,input")) { const b = app.querySelector("#haupt"); if (b && !b.disabled) { ev.preventDefault(); b.click(); } }
   };
   document.addEventListener("keydown", tasten);
   app.addEventListener("submit", absenden); app.addEventListener("keydown", taste); app.addEventListener("change", wechsel);
@@ -935,6 +1009,6 @@ export function start(el) {
   app.addEventListener("click", klick); app.addEventListener("input", tippen);
   zeichne();
   if (isMac() && !s.bloecke) tue("Lade …", ladeStart);
-  const uhr = setInterval(arthurPruefen, 3000);
+  const uhr = setInterval(() => { arthurPruefen(); fragPruefen(); }, 3000);
   return () => { clearInterval(uhr); document.removeEventListener("keydown", tasten); if (inArbeit() && !ende && app.querySelector("[data-e]")) { liesFelder(); const bau = s.schritt === "bauen"; tue("Speichere …", async () => { await speichereArbeit(); if (bau) await oeffneEdit(); }); } for (const [n, f] of Object.entries(ZIEHEN)) el.removeEventListener(n, f); el.removeEventListener("submit", absenden); el.removeEventListener("keydown", taste); el.removeEventListener("change", wechsel); app.removeEventListener("click", klick); app.removeEventListener("input", tippen); s.rolle = null; app = document.createElement("div"); };
 }
