@@ -1,14 +1,14 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612141609";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612141609";
-import { kopf } from "./kopf.js?v=202612141609";
-import { findeRunden } from "./fragen-ablage.js?v=202612141609";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612141609";
-import { setzeOrdner, NEU } from "./ordner.js?v=202612141609";
-import * as N from "./notes-werk.js?v=202612141609";
-import { waehleDatei } from "./dateiwahl.js?v=202612141609";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612141609";
-import * as W from "./fragen-werk.js?v=202612141609";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612142004";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612142004";
+import { kopf } from "./kopf.js?v=202612142004";
+import { findeRunden } from "./fragen-ablage.js?v=202612142004";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612142004";
+import { setzeOrdner, NEU } from "./ordner.js?v=202612142004";
+import * as N from "./notes-werk.js?v=202612142004";
+import { waehleDatei } from "./dateiwahl.js?v=202612142004";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612142004";
+import * as W from "./fragen-werk.js?v=202612142004";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -269,7 +269,7 @@ function neuAn(r) {
   const n = s.neu, hat = (x) => n.bedarf.some((b) => b.includes(x));
   if (r === "deck") return !!n.deckClips;
   if (r === "bild") return hat("bild") || n.runde.fragen.some((e) => e.bild);
-  if (r === "aufloesung") return hat("aufloesung") || (hat("clip") && n.ausClip !== false && !!s.kannClipBild);
+  if (r === "aufloesung") return hat("aufloesung") || hat("clip") || !!n.deckClips;   // jede Frage mit Clip braucht eine Auflösung
   return hat(r);
 }
 function material() {
@@ -441,7 +441,8 @@ function verdrahteWahl() {
 /** Ein Bild vor oder zurück (25 Bilder je Sekunde). */
 function bildSchritt(n) { const v = app.querySelector("#wahlvideo"); if (!v) return; v.pause(); v.currentTime = Math.max(0, Math.min((v.duration || 0) - 0.001, v.currentTime + n / 25)); }
 /** Die nächste noch nicht freigegebene Frage nach dieser, sonst null. */
-function naechsteOffene() { const w = s.werk, nrs = w.block.fragen, i = nrs.indexOf(s.nr); return [...nrs.slice(i + 1), ...nrs.slice(0, i)].find((nr) => !W.frei(w.fragen.get(nr).f, w)) || null; }
+/** Nächste Frage beim Prüfen (Martin, 14.12.2026): der Reihe nach, also von 8 zu 9; nach der letzten die erste noch offene. */
+function naechsteOffene() { const w = s.werk, nrs = w.block.fragen, i = nrs.indexOf(s.nr); return nrs[i + 1] || nrs.slice(0, i).find((nr) => !W.frei(w.fragen.get(nr).f, w)) || null; }
 const frageTitel = (f) => f.text || (f.film || f.braucht.some((x) => x === "clip" || x === "ton") ? "Der Clip stellt die Frage" : f.braucht.includes("bild") ? "Das Bild stellt die Frage" : "(ohne Text)");
 function danach() {
   const w = s.werk, z = naechsteOffene();
@@ -453,11 +454,13 @@ function danach() {
 function hauptPruefen() {
   const w = s.werk, f = frage(), z = naechsteOffene(), ziel = z ? `weiter zu Frage ${w.block.fragen.indexOf(z) + 1}` : "dann sind alle Fragen fertig";
   const k = (a, oben, unten, aus, v) => `<button type="button" id="haupt" class="prim haupt" data-a="${a}"${v ? ` data-v="${esc(v)}"` : ""} ${aus ? "disabled" : ""}><span class="ho">${oben}</span><span class="hu">${unten}</span></button>`;
-  const rs = [...(f.film ? [f.film] : []), ...W.rollen(f)], fehlt = rs.find((r) => !datR(r));
+  const rs = [...(f.film ? [f.film] : []), ...W.rollen(f)], fehlt = rs.find((r) => r !== "aufloesung" && !datR(r));
   if (fehlt) return k("suche", "ERST ZUORDNEN", `${istM(fehlt) ? "Clip des Decks" : W.ROLLEN[fehlt]} fehlt`, false, fehlt);
   const m = maengel({ ...f, ...ausEdit() }); if (m.length) return k("stimmt", "NOCH OFFEN", esc(m.join(", ")), true);
-  const ungesehen = rs.find((r) => { const d = datR(r); return !d.bestaetigt && artVon(d) !== "bild" && !s.gesehen.has(keyM(s.nr, r)); });
+  const ungesehen = rs.find((r) => { const d = datR(r); return d && !d.bestaetigt && artVon(d) !== "bild" && !s.gesehen.has(keyM(s.nr, r)); });
   if (ungesehen) return k("stimmt", "ERST ANSEHEN", `${artVon(datR(ungesehen)) === "ton" ? "Ton" : istM(ungesehen) ? "Clip des Decks" : ungesehen === "aufloesung" ? "Auflösungsfilm" : "Clip"} einmal starten`, true);
+  // Jede Frage mit Clip braucht eine Auflösung (Martin, 14.12.2026): erst dann freigeben
+  if (rs.includes("aufloesung") && !datR("aufloesung")) return quellen(f).length && s.kannClipStelle ? k("pick", "AUFLÖSUNG FEHLT", "Bild aus dem Clip wählen", false) : k("suche", "AUFLÖSUNG FEHLT", "Bild oder Film zuordnen", false, "aufloesung");
   if (W.frei(f, w) && !geaendert()) return k("spaeter", "FREIGEGEBEN", z ? `Weiter zu Frage ${w.block.fragen.indexOf(z) + 1}` : "Alle Fragen sind freigegeben", !z);
   return k("stimmt", "STIMMT, LEERTASTE", `Freigeben, ${ziel}`, false);
 }
@@ -591,10 +594,23 @@ function arthurTeil() {
   const neu = (a.neu || []).map((x, i) => zeileM(!!x.angelegt, x.angelegt ? "Im Deck" : "Neue Frage", [x.text, x.loesung ? "Lösung: " + x.loesung : "", x.quelle ? "Quelle: " + x.quelle : ""].filter(Boolean).join(" · "), x.angelegt ? "" : `<button type="button" class="quiet rim" data-a="arthurneu" data-v="${i}">Ins Deck</button>`, true)).join("");
   return `${auftrag}<section class="card"><div>${zeileM(!hin.length && !ohne.length, "Ergebnis", `${ok.length} in Ordnung, ${hin.length} mit Hinweis${ohne.length ? `, ${ohne.length} nicht geprüft` : ""}`)}${zeilen}${ohne.length ? zeileM(false, "Nicht geprüft", `Frage ${ohne.map((nr) => nrs.indexOf(nr) + 1).join(", ")}: neu oder nach dem Auftrag geändert. Dafür einen neuen Auftrag geben.`, "", true) : ""}</div></section>${neu ? `<section class="card"><b>Arthurs Vorschläge für weitere Fragen</b><div>${neu}</div></section>` : ""}`;
 }
+/**
+ * Deck freigeben (Martin, 14.12.2026): nur, was zum Deck gehört, gezählt: Fragen, Bilder, Clips, Ton, Auflösungen, Clip des Decks.
+ * Spielerklärung, Erklärfilm, Titelbild und Tasche sind auf der Seite „SQUIZZZzZ“ schon geprüft; hier nur eine Zeile, ob dort alles erledigt ist.
+ */
 function release() {
-  const w = s.werk, n = w.block.fragen.length, z = w.block.fragen.filter((nr) => W.frei(w.fragen.get(nr).f, w)).length;
-  const ef = erklFrei();
-  return `<div>${zeileM(z === n, "Fragen", `${z} von ${n} freigegeben`, `<button type="button" class="quiet rim" data-a="zufragen">Ansehen</button>`)}${zeileM(ef, "Spielerklärung", ef ? "freigegeben" + (erklAm() ? " am " + tag(erklAm()) : "") : "noch nicht freigegeben", `<button type="button" class="quiet rim" data-a="zuspiel">Ansehen</button>`)}</div>${filmZeilen()}${rundenZeilen()}<span class="help">${w.block.freigabe ? "Das Deck ist geprüft." : "Mit der Freigabe gilt das Deck als geprüft. Sind alle Decks des SQUIZZZzZes freigegeben, wird sein Ordner grün. Der alte Ordner bleibt, wo er ist."}</span>${modRunde()}`;
+  const w = s.werk, nrs = w.block.fragen, F = (nr) => w.fragen.get(nr).f, n = nrs.length, z = nrs.filter((nr) => W.frei(F(nr), w)).length;
+  const NAME = { bild: "Bilder", clip: "Clips", ton: "Ton", aufloesung: "Auflösungen" };
+  const zeilen = Object.keys(NAME).map((r) => {
+    const mit = nrs.filter((nr) => W.rollen(F(nr)).includes(r)); if (!mit.length) return "";
+    const ok = mit.filter((nr) => F(nr).medien[r]).length, ohne = r === "aufloesung" ? nrs.filter((nr) => F(nr).weg?.includes("aufloesung")).length : 0;
+    return zeileM(ok === mit.length, NAME[r], `${ok} von ${mit.length} bestätigt${ohne ? `, ${ohne === 1 ? "eine Frage" : ohne + " Fragen"} bewusst ohne Auflösung` : ""}`);
+  }).join("");
+  const filme = w.block.filme || [], fOk = filme.filter((m) => W.filmDatei(w, m)?.bestaetigt).length;
+  const deck = filme.length ? zeileM(fOk === filme.length, filme.length === 1 ? "Clip des Decks" : "Clips des Decks", `${fOk} von ${filme.length} bestätigt`) : "";
+  const offen = spielOffen(), was = [!erklFrei() && "Spielerklärung", ...["erklaerfilm", "titelbild"].filter((k) => !rundeInfo(k)?.bestaetigt).map((k) => W.RUNDE[k]), !tascheNr() && "Tasche"].filter(Boolean);
+  const spiel = zeileM(!offen, "SQUIZZZzZ", offen ? `noch offen: ${was.join(", ")}` : "Spielerklärung, Erklärfilm, Titelbild und Tasche sind geprüft", offen ? `<button type="button" class="quiet rim" data-a="zuspiel">Zur Seite SQUIZZZzZ</button>` : "");
+  return `<div>${zeileM(z === n, "Fragen", `${z} von ${n} freigegeben`, `<button type="button" class="quiet rim" data-a="zufragen">Ansehen</button>`)}${zeilen}${deck}</div><div>${spiel}</div><span class="help">${w.block.freigabe ? "Das Deck ist geprüft." : "Mit der Freigabe gilt das Deck als geprüft. Sind alle Decks des SQUIZZZzZes freigegeben, wird sein Ordner grün. Der alte Ordner bleibt, wo er ist."}</span>${modRunde()}`;
 }
 
 // ---------- Bedienung ----------
@@ -764,6 +780,11 @@ const A = {
       if (!confirm("Alle Clips des Decks herausnehmen? Die Dateien und ihre Nummern bleiben bestehen.")) return;
       return tue("Speichere …", async () => { for (const m of [...(w.block.filme || [])]) await W.entferneFilm(w, m); });
     }
+    // Auflösung abschalten heißt bei Fragen mit Clip: „Keine Auflösung“ für jede dieser Fragen, ausdrücklich
+    if (r === "aufloesung" && !an && w.block.fragen.some((nr) => W.brauchtAufloesung(w.fragen.get(nr).f))) {
+      if (!confirm("Jede Frage mit Clip braucht eine Auflösung. Wirklich bei allen Fragen dieses Decks „Keine Auflösung“?")) return;
+      return tue("Speichere …", async () => { await W.setzeBedarf(w, r, false); for (const nr of [...w.block.fragen]) if (W.rollen(w.fragen.get(nr).f).includes("aufloesung")) await W.weglassen(w, nr, "aufloesung"); });
+    }
     return tue("Speichere …", () => W.setzeBedarf(w, r, an));
   },
   ausclipneu: () => { merkeName(); s.neu.ausClip = s.neu.ausClip === false; zeichne(); },
@@ -932,7 +953,7 @@ function liesFelder() {
 function feld(f) { liesFelder(); f(); const offen = [...app.querySelectorAll("details")].map((d) => d.open); zeichne(); app.querySelectorAll("details").forEach((d, i) => { d.open = offen[i]; }); }
 function naechste() {
   const nrs = s.werk.block.fragen, i = nrs.indexOf(s.nr), rund = [...nrs.slice(i + 1), ...nrs.slice(0, i)];
-  s.nr = rund.find((nr) => !W.frei(s.werk.fragen.get(nr).f, s.werk)) || rund[0] || s.nr; s.rolle = null; s.edit = null; s.pick = null; s.fehler = ""; s.hinweis = "";
+  s.nr = s.schritt === "check" ? naechsteOffene() || s.nr : rund.find((nr) => !W.frei(s.werk.fragen.get(nr).f, s.werk)) || rund[0] || s.nr; s.rolle = null; s.edit = null; s.pick = null; s.fehler = ""; s.hinweis = "";
 }
 async function uebernimm() {
   const n = s.neu, g = n.a.g;

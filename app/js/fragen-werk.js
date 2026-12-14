@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612141609";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612141609";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612141609";
-import { NEU } from "./ordner.js?v=202612141609";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612141609";
-import * as N from "./notes-werk.js?v=202612141609";
-import { frontmatter } from "./games.js?v=202612141609";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612142004";
+import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612142004";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612142004";
+import { NEU } from "./ordner.js?v=202612142004";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612142004";
+import * as N from "./notes-werk.js?v=202612142004";
+import { frontmatter } from "./games.js?v=202612142004";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -361,7 +361,12 @@ export function datei(w, nr, rolle) {
   if (rolle === "bild" && e.f.herkunft?.bild) return { path: null, name: "Bild aus der alten Datei", bestaetigt: false };
   return null;
 }
-export const rollen = (f) => Object.keys(ROLLEN).filter((r) => f.braucht?.includes(r) || f.medien[r]);
+/**
+ * Jede Frage mit Clip (eigener Clip oder Clip des Decks) braucht eine Auflösung, in allen SQUIZZZzZen (Martin, 14.12.2026):
+ * Wer früh buzzert, hat dem Saal nur einen Schnipsel gezeigt. Ohne Auflösung nur, wenn Martin „Keine Auflösung“ gewählt hat.
+ */
+export const brauchtAufloesung = (f) => !f.weg?.includes("aufloesung") && !!(f.film || f.braucht?.includes("clip") || f.medien?.clip);
+export const rollen = (f) => Object.keys(ROLLEN).filter((r) => f.braucht?.includes(r) || f.medien[r] || (r === "aufloesung" && brauchtAufloesung(f)));
 
 /** „Gehört zur Frage“: kopieren, vergleichen, vermerken. path null = eingebettetes Bild. */
 export async function bestaetige(w, nr, rolle, path) {

@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612141609";
-import { kopf } from "./kopf.js?v=202612141609";
-import { setzeOrdner } from "./ordner.js?v=202612141609";
-import * as A from "./abend-werk.js?v=202612141609";
-import * as S from "./spieler-werk.js?v=202612141609";
-import * as H from "./handybilder.js?v=202612141609";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612141609";
-import * as L from "./live.js?v=202612141609";
-import * as W from "./show-werk.js?v=202612141609";
-import * as T from "./technik-werk.js?v=202612141609";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612141609";
+import { isMac, mac, readBlob } from "./mac.js?v=202612142004";
+import { kopf } from "./kopf.js?v=202612142004";
+import { setzeOrdner } from "./ordner.js?v=202612142004";
+import * as A from "./abend-werk.js?v=202612142004";
+import * as S from "./spieler-werk.js?v=202612142004";
+import * as H from "./handybilder.js?v=202612142004";
+import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612142004";
+import * as L from "./live.js?v=202612142004";
+import * as W from "./show-werk.js?v=202612142004";
+import * as T from "./technik-werk.js?v=202612142004";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612142004";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -370,6 +370,7 @@ function filmKasten() {
   });
 }
 function veroeffentliche() {
+  if (!s.st) return schreibt;   // späte Rückrufe (z. B. Titelbild fertig) nach geschlossener Show
   const vorher = film.key + "|" + film.stand;
   filmSteuern();   // zuerst: der Filmstand bestimmt mit, was die Handys zeigen („Willkommen“)
   // Hat sich der Film geändert (z. B. Zurück zum Pausenfilm: er steht wieder mit „Nochmal“ im Kasten), neu zeichnen (Martin, 14.12.2026)

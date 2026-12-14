@@ -1,12 +1,12 @@
 // Bereich „Spieler“ nach dem Entwurf: Teams und Spieler des Abends. Durchstich: ohne Logos, Siegerfilme, Buzzernamen, Diashow, QR und WLAN.
-import { isMac, mac, readBlob } from "./mac.js?v=202612141609";
-import { kopf } from "./kopf.js?v=202612141609";
-import { setzeOrdner } from "./ordner.js?v=202612141609";
-import * as A from "./abend-werk.js?v=202612141609";
-import * as S from "./spieler-werk.js?v=202612141609";
-import * as H from "./handybilder.js?v=202612141609";
-import * as L from "./live.js?v=202612141609";
-import { auth, db, HOST_UID } from "./fb.js?v=202612141609";
+import { isMac, mac, readBlob } from "./mac.js?v=202612142004";
+import { kopf } from "./kopf.js?v=202612142004";
+import { setzeOrdner } from "./ordner.js?v=202612142004";
+import * as A from "./abend-werk.js?v=202612142004";
+import * as S from "./spieler-werk.js?v=202612142004";
+import * as H from "./handybilder.js?v=202612142004";
+import * as L from "./live.js?v=202612142004";
+import { auth, db, HOST_UID } from "./fb.js?v=202612142004";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
