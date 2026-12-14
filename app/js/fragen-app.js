@@ -1,14 +1,14 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612142040";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612142040";
-import { kopf } from "./kopf.js?v=202612142040";
-import { findeRunden } from "./fragen-ablage.js?v=202612142040";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612142040";
-import { setzeOrdner, NEU } from "./ordner.js?v=202612142040";
-import * as N from "./notes-werk.js?v=202612142040";
-import { waehleDatei } from "./dateiwahl.js?v=202612142040";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612142040";
-import * as W from "./fragen-werk.js?v=202612142040";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612142327";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612142327";
+import { kopf } from "./kopf.js?v=202612142327";
+import { findeRunden } from "./fragen-ablage.js?v=202612142327";
+import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612142327";
+import { setzeOrdner, NEU } from "./ordner.js?v=202612142327";
+import * as N from "./notes-werk.js?v=202612142327";
+import { waehleDatei } from "./dateiwahl.js?v=202612142327";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612142327";
+import * as W from "./fragen-werk.js?v=202612142327";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -217,7 +217,7 @@ function rundeZeile(k) {
   const d = rundeInfo(k), film = k === "erklaerfilm";
   const text = !d ? `<span class="warn">fehlt</span>` : d.bestaetigt ? `<span class="muted">${d.spaeter ? "wird beim Übernehmen bestätigt" : "bestätigt"} · ${esc(d.name)}</span>` : `<span class="warn">gefunden, noch nicht bestätigt</span> <span class="muted small">· ${esc(d.name)}</span>`;
   const ansehen = d ? `<button type="button" class="chip" data-a="fenster" data-v="${k}" aria-label="${W.RUNDE[k]} ansehen" title="Ansehen">${film ? "▶" : "🖼"}</button>` : "";
-  const tun = !d ? `<button type="button" class="chip an" data-a="rundewahl" data-v="${k}">Zuordnen</button>` : !d.bestaetigt ? `<button type="button" class="chip an" data-a="fenster" data-v="${k}">Bestätigen</button>` : `<button type="button" class="chip" data-a="rundewahl" data-v="${k}">Ändern</button>`;
+  const tun = !d ? `<button type="button" class="chip an" data-a="rundewahl" data-v="${k}">Zuordnen</button>` : !d.bestaetigt ? `<button type="button" class="chip an" data-a="fenster" data-v="${k}">Bestätigen</button><button type="button" class="chip" data-a="rundewahl" data-v="${k}">Andere Datei</button>` : `<button type="button" class="chip" data-a="rundewahl" data-v="${k}">Ändern</button>`;
   return `<div class="fzeile"><span class="mark ${d?.bestaetigt ? "ok" : ""}">${d?.bestaetigt ? "✓" : "!"}</span><b>${W.RUNDE[k]}</b><span class="ftxt">${text}</span><span class="btns">${ansehen}${tun}</span></div>`;
 }
 const tascheNr = () => (s.werk ? s.werk.spielInfo.tasche : s.neu.tasche !== undefined ? s.neu.tasche : s.neu.fest ? s.neu.fest.tasche : s.neu.a.g?.tasche);
@@ -240,7 +240,7 @@ function fenster() {
   const key = "runde:" + k, src = esc(mediaUrl(d.path, d.sha));
   const el = k === "titelbild" ? `<img data-media data-key="${key}" src="${src}" alt="Titelbild">` : `<video data-media data-key="${key}" controls playsinline autoplay src="${src}"></video>`;
   const ok = d.bestaetigt ? "" : `<button type="button" class="prim big" data-a="rundeok" data-v="${k}" data-wartet="${key}" ${s.gesehen.has(key) ? "" : "disabled"}>Gehört zum SQUIZZZzZ</button><span class="small muted">${k === "titelbild" ? "" : "Zum Bestätigen einmal starten. "}${s.werk ? "Wird in den Ordner des SQUIZZZzZes kopiert, das Original bleibt liegen." : "Wird beim Übernehmen des Decks bestätigt."}</span>`;
-  return `<div class="fenster" role="dialog" aria-modal="true" aria-label="${W.RUNDE[k]}"><div class="fkarte"><div class="fkopf"><b>${W.RUNDE[k]} · ${esc(spielName())}</b><span class="sp"></span><button type="button" class="xzu" data-a="fensterzu" aria-label="Schließen" autofocus>✕</button></div><div class="fbuehne">${el}</div><span class="warn mfehl"></span><div class="row">${ok}</div></div></div>`;
+  return `<div class="fenster" role="dialog" aria-modal="true" aria-label="${W.RUNDE[k]}"><div class="fkarte"><div class="fkopf"><b>${W.RUNDE[k]} · ${esc(spielName())}</b><span class="sp"></span><button type="button" class="xzu" data-a="fensterzu" aria-label="Schließen" autofocus>✕</button></div><div class="fbuehne">${el}</div><span class="warn mfehl"></span><div class="row">${ok}<button type="button" class="quiet rim" data-a="rundewahl" data-v="${k}">Andere Datei wählen</button></div></div></div>`;
 }
 function spielTeil() {
   const g = spielG(), frei = erklFrei(), deck = s.werk ? s.werk.block.name : s.neu.name;
@@ -760,7 +760,7 @@ const A = {
   },
   rundewahl: async (k) => {
     if (s.werk) return waehle(k);
-    const path = await waehleDatei({ titel: "Datei wählen: " + W.RUNDE[k], start: s.neu.a.path.split("/").slice(0, -1).join("/") || "00 Fragensammlung", re: k === "titelbild" ? W.ROLLE_ART.bild : W.ROLLE_ART.clip });
+    const path = await waehleDatei({ titel: "Datei wählen: " + W.RUNDE[k], start: (rundeInfo(k)?.bestaetigt ? "" : rundeInfo(k)?.path || "").split("/").slice(0, -1).join("/") || s.neu.a.path.split("/").slice(0, -1).join("/") || "00 Fragensammlung", re: k === "titelbild" ? W.ROLLE_ART.bild : W.ROLLE_ART.clip });
     if (path) { s.neu.runde = { ...s.neu.runde, [k]: { path, ok: false } }; s.fenster = k; zeichne(); }
   },
   tascheedit: () => { s.tascheEdit = true; zeichne(); document.getElementById("tasche")?.focus(); },
@@ -1003,7 +1003,7 @@ async function sicherePruefung() {
 /** Datei wählen: Liste der passenden Dateien, startet im alten Ordner. */
 async function waehle(rolle) {
   const re = rolle === "neu" || istM(rolle) ? { test: W.istClip } : rolle === "titelbild" ? W.ROLLE_ART.bild : rolle === "erklaerfilm" ? W.ROLLE_ART.clip : W.ROLLE_ART[rolle];
-  const path = await waehleDatei({ titel: "Datei wählen: " + (rolle === "neu" ? "Clip je Deck" : istM(rolle) ? "Clip " + rolle : W.ROLLEN[rolle] || W.RUNDE[rolle]), start: s.werk.block.quelle?.datei.split("/").slice(0, -1).join("/") || "00 Fragensammlung", re });
+  const path = await waehleDatei({ titel: "Datei wählen: " + (rolle === "neu" ? "Clip je Deck" : istM(rolle) ? "Clip " + rolle : W.ROLLEN[rolle] || W.RUNDE[rolle]), start: ((() => { const d = rolle in W.RUNDE ? rundeInfo(rolle) : datR(rolle); return d && !d.bestaetigt ? d.path : ""; })() || s.werk.block.quelle?.datei || "").split("/").slice(0, -1).join("/") || "00 Fragensammlung", re });
   if (path) tue("Speichere …", async () => { if (rolle === "neu") rolle = await W.neuerFilm(s.werk, path); else if (istM(rolle)) await W.andererFilm(s.werk, rolle, path); else if (rolle in W.RUNDE) await W.andereRundenDatei(s.werk, rolle, path); else await W.andereDatei(s.werk, s.nr, rolle, path); for (const k of [keyM(s.nr, rolle), "film:" + rolle, "runde:" + rolle]) s.gesehen.delete(k); s.rolle = s.schritt === "check" ? null : rolle; if (s.schritt === "spiel" && rolle in W.RUNDE) { s.rolle = null; s.fenster = rolle; } });
 }
 /** Bereich anzeigen. Liefert eine Funktion zum Aufräumen beim Verlassen. */
