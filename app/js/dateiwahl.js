@@ -1,10 +1,23 @@
 // Fenster zum Auswählen einer Datei aus ~/Desktop/SQUIZZZzZ.
-import { listDir } from "./mac.js?v=202612142004";
+import { listDir, mac } from "./mac.js?v=202612142009";
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 /** Liefert den Pfad relativ zu SQUIZZZzZ oder null. Startordner, den es nicht gibt: eine Ebene höher.
  *  mehrere: Dateien eines Ordners abhaken, liefert dann eine Liste von Pfaden oder null. */
-export async function waehleDatei({ titel, start = "", re, mehrere = false }) {
+// Dateiarten, die die Mac-App lesen kann (wie MediaFile.types)
+const ENDUNGEN = ["mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav", "aif", "aiff", "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"];
+
+/** Datei wählen. Mit neuer Mac-App im echten Finder des Mac (Martin, 14.12.2026): überall hin navigieren;
+ *  Dateien außerhalb von SQUIZZZzZ kopiert die Mac-App nach 00 SQUIZZZzZe/_Eingang. Sonst das eigene Fenster. */
+export async function waehleDatei(o) {
+  let finder = false; try { finder = !!(await mac("info")).finder; } catch { /* ohne Mac-App: eigenes Fenster */ }
+  if (!finder) return eigenesFenster(o);
+  const r = await mac("finder", { titel: o.titel, start: o.start || "", endungen: ENDUNGEN.filter((e) => o.re.test("x." + e)), mehrere: !!o.mehrere });
+  if (!r?.length) return null;
+  return o.mehrere ? r : r[0];
+}
+
+async function eigenesFenster({ titel, start = "", re, mehrere = false }) {
   let dir = start, dateien = [], gewaehlt = new Set();
   const dlg = document.createElement("dialog"); document.body.append(dlg);
   const fuss = () => mehrere ? `<div class="row"><button type="button" class="prim" data-nehmen ${gewaehlt.size ? "" : "disabled"}>Übernehmen${gewaehlt.size ? ` (${gewaehlt.size})` : ""}</button><button type="button" class="quiet f" data-zu>Abbrechen</button></div>` : `<button type="button" class="quiet f" data-zu>Abbrechen</button>`;

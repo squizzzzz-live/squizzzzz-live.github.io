@@ -8,6 +8,7 @@
 
 import Cocoa
 import WebKit
+import UniformTypeIdentifiers
 
 let ALLOWED_HOST = "squizzzzz-live.github.io"
 let START = URL(string: "https://squizzzzz-live.github.io/app/")!
@@ -80,7 +81,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let found = FileManager.default.fileExists(atPath: ROOT.path, isDirectory: &isDir) && isDir.boolValue
             var vIsDir: ObjCBool = false
             let vaultFound = FileManager.default.fileExists(atPath: VAULT.path, isDirectory: &vIsDir) && vIsDir.boolValue
-            replyHandler(["version": APP_VERSION, "games": true, "media": true, "avif": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurDirekt": true, "notes": true, "umbenennen": true, "clipBild": true, "clipStelle": true, "arthurBilder": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
+            replyHandler(["version": APP_VERSION, "games": true, "media": true, "avif": true, "gamesDir": GAMES_NAME, "layout": Store.layout, "trash": true, "arthur": true, "arthurDirekt": true, "notes": true, "umbenennen": true, "clipBild": true, "clipStelle": true, "arthurBilder": true, "finder": true, "arthurAuto": Arthur.claudePfad() != nil, "root": ROOT.path, "rootFound": found, "vaultFound": vaultFound, "technik": true], nil)
 
         case "sqNotes":
             // Keine Argumente: Die Seite kann hier keinen Pfad vorgeben, nur die Steckbriefe abholen.
@@ -247,6 +248,27 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 pultWeb?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('sqz-leinwand', { detail: \(json) }))", completionHandler: nil)
             }
             replyHandler(["offen": true, "name": Technik.screenName(scr), "eigen": scr != pult], nil)
+
+        case "finder":
+            // { titel, start, endungen, mehrere } → [Pfade relativ zu SQUIZZZzZ] oder null, wenn abgebrochen.
+            // Der echte Finder-Dialog des Mac (Martin, 14.12.2026): überall hin navigieren; Dateien von außerhalb kommen nach 00 SQUIZZZzZe/_Eingang.
+            let p = NSOpenPanel()
+            p.message = (args["titel"] as? String) ?? ""
+            p.prompt = "Auswählen"
+            p.canChooseFiles = true; p.canChooseDirectories = false
+            p.allowsMultipleSelection = (args["mehrere"] as? Bool) ?? false
+            let endungen = ((args["endungen"] as? [String]) ?? []).filter { MediaFile.types[$0.lowercased()] != nil }
+            p.allowedContentTypes = (endungen.isEmpty ? Array(MediaFile.types.keys) : endungen).compactMap { UTType(filenameExtension: $0) }
+            var start = resolve((args["start"] as? String) ?? "") ?? ROOT
+            var isDir: ObjCBool = false
+            while !(FileManager.default.fileExists(atPath: start.path, isDirectory: &isDir) && isDir.boolValue), start.path.count > ROOT.path.count { start = start.deletingLastPathComponent() }
+            p.directoryURL = start
+            let fertig: (NSApplication.ModalResponse) -> Void = { r in
+                guard r == .OK else { replyHandler(NSNull(), nil); return }
+                do { replyHandler(try p.urls.map { try MediaFile.insRoot($0, root: ROOT, eingang: GAMES_NAME + "/_Eingang") }, nil) }
+                catch { replyHandler(nil, error.localizedDescription) }
+            }
+            if let w = message.webView?.window { p.beginSheetModal(for: w, completionHandler: fertig) } else { p.begin(completionHandler: fertig) }
 
         case "clipBild":
             // { path } → { data: "data:image/jpeg;base64,…" }: letztes Bild eines Clips unter SQUIZZZzZ

@@ -288,5 +288,20 @@ do {
     fails("Note nie über vorhandene") { try Notes.rename(vault: vault, von: "SQ-046-Neu.md", nach: "SQ-047-B.md") }
     fails("Note umbenennen nach außen") { try Notes.rename(vault: vault, von: "SQ-046-Neu.md", nach: "CH-1.md") }
 }
+// Finder (14.12.2026): Datei unter SQUIZZZzZ bleibt, Datei von außen wird nach _Eingang kopiert, nie überschrieben
+do {
+    let r = fresh(), aussen = fresh(), fm = FileManager.default
+    try! fm.createDirectory(at: aussen, withIntermediateDirectories: true)
+    try! fm.createDirectory(at: r.appendingPathComponent("00 SQUIZZZzZe/Dalli"), withIntermediateDirectories: true)
+    try! Data("a".utf8).write(to: r.appendingPathComponent("00 SQUIZZZzZe/Dalli/Bild.jpg"))
+    try! Data("b".utf8).write(to: aussen.appendingPathComponent("Foto.jpg"))
+    check("Finder: innen bleibt", (try? MediaFile.insRoot(r.appendingPathComponent("00 SQUIZZZzZe/Dalli/Bild.jpg"), root: r, eingang: "00 SQUIZZZzZe/_Eingang")) == "00 SQUIZZZzZe/Dalli/Bild.jpg")
+    let k1 = try? MediaFile.insRoot(aussen.appendingPathComponent("Foto.jpg"), root: r, eingang: "00 SQUIZZZzZe/_Eingang")
+    let k2 = try? MediaFile.insRoot(aussen.appendingPathComponent("Foto.jpg"), root: r, eingang: "00 SQUIZZZzZe/_Eingang")
+    check("Finder: außen kopiert", k1 == "00 SQUIZZZzZe/_Eingang/Foto.jpg" && (try? String(contentsOf: r.appendingPathComponent(k1 ?? "x"), encoding: .utf8)) == "b")
+    check("Finder: nie überschreiben", k2 == "00 SQUIZZZzZe/_Eingang/Foto 2.jpg" && fm.fileExists(atPath: aussen.appendingPathComponent("Foto.jpg").path))
+    try! Data("c".utf8).write(to: aussen.appendingPathComponent("Liste.txt"))
+    fails("Finder: andere Dateiart") { _ = try MediaFile.insRoot(aussen.appendingPathComponent("Liste.txt"), root: r, eingang: "00 SQUIZZZzZe/_Eingang") }
+}
 print("\(n) Prüfungen, \(bad) Fehler")
 exit(bad == 0 ? 0 : 1)

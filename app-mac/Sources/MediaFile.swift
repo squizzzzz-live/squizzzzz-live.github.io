@@ -20,6 +20,23 @@ enum MediaFile {
         return u
     }
 
+    /// Im Finder gewählte Datei → Pfad relativ zu root (Martin, 14.12.2026: der echte Finder statt des eigenen Fensters).
+    /// Liegt sie schon unter root, bleibt sie, wo sie ist. Sonst wird sie nach root/eingang kopiert (die App liest nur unter root);
+    /// gibt es dort schon eine Datei des Namens, bekommt die Kopie „ 2“, „ 3“ … angehängt. Nie überschreiben.
+    static func insRoot(_ datei: URL, root: URL, eingang: String) throws -> String {
+        let base = root.standardizedFileURL.resolvingSymlinksInPath().path
+        let u = datei.standardizedFileURL.resolvingSymlinksInPath()
+        guard types[u.pathExtension.lowercased()] != nil else { throw StoreError("Diese Dateiart kann die App nicht lesen.") }
+        if u.path.hasPrefix(base + "/") { return String(u.path.dropFirst(base.count + 1)).precomposedStringWithCanonicalMapping }
+        let fm = FileManager.default, ziel = root.appendingPathComponent(eingang, isDirectory: true)
+        try fm.createDirectory(at: ziel, withIntermediateDirectories: true)
+        let stamm = u.deletingPathExtension().lastPathComponent, ext = u.pathExtension
+        var neu = ziel.appendingPathComponent(u.lastPathComponent), n = 2
+        while fm.fileExists(atPath: neu.path) { neu = ziel.appendingPathComponent("\(stamm) \(n).\(ext)"); n += 1 }
+        try fm.copyItem(at: u, to: neu)
+        return (eingang + "/" + neu.lastPathComponent).precomposedStringWithCanonicalMapping
+    }
+
     /// „bytes=a-b“ → Bereich; nil = kein (gültiger) Bereich verlangt, leer = außerhalb der Datei.
     static func range(_ header: String?, size: Int) -> Range<Int>? {
         guard let h = header?.trimmingCharacters(in: .whitespaces), h.hasPrefix("bytes="), !h.contains(",") else { return nil }
