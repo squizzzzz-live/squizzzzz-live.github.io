@@ -181,7 +181,7 @@ function pngBuehne(w, h) {
   ok('Neu laden über neue Adresse', /[?&]v=999912312359/.test(handys.Anna.url()) && /[?&]g=/.test(handys.Anna.url()), handys.Anna.url());
   ok('Einlass zeigt alle', await warte(pult, '4 von 4 da'), await text());
   await shot(pult, '2-einlass');
-  { const t = await pult.innerText('.fk'); ok('Rahmenblock: nur Ablauf und Moderation, keine Fragefelder', t.includes('MODERATION') && t.includes('ABLAUF') && !t.includes('LÖSUNG') && !t.includes('HINWEIS ZUR FRAGE') && !t.includes('kommen später'), t); }
+  { const t = await pult.innerText('.fk'); ok('Rahmenblock: nur Ablauf und Moderation, keine Fragefelder', (t.includes('MODERATION') || t.includes('Noch kein Moderationstext')) && t.includes('ABLAUF') && !t.includes('LÖSUNG') && !t.includes('HINWEIS ZUR FRAGE') && !t.includes('kommen später'), t); }
 
   const weiter = async () => { await pult.keyboard.press(' '); await pult.waitForTimeout(150); };
   const tippe = async (n, sel) => { await handys[n].click(sel); await handys[n].waitForTimeout(80); };
@@ -245,7 +245,7 @@ function pngBuehne(w, h) {
   fs.writeFileSync(VJ, '{ "build": "999912312359" }\n'); await vorn(handys.Anna); await handys.Anna.waitForTimeout(800);
   ok('kein Fenster während der Frage', (await handys.Anna.locator('#neuversion').count()) === 0); fs.writeFileSync(VJ, vAlt);
   await shot(handys.Anna, '3-mc');
-  { const t = await pult.innerText('.fk'); ok('Frage: Hinweis, Lösung und Erklärung', t.includes('LÖSUNG') && t.includes('HINWEIS ZUR FRAGE') && t.includes('ERKLÄRUNG ZUR AUFLÖSUNG') && !t.includes('ABLAUF'), t); }
+  { const t = await pult.innerText('.fk'); ok('Frage: Lösung, leere Felder fallen weg', t.includes('LÖSUNG') && !t.includes('HINWEIS ZUR FRAGE') && !t.includes('ERKLÄRUNG ZUR AUFLÖSUNG') && !t.includes('ABLAUF'), t); }
   await tippe('Anna', '[data-wert=B]'); await tippe('Ben', '[data-wert=B]'); await tippe('Carla', '[data-wert=C]');
   ok('Antwort abgeschickt', await warte(handys.Anna, 'Antwort ist abgeschickt'));
   ok('Pult zählt', await warte(pult, '3 von 4 geantwortet'), await text());
@@ -264,7 +264,7 @@ function pngBuehne(w, h) {
   ok('Schnellste Kuh: zweiter Schritt nur die Kuh', (await text(handys.Ben)).toLowerCase().includes('die schnellste kuh war') && !(await text(handys.Ben)).includes('war am schnellsten') && !(await text(handys.Ben)).toLowerCase().includes('lösung') && !/\d,\d\d s/.test(await text(handys.Ben)), await text(handys.Ben));
   ok('Name der Kuh wird angesagt', (M.technik.toene || []).slice(M.technik.toeneVor).some((x) => x.sprich === 'Anna' || /Anna/.test(x.pfad || '')), JSON.stringify(M.technik.toene.slice(M.technik.toeneVor)));
   // Vorschau auf Frage 2 (Martin, 13.12.2026): Lösung im WEITER-Feld, Werte als Felder; Zahl eintippen
-  ok('WEITER zeigt Lösung der nächsten Frage', /Lösung: \S/.test(await pult.innerText('.weiter')) && (await pult.innerText('.steuer.naechste')).includes('Frage 2:'), await pult.innerText('.weiter'));
+  ok('Als Nächstes zeigt die nächste Frage mit Lösung', /Lösung: \S/.test(await pult.innerText('.nxt')) && (await pult.innerText('.nxt')).includes('FRAGE 2') && (await pult.$$('.nxt .stp')).length > 0, await pult.innerText('.nxt'));
   await pult.fill('input.zf[data-z=n][data-k=dauer]', '15'); await pult.press('input.zf[data-z=n][data-k=dauer]', 'Enter'); await pult.waitForTimeout(300);
   ok('Zeit für Frage 2 eingetippt, orange markiert', (await db()).private.stand.vorgabe?.dauer === 15 && await pult.isVisible('.stp.anders input[data-k=dauer][data-z=n]'), JSON.stringify((await db()).private.stand));
   await shot(handys.Ben, '4b-schnellste');
@@ -333,6 +333,21 @@ function pngBuehne(w, h) {
   ok('Ben ist dran', await warte(handys.Ben, 'Du bist dran!') && await warte(handys.Anna, 'ist dran'));
   ok('Du bist dran: Bildschirm orange', (await handys.Ben.locator('.sc.dran').count()) === 1 && (await handys.Anna.locator('.sc.dran').count()) === 0);
   await handys.Ben.waitForTimeout(1000); await shot(handys.Ben, '7-dran');
+  // Alles zur Frage passt auf einen kleineren Mac-Bildschirm, auch mit langem Hinweis und langer Erklärung (Martin, 14.12.2026)
+  { const lang = 'Ein langer Text zum Vorlesen über die ganze Breite. '.repeat(6), erk = Array.from({ length: 4 }, (_, k) => `${k + 1}. Antwort mit Jahr ${1990 + k}`).join('\n');
+    for (const [w, h] of [[1440, 820], [1280, 720]]) {
+      await pult.setViewportSize({ width: w, height: h }); await pult.waitForTimeout(100);
+      const r = await pult.evaluate(([lang, erk]) => { const k = document.querySelector('.fk'); k.querySelectorAll('.ff.passt').forEach((x) => x.remove());
+        k.insertAdjacentHTML('beforeend', `<div class="ff passt hin"><span>Hinweis zur Frage, zum Vorlesen</span><p>${lang}</p></div><div class="ff passt erkl"><span>Erklärung zur Auflösung</span><p>${erk}</p></div>`); dispatchEvent(new Event('resize'));
+        const ab = (s) => document.querySelector(s).getBoundingClientRect().bottom;
+        const ueber = [...k.querySelectorAll('.passt > p, .ftext')].some((el) => el.scrollHeight > el.clientHeight + 1);
+        return { seite: document.scrollingElement.scrollHeight <= innerHeight + 1, nav: ab('.nav2') <= innerHeight, weiter: ab('.weiter') <= innerHeight, wtg: ab('.wtg') <= innerHeight, ueber, fs: getComputedStyle(k).getPropertyValue('--fs') }; }, [lang, erk]);
+      // 1440×820 ist ein kleiner Mac (MacBook Air 13" mit Menüleiste und Fensterleiste): dort muss alles ganz zu sehen sein;
+      // noch kleiner bleiben WEITER und die Sprünge sichtbar, ein sehr langer Text darf dann im Feld scrollen
+      ok(`Frage passt ohne Scrollen auf ${w}×${h}`, r.seite && r.nav && r.weiter && r.wtg && (h < 800 || !r.ueber), JSON.stringify(r));
+      await shot(pult, `3y-eng-${h}`);
+    }
+    await pult.setViewportSize({ width: 1440, height: 1000 }); }
   { const t = await handys.Ben.innerText('.sc.dran p'); ok('Spruch aus dem Pool', t.length > 3 && !/Sag laut/.test(t), t); }
   await pult.keyboard.press('f'); await pult.waitForTimeout(200);
   ok('Ben gesperrt', await warte(handys.Ben, 'Gesperrt') && (await text()).includes('1 gesperrt'), await text(handys.Ben));
@@ -341,7 +356,7 @@ function pngBuehne(w, h) {
   await klick('[data-a=ansicht]'); ok('Spieler mit Status', (await pult.locator('.rang li', { hasText: 'Ben' }).innerText()).includes('gesperrt') && (await pult.locator('.rang li', { hasText: 'Carla' }).innerText()).includes('offen'), await text());
   // Martin entscheidet: Klick auf „gesperrt“ entsperrt (Ben darf wieder buzzern); Zurück nimmt es zurück
   await klick('.rang li:has-text("Ben") [data-a=entsperren]'); await pult.waitForTimeout(200);
-  ok('Entsperren per Klick', !Object.keys((await db()).private.stand.locks || {}).length && !(await db()).public.locks && (await text()).includes('alle dürfen buzzern') && await handys.Ben.waitForFunction(() => !document.body.innerText.includes('Gesperrt'), null, { timeout: 8000 }).then(() => true, () => false), JSON.stringify((await db()).private.stand.locks));
+  ok('Entsperren per Klick', !Object.keys((await db()).private.stand.locks || {}).length && !(await db()).public.locks && (await text()).includes('Alle Buzzer frei') && await handys.Ben.waitForFunction(() => !document.body.innerText.includes('Gesperrt'), null, { timeout: 8000 }).then(() => true, () => false), JSON.stringify((await db()).private.stand.locks));
   await klick('[data-a=zurueck]'); ok('Zurück sperrt wieder', (await text()).includes('1 gesperrt') && await warte(handys.Ben, 'Gesperrt'), await text());
   // Pult neu laden: der Stand bleibt
   await pult.reload(); await ruhe(); await warte(pult, 'Buzzer frei', 15000); ok('Stand nach Neuladen', (await text()).includes('FRAGE 6 VON 6') && (await text()).includes('1 gesperrt'), await text());

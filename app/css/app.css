@@ -260,3 +260,56 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .media .buehne audio { width: calc(100% - 32px); }
 .media .player:has(.buehne) { height: 460px; }   /* feste Höhe: Bühne nimmt, was bleibt */
 .wer .klein { margin-left: 10px; padding: 4px 12px; font-size: 13px; vertical-align: middle; }
+/* ---------- Show: Fragenansicht in fester Bildschirmhöhe (Entwurf vom 14.12.2026) ----------
+   Alles zur laufenden Frage, WEITER und die Sprünge passen auf den Mac-Bildschirm, ohne Scrollen:
+   die Seite ist genau so hoch wie das Fenster, der Fragenkasten nimmt, was bleibt, lange Texte werden kleiner (einpassen in show-app.js). */
+.page.show { height: 100vh; min-height: 0; overflow: hidden; gap: 10px; padding-top: 14px; padding-bottom: 14px; }
+.page.show > * { flex: none; }
+.page.show .head .sp { display: none; } .page.show .kopfz { flex: 1 1 auto; flex-direction: row; align-items: baseline; gap: 16px; min-width: 0; padding-left: 20px; overflow: hidden; } .page.show .kopfz h1 { margin: 0; font-size: 30px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .page.show .kopfz .kind { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .16em; }
+/* Ablauf als Fortschritt: Titel über einem Balken */
+.page.show .leiste { gap: 4px; align-items: flex-end; overflow: hidden; padding: 0; }
+.page.show .leiste button { flex-shrink: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 4px 0 0; border: 0; border-radius: 0; background: none; font-size: 13px; font-weight: 700; color: rgba(244,245,255,.7); text-align: left; }
+.page.show .leiste button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+.page.show .leiste button i { display: block; height: 6px; border-radius: 999px; background: var(--f); }
+.page.show .leiste .war { font-size: 11px; font-weight: 600; color: rgba(244,245,255,.58); } .page.show .leiste .war i { height: 4px; background: rgba(61,220,143,.55); }
+.page.show .leiste .jetzt { font-size: 16px; font-weight: 900; color: var(--o); } .page.show .leiste .jetzt i { height: 10px; background: var(--o); }
+.page.show .leiste .luecke { margin-left: 10px; }
+.page.show .leiste button:hover span, .page.show .leiste button:focus-visible span { color: var(--t); text-decoration: underline; }
+/* Zwei Spalten füllen die restliche Höhe */
+.page.show .sh { flex: 1 1 auto; min-height: 0; align-items: stretch; grid-template-columns: minmax(0, 1fr) 340px; }
+.page.show .sh main { min-height: 0; gap: 12px; }
+.page.show .sh main > * { flex: none; }
+.page.show .einlass { max-height: 30vh; overflow-y: auto; }
+.page.show .rsp { min-height: 0; display: flex; flex-direction: column; } .page.show .rsp > .box { flex: none; } .page.show .rsp > .box.liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* Fragenkasten */
+.page.show .sh main > .fk { flex: 1 1 auto; }
+.page.show .fk { --fs: 21px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 16px 22px; border-radius: 22px; background: var(--c); border: 2px solid var(--o); }
+.page.show .fk > * { flex: none; }
+.page.show .fz { height: auto; min-height: 64px; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 18px; align-items: start; }
+.fmitte { display: flex; flex-direction: column; gap: 10px; min-width: 0; justify-content: center; min-height: 64px; }
+.page.show .ftext { margin: 0; max-height: 5.2em; overflow: hidden; font-size: clamp(20px, calc(var(--fs) * 1.25), 26px); font-weight: 900; line-height: 1.25; }
+.page.show .status { max-width: 260px; }
+.pill.g.frei { background: rgba(61,220,143,.12); color: var(--g); box-shadow: inset 0 0 0 1px rgba(61,220,143,.6); }
+.page.show .pill { min-height: 44px; display: inline-flex; align-items: center; font-size: 18px; border-radius: 999px; padding: 8px 20px; }
+.werte { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; } .werte .sp { flex: 1; }
+.wchip { display: inline-flex; align-items: baseline; gap: 8px; height: 44px; box-sizing: border-box; padding: 0 16px; align-items: center; border-radius: 999px; background: var(--f); font-size: 14px; } .wchip span { color: var(--m); } .wchip b { font-size: 17px; }
+.lzeile { display: flex; gap: 12px; align-items: stretch; } .lzeile .ff.loes { flex: 1; min-width: 0; gap: 2px; padding: 10px 18px; }
+.page.show .ff.loes b { font-size: 26px; line-height: 1.25; color: var(--g); overflow-wrap: anywhere; }
+.wtg { display: flex; gap: 10px; } .wtg .rf { width: auto; min-width: 128px; min-height: 56px; flex-direction: row; gap: 8px; padding: 0 18px; border-radius: 16px; font-size: 18px; font-weight: 900; color: #F4F5FF; } .wtg .rf b { font-size: 22px; }
+.wtg .rf.r { background: #1F8A63; } .wtg .rf.f { background: #B23A5E; } .wtg .rf.a { background: transparent; box-shadow: inset 0 0 0 2px var(--g); }
+.wtg .rf:disabled { opacity: .35; cursor: default; }
+/* Hinweis und Erklärung teilen sich den Platz; leere Felder fallen weg */
+.page.show .ff.passt { flex: 0 1 auto; min-height: 0; padding: 12px 18px; gap: 6px; }
+.page.show .ff.passt > p { margin: 0; min-height: 0; overflow-y: auto; font-size: var(--fs); line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.page.show .ff.erkl > p { font-size: calc(var(--fs) * .9); }
+.page.show .ff.rangf { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* Als Nächstes mit WEITER: immer unten an derselben Stelle */
+.nxt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; min-height: 104px; box-sizing: border-box; padding: 12px 14px 12px 20px; border-radius: 22px; background: #0A0E58; border: 1px dashed rgba(255,255,255,.3); }
+.nxl { display: flex; flex-direction: column; gap: 6px; min-width: 0; } .nxl .kind { font-size: 12px; font-weight: 800; letter-spacing: .16em; color: var(--w); }
+.nxt1 { display: flex; align-items: baseline; gap: 16px; min-width: 0; } .nxt1 > b { min-width: 0; font-size: 20px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nxloes { flex: none; max-width: 45%; font-size: 15px; color: var(--m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .nxloes b { color: var(--g); }
+.page.show .nxt .weiter { flex: none; min-width: 320px; min-height: 80px; border-radius: 20px; }
+.page.show .nxt .weiter b { font-size: 26px; }
+.page.show .nav2 { display: flex; align-items: center; }
+.nxt .werte { gap: 6px 8px; } .nxt .stp { padding: 2px 4px 2px 12px; gap: 6px; } .nxt .stp button { width: 32px; height: 32px; } .nxt .stp .zf { width: 40px; } .nxt .schalt { height: 36px; }
+@media (max-width: 1100px) { .page.show { height: auto; overflow: visible; } .page.show .fk { min-height: 420px; } .nxt { grid-template-columns: 1fr; } .page.show .nxt .weiter { min-width: 0; } }
