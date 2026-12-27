@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612142327";
-import { ART_NAME, FORMAT, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612142327";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612142327";
-import { NEU } from "./ordner.js?v=202612142327";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612142327";
-import * as N from "./notes-werk.js?v=202612142327";
-import { frontmatter } from "./games.js?v=202612142327";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612272244";
+import { ART_NAME, FORMAT, anfangsbuchstabe, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612272244";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612272244";
+import { NEU } from "./ordner.js?v=202612272244";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612272244";
+import * as N from "./notes-werk.js?v=202612272244";
+import { frontmatter } from "./games.js?v=202612272244";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -155,6 +155,31 @@ export async function neuesDeck({ squizzzzz, neu, name, idee = "", arten = [], z
   await mac("gameFolders", { folder: ordner }).catch(() => {});
   await etikett(ordner);   // auch die Spiel-Note bekommt das neue Deck
   return pfad;
+}
+/** Lässt sich dieses Deck als Anfangsbuchstaben-Deck kopieren? */
+export const kannBuchstaben = (w) => w.block.fragen.length > 0 && w.block.fragen.every((nr) => ["buzzin", "multiplechoice"].includes(w.fragen.get(nr).f.art));
+/**
+ * Dieselben Fragen als neues Deck, Antwort per Anfangsbuchstabe (Martin, 27.12.2026: 4 Gewinnt mal Buzzin, mal Keypad).
+ * Eigene Nummern, mit dem Original verknüpft; bestätigte Bilder, Clips und Auflösungen kommen mit. Buchstabe als Vorschlag,
+ * freigeben muss Martin jede Frage. Das Deck wird zuletzt geschrieben: Bricht es ab, bleibt das alte Deck unberührt.
+ */
+export async function kopiereAlsBuchstaben(w, name) {
+  const deck = name.trim(), pfad = blockPfad(w.spiel, deck); if (!deck) throw new Error("Bitte das Deck benennen.");
+  if (!kannBuchstaben(w)) throw new Error("Das geht nur mit Buzzin- und Multiple-Choice-Fragen.");
+  if ((await deckNamen(w.spiel)).some((x) => norm(x) === norm(deck)) || (await gameRead(pfad))) throw new Error("Dieses Deck gibt es schon.");
+  const alt = w.block.fragen, nrs = await vergebeNummern("F", alt.length), ohne = [], vorschlag = {};
+  for (const [i, nr] of alt.entries()) {
+    const e = w.fragen.get(nr), f = kopie(e.f), neu = nrs[i];
+    Object.assign(f, { nummer: neu, verknuepft: nr, art: "buchstabe", antworten: [], richtig: anfangsbuchstabe(f.loesung), einheit: "", pruefung: { arthur: null, freigabe: null, wiederPruefen: null } });
+    if (!f.richtig) ohne.push(i + 1);
+    await nimmMedienMit(e, f, neu, w.spiel);
+    if (w.block.vorschlag?.[nr]) vorschlag[neu] = kopie(w.block.vorschlag[nr]);
+    await gameWrite(fragePfad(w.spiel, neu), f, "");
+  }
+  await gameWrite(pfad, { format: FORMAT, name: deck, squizzzzz: w.spiel, fragen: nrs, filme: [...(w.block.filme || [])], quelle: null, vorschlag, bedarf: {}, filmVorschlag: {}, filmFuer: w.block.filmFuer || null,
+    moderation: { anmoderation: "", regeln: "", abmoderation: "" }, arthur: null, freigabe: null, angelegt: jetzt(), kopieVon: w.block.name }, "");
+  await etikett(w.spiel);
+  return { pfad, ohne };
 }
 /** Neue Frage ans Ende des Decks. Erst die Frage, dann der Eintrag im Deck. Liefert die Nummer. */
 export async function ergaenzeFrage(w, { text = "", art, nach = null }) {
@@ -325,14 +350,18 @@ export async function aendereFrage(w, nr, neu, wo = "ueberall") {
   await schreibeFrage(w, nr, (f) => { Object.assign(f, kopie(neu)); if (inhaltlich) { f.pruefung.freigabe = null; f.pruefung.arthur = null; } });
   return nr;
 }
+/** Bestätigte Dateien der Frage e unter der neuen Nummer ablegen; f ist die Kopie der Frage. */
+async function nimmMedienMit(e, f, neu, spiel) {
+  for (const [rolle, m] of Object.entries(f.medien)) {
+    const name = `${neu} ${ROLLEN[rolle]}${endung(m.datei)}`;
+    m.sha256 = await uebernimmDatei(`${NEU}/${e.spiel}/Medien/${m.datei}`, `${spiel}/Medien/${name}`); m.datei = name;
+  }
+}
 /** „Nur hier“: neue Nummer, verknüpft mit dem Original; bestätigte Dateien werden unter der neuen Nummer mitgenommen. */
 async function eigeneFassung(w, nr) {
   const e = w.fragen.get(nr), [neu] = await vergebeNummern("F", 1), f = kopie(e.f);
   f.nummer = neu; f.verknuepft = nr; f.pruefung.freigabe = null;
-  for (const [rolle, m] of Object.entries(f.medien)) {
-    const name = `${neu} ${ROLLEN[rolle]}${endung(m.datei)}`;
-    m.sha256 = await uebernimmDatei(`${NEU}/${e.spiel}/Medien/${m.datei}`, `${w.spiel}/Medien/${name}`); m.datei = name;
-  }
+  await nimmMedienMit(e, f, neu, w.spiel);
   const sha = await gameWrite(fragePfad(w.spiel, neu), f, "");
   await schreibeBlock(w, (b) => { b.fragen = b.fragen.map((x) => (x === nr ? neu : x)); b.freigabe = null; });
   w.fragen.delete(nr); w.fragen.set(neu, { spiel: w.spiel, f, sha });
@@ -474,12 +503,12 @@ export async function pruefeDateien(w) {
     weg.push(`Clip ${m}: ${sha ? "Datei wurde ausgetauscht" : "Datei fehlt"}`);
     await filmFreigabenWeg(w, m); await schreibeFilm(w, m, (f) => { f.bestaetigt = null; f.vorschlag = f.original; f.datei = null; f.sha256 = null; });
   }
-  for (const k of ["titelbild", "erklaerfilm"]) {
+  for (const k of ["titelbild", ...filmKeys(w)]) {
     const m = w.spielInfo[k]; if (!m) continue;
     let sha = ""; try { sha = (await mediaHash(`${NEU}/${w.spiel}/${m.datei}`)).sha; } catch {}
     if (sha === m.sha256) continue;
     weg.push(`${RUNDE[k]}: ${sha ? "Datei wurde ausgetauscht" : "Datei fehlt"}`);
-    await spielFreigabenWeg(w); await schreibeSpiel(w, (s) => { s[k] = null; });
+    await spielFreigabenWeg(w, artVonKey(k)); await schreibeSpiel(w, (s) => { s[k] = null; });
   }
   return weg;
 }
@@ -530,11 +559,47 @@ export async function entferneFilm(w, m) {
 }
 
 // ---------- Titelbild, Erklärfilm, Tasche ----------
-export const RUNDE = { titelbild: "Titelbild", erklaerfilm: "Erklärfilm" };
+// Erklärfilm je Spielart (Martin, 27.12.2026): Spielt ein SQUIZZZzZ mal Buzzin, mal Keypad (4 Gewinnt), erklärt Lissi das in
+// zwei Filmen. squizzzzz.json: filmJe = true, dann gelten erklaerfilm_buzzin, erklaerfilm_keypad, erklaerfilm_nearest statt erklaerfilm.
+// Die Spielart eines Decks ergibt sich aus seiner ersten Frage. Titelbild und Tasche gelten weiter für alle Decks.
+export const SPIELARTEN = { buzzin: "Buzzin", keypad: "Keypad", nearest: "Nearest Wins" };
+export const RUNDE = { titelbild: "Titelbild", erklaerfilm: "Erklärfilm", ...Object.fromEntries(Object.entries(SPIELARTEN).map(([k, n]) => ["erklaerfilm_" + k, "Erklärfilm " + n])) };
+export const artZu = (art) => (!art ? null : art === "buzzin" || art === "nearest" ? art : "keypad");
+const artVonKey = (k) => k.split("_")[1] || null;
+export const spielart = (w) => artZu(w.block.fragen.length ? w.fragen.get(w.block.fragen[0]).f.art : w.block.entwurf?.arten?.[0]);
+/** Spielart eines Decks, das nicht geöffnet ist. */
+export async function deckArt(block, spiel) { return artZu(block.fragen[0] ? (await findeFrage(block.fragen[0], spiel))?.f.art : block.entwurf?.arten?.[0]); }
+/** Spielarten aller Decks eines SQUIZZZzZes in der App. */
+export async function spielarten(spiel) { const o = new Set(); for (const x of (await alleBloecke()).liste) if (norm(x.spiel) === norm(spiel)) { const a = await deckArt(x.block, x.spiel); if (a) o.add(a); } return o; }
+/** Welcher Erklärfilm gehört zu diesem Stand und dieser Spielart? */
+export const filmKeyFuer = (info, art) => (info?.filmJe && art ? "erklaerfilm_" + art : "erklaerfilm");
+export const filmKey = (w) => filmKeyFuer(w.spielInfo, spielart(w));
+const filmKeys = (w) => (w.spielInfo.filmJe ? Object.keys(SPIELARTEN).map((a) => "erklaerfilm_" + a) : ["erklaerfilm"]);
+/** Nennt der Dateiname eine Spielart („00 Tonball Keypad.mp4“)? */
+const artImNamen = (p) => { const n = String(p || "").split("/").pop(); return /buzz/i.test(n) ? "buzzin" : /key\W?pad/i.test(n) ? "keypad" : /nearest/i.test(n) ? "nearest" : null; };
+/** Der frühere, allgemeine Erklärfilm taugt als Vorschlag, solange nichts dafür spricht, dass er die andere Spielart erklärt (Zuordnung beim Umstellen, sonst Dateiname). */
+export const passtZuArt = (info, p, k) => { const a = info?.filmAlt || artImNamen(info?.erklaerfilm?.original) || artImNamen(p); return !a || a === artVonKey(k); };
+/**
+ * Auf Erklärfilme je Spielart umstellen. Ein schon bestätigter Film bleibt bei der Spielart, zu der er gehört: nach dem
+ * Dateinamen, sonst nach den freigegebenen Decks, sonst nach den übrigen. Ist das nicht eindeutig, bestätigt Martin neu.
+ */
+export async function setzeFilmJe(w) {
+  if (w.spielInfo.filmJe) return;
+  const alt = w.spielInfo.erklaerfilm; let art = null;
+  if (alt) {
+    const frei = new Set(), andere = new Set();
+    for (const x of (await alleBloecke()).liste) { if (x.spiel !== w.spiel) continue; const a = await deckArt(x.block, x.spiel); if (!a) continue; if (x.block.freigabe) frei.add(a); if (x.pfad !== w.pfad) andere.add(a); }
+    const wer = frei.size ? frei : andere.size ? andere : new Set([spielart(w)].filter(Boolean));
+    art = artImNamen(alt.original) || artImNamen(alt.datei) || (wer.size === 1 ? [...wer][0] : null);
+    for (const a of Object.keys(SPIELARTEN)) if (a !== art) await spielFreigabenWeg(w, a);
+  }
+  await schreibeSpiel(w, (s) => { s.filmJe = true; if (art) { s["erklaerfilm_" + art] = alt; s.filmAlt = art; } });
+}
 async function schreibeSpiel(w, aendern) { const s = kopie(w.spielInfo); aendern(s); if (gleich(s, w.spielInfo)) return; w.spielSha = await gameWrite(`${w.spiel}/_App/squizzzzz.json`, s, w.spielSha); w.spielInfo = s; }
-async function spielFreigabenWeg(w) {
-  await schreibeBlock(w, (b) => { b.freigabe = null; });
-  for (const x of (await alleBloecke()).liste) if (x.spiel === w.spiel && x.pfad !== w.pfad && x.block.freigabe) await gameWrite(x.pfad, { ...x.block, freigabe: null }, x.sha);
+/** art: nur die Decks dieser Spielart (Erklärfilm je Spielart), sonst alle Decks. */
+async function spielFreigabenWeg(w, art = null) {
+  if (!art || spielart(w) === art) await schreibeBlock(w, (b) => { b.freigabe = null; });
+  for (const x of (await alleBloecke()).liste) if (x.spiel === w.spiel && x.pfad !== w.pfad && x.block.freigabe && (!art || (await deckArt(x.block, x.spiel)) === art)) await gameWrite(x.pfad, { ...x.block, freigabe: null }, x.sha);
   await etikett(w.spiel);
 }
 /**
@@ -555,27 +620,34 @@ async function imOrdner(spiel) {
  * Sonst schlägt der Ordner vor dem alten Vorschlag aus der Fragensammlung.
  */
 export function rundenDatei(w, k) {
-  const m = w.spielInfo[k], o = w.imOrdner?.[k];
+  const m = w.spielInfo[k], o = w.imOrdner?.[k], g = w.spielInfo.gewaehlt?.[k];
+  // Martin hat gerade eine andere Datei gewählt: sie geht vor, auch wenn im Ordner noch die bisherige liegt
+  if (!m && g) return { path: g, name: g.split("/").pop(), bestaetigt: false };
   if (m && (!o || o === m.datei.normalize("NFC"))) return { path: `${NEU}/${w.spiel}/${m.datei}`, name: m.datei, bestaetigt: true, sha: m.sha256 || m.bestaetigt || "" };
   if (o) return { path: `${NEU}/${w.spiel}/${o}`, name: o, bestaetigt: false, imOrdner: true };
-  const v = w.spielInfo.vorschlag?.[k]; return v ? { path: v, name: v.split("/").pop(), bestaetigt: false } : null;
+  const v = w.spielInfo.vorschlag?.[k]; if (v) return { path: v, name: v.split("/").pop(), bestaetigt: false };
+  if (artVonKey(k)) { const d = rundenDatei(w, "erklaerfilm"); if (d && passtZuArt(w.spielInfo, d.path, k)) return { ...d, bestaetigt: false }; }
+  return null;
 }
 export async function bestaetigeRunde(w, k, path) {
   if (!(k === "titelbild" ? ROLLE_ART.bild : ROLLE_ART.clip).test(path)) throw new Error(`Diese Datei passt nicht als ${RUNDE[k]}.`);
   const datei = RUNDE[k] + endung(path), alt = w.spielInfo[k];
   // Liegt die Datei schon an ihrem Platz im SQUIZZZzZ-Ordner, wird nichts kopiert
   const sha = path.normalize("NFC") === `${NEU}/${w.spiel}/${datei}`.normalize("NFC") ? (await mediaHash(path)).sha : await uebernimmDatei(path, `${w.spiel}/${datei}`);
-  if (alt && alt.sha256 !== sha) await spielFreigabenWeg(w);
-  await schreibeSpiel(w, (s) => { s[k] = { datei, original: path, sha256: sha, bestaetigt: jetzt() }; });
+  if (alt && alt.sha256 !== sha) await spielFreigabenWeg(w, artVonKey(k));
+  await schreibeSpiel(w, (s) => { s[k] = { datei, original: path, sha256: sha, bestaetigt: jetzt() }; if (s.gewaehlt) delete s.gewaehlt[k]; });
 }
-export async function andereRundenDatei(w, k, path) { await spielFreigabenWeg(w); await schreibeSpiel(w, (s) => { s[k] = null; s.vorschlag = { ...s.vorschlag, [k]: path }; }); }
+export async function andereRundenDatei(w, k, path) { await spielFreigabenWeg(w, artVonKey(k)); await schreibeSpiel(w, (s) => { s[k] = null; s.vorschlag = { ...s.vorschlag, [k]: path }; s.gewaehlt = { ...s.gewaehlt, [k]: path }; }); }
 /**
  * Spielerklärung (Seite „SQUIZZZzZ“, Martin 14.12.2026): Kurzbeschreibung, So wird gespielt, Ablauf am Abend, Für die Bühne
  * aus der Spiel-Note. Martin gibt sie einmal je SQUIZZZzZ frei; ändert sich der Text, gilt sie wieder als offen.
  */
 export const erklaerungStand = (g) => (g ? JSON.stringify([g.kurz, g.gespielt, g.ablauf, g.buehne].map((x) => String(x || "").replace(/\s+/g, " ").trim())) : "");
-export const erklaerungFrei = (w, stand) => !!w.spielInfo?.erklaerung && (stand == null || w.spielInfo.erklaerung.stand === stand);
-export async function gibErklaerungFrei(w, stand) { await schreibeSpiel(w, (s) => { s.erklaerung = { am: jetzt(), von: "Martin", stand: stand ?? "" }; }); }
+// Mit Erklärfilmen je Spielart gibt Martin auch den Text je Spielart frei (erklaerungJe); eine ältere Freigabe gilt, wenn der Text derselbe ist.
+const artText = (w) => (w.spielInfo?.filmJe ? spielart(w) : null);
+export const erklaerungVon = (info, art, stand) => [art && info?.filmJe ? info.erklaerungJe?.[art] : null, info?.erklaerung].find((e) => e && (stand == null || e.stand === stand)) || null;
+export const erklaerungFrei = (w, stand) => !!erklaerungVon(w.spielInfo, spielart(w), stand);
+export async function gibErklaerungFrei(w, stand) { const e = { am: jetzt(), von: "Martin", stand: stand ?? "" }, art = artText(w); await schreibeSpiel(w, (s) => { if (art) s.erklaerungJe = { ...s.erklaerungJe, [art]: e }; else s.erklaerung = e; }); }
 export async function setzeTasche(w, t) { const v = String(t ?? "").trim() || null; if (!v) await spielFreigabenWeg(w); await schreibeSpiel(w, (s) => { s.tasche = v; }); }
 
 // ---------- Freigeben ----------
@@ -596,7 +668,7 @@ export function offenBlock(w, stand) {
   if (!w.block.fragen.length) o.push("noch keine Fragen");
   const n = w.block.fragen.filter((nr) => !frei(w.fragen.get(nr).f, w)).length;
   if (n) o.push(n === 1 ? "eine Frage ist noch nicht freigegeben" : `${n} Fragen sind noch nicht freigegeben`);
-  for (const k of ["titelbild", "erklaerfilm"]) if (!w.spielInfo[k]) o.push(`${RUNDE[k]} noch nicht bestätigt`);
+  for (const k of ["titelbild", filmKey(w)]) if (!w.spielInfo[k]) o.push(`${RUNDE[k]} noch nicht bestätigt`);
   if (!w.spielInfo.tasche) o.push("Tasche fehlt");
   if (!erklaerungFrei(w, stand)) o.push("Spielerklärung noch nicht freigegeben");
   return o;
@@ -640,6 +712,7 @@ export async function stimmeNote(spiel) {
   const decks = await Promise.all(bloecke.map(async (x) => {
     const fr = await Promise.all(x.block.fragen.map((nr) => gameRead(fragePfad(spiel, nr)).then((q) => q?.data, () => null)));
     return { datei: x.block.quelle?.datei ? x.block.quelle.datei.split("/").pop() : null, deck: x.block.name, frei: !!x.block.freigabe, am: x.block.freigabe?.am, fragen: x.block.fragen.length,
+      mechanik: SPIELARTEN[artZu(fr[0]?.art)] || "",
       treffer: fr.map((f, i) => (N.istDuerrenmatt(f) ? i + 1 : 0)).filter(Boolean),
       // Clips und Auflösungsbilder je Deck (bestätigt oder vorgeschlagen), für die Spalten „Clips“ und „Auflösung“
       clips: zaehle(x.block, fr, "clip"), aufl: zaehle(x.block, fr, "aufloesung") };

@@ -17,7 +17,7 @@ const FR = [
 ];
 for (const f of FR) schreib(`${SP}/_App/Fragen/${f.nummer}.json`, f);
 schreib(DECK, { format: 1, name: 'Deck 1', squizzzzz: SP, fragen: FR.map((f) => f.nummer), filme: [], quelle: null, vorschlag: {}, bedarf: {}, filmVorschlag: {}, filmFuer: null, moderation: { anmoderation: '', regeln: '', abmoderation: '' }, arthur: null, freigabe: null });
-schreib(`${SP}/_App/squizzzzz.json`, { format: 1, name: SP, steckbrief: null, titelbild: { datei: 'Titelbild.png', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' }, erklaerfilm: { datei: 'Erklärfilm.mp4', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' } });
+schreib(`${SP}/_App/squizzzzz.json`, { format: 1, name: SP, steckbrief: null, titelbild: { datei: 'Titelbild.png', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' }, filmJe: true, erklaerfilm: { datei: 'Erklärfilm.mp4', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' }, erklaerfilm_buzzin: { datei: 'Erklärfilm Buzzin.mp4', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' }, erklaerfilm_keypad: { datei: 'Erklärfilm Keypad.mp4', original: '', sha256: '', bestaetigt: '2026-12-07T10:00:00.000Z' } });
 // Titelbild: eine kleine PNG-Datei (8×8 orange), wie sie der Fragenmanager ablegt
 fs.writeFileSync(path.join(NEU, SP, 'Titelbild.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP438eAFWEXHbQSAAfRY0FEGaCvAAAAAElFTkSuQmCC', 'base64'));
 fs.writeFileSync((fs.mkdirSync(path.join(NEU, SP, 'Medien'), { recursive: true }), path.join(NEU, SP, 'Medien', 'F0004 Bild.png')), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP438eAFWEXHbQSAAfRY0FEGaCvAAAAAElFTkSuQmCC', 'base64'));
@@ -217,11 +217,11 @@ function pngBuehne(w, h) {
   ok('Nach Start the Show: Pult springt selbst weiter', (await db()).private.stand.bi === 2 && (await db()).private.stand.phase === 'intro' && !(await db()).public.willkommen, JSON.stringify((await db()).private.stand));
   // Rundentitel: Lissis Erklärfilm startet sofort; danach bleibt das Pult beim Titel (Nachfragen), „Nochmal“ spielt ihn erneut
   { const ef = M.technik.filme.filter((f) => f.pfad).pop();
-    ok('Rundentitel: Erklärfilm startet', ef && ef.pfad.endsWith(SP + '/Erklärfilm.mp4'), JSON.stringify(M.technik.filme));
+    ok('Rundentitel: Erklärfilm startet', ef && ef.pfad.endsWith(SP + '/Erklärfilm Keypad.mp4'), JSON.stringify(M.technik.filme));
     await pult.evaluate((id) => { dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'laeuft', id } })); dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })); }, ef.id); await pult.waitForTimeout(400);
     ok('Nach dem Erklärfilm: Pult bleibt beim Rundentitel, Nochmal da', (await db()).private.stand.phase === 'intro' && (await text()).includes('Nachfragen klären') && (await pult.locator('[data-a=fnochmal]').count()) === 1, await text());
     M.technik.filme = []; await klick('[data-a=fnochmal]'); await pult.waitForTimeout(300);
-    ok('Erklärfilm nochmal', (await db()).private.stand.phase === 'intro' && M.technik.filme.filter((f) => f.pfad && f.pfad.endsWith('Erklärfilm.mp4')).length === 1, JSON.stringify(M.technik.filme));
+    ok('Erklärfilm nochmal', (await db()).private.stand.phase === 'intro' && M.technik.filme.filter((f) => f.pfad && f.pfad.endsWith('Erklärfilm Keypad.mp4')).length === 1, JSON.stringify(M.technik.filme));
     M.technik.filme = []; }
   ok('Handys zurück aus der Begrüßung', await handys.Anna.waitForFunction(() => !document.querySelector('.willkseite'), null, { timeout: 8000 }).then(() => true, () => false));
   ok('Runde Intro', (await text()).includes('Runde: ' + SP));
@@ -230,7 +230,7 @@ function pngBuehne(w, h) {
   // Versehentlich gestartet: Runde abbrechen führt zurück in den Block davor, danach startet sie normal
   await klick('[data-a=abbrechen]'); const ab = (await db()).private.stand;
   ok('Runde abbrechen', ab.bi === 1 && (await db()).public.phase === 'foyer' && (await text()).includes('Start the Show'), JSON.stringify(ab));
-  await weiter(); { const st = (await db()).private.stand; ok('Runde wieder gestartet', st.phase === 'intro' && st.bi === 2 && M.technik.filme.filter((f) => f.pfad).length === 1 && M.technik.filme.find((f) => f.pfad).pfad.endsWith('Erklärfilm.mp4'), JSON.stringify({ st, filme: M.technik.filme })); }
+  await weiter(); { const st = (await db()).private.stand; ok('Runde wieder gestartet', st.phase === 'intro' && st.bi === 2 && M.technik.filme.filter((f) => f.pfad).length === 1 && M.technik.filme.find((f) => f.pfad).pfad.endsWith('Erklärfilm Keypad.mp4'), JSON.stringify({ st, filme: M.technik.filme })); }
   // F1 Multiple Choice: Anna und Ben richtig (B), Carla falsch, Dora antwortet nicht
   // Rundenstart: „Jetzt kommt …“ auf der Leinwand (bleibt stehen) und der Jingle; erst WEITER startet Frage 1
   M.technik.toene = []; await weiter(); await pult.waitForTimeout(300);

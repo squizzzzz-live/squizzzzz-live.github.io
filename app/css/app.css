@@ -335,7 +335,7 @@ aside dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minma
 .fm .fzeile.aus { opacity: .55; }
 .fm .fzeile .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .fm .ftxt { min-width: 0; overflow-wrap: anywhere; }
-.fm .spr .fzeile { grid-template-columns: 28px 96px minmax(0, 1fr); } .fm .spr .fzeile .btns { grid-column: 2 / -1; justify-content: flex-start; }
+.fm .spr .fzeile { grid-template-columns: 28px 100px minmax(0, 1fr); } .fm .spr .fzeile b { white-space: normal; line-height: 1.25; } .fm .spr .fzeile .btns { grid-column: 2 / -1; justify-content: flex-start; }
 .fm .unter { padding: 0 0 6px 40px; }
 .fm .chip.an { background: var(--o); color: var(--bg); }
 .fm .mark.no2 { background: transparent; border: 2px solid rgba(255,255,255,.3); color: var(--m); }

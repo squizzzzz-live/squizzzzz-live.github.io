@@ -1,8 +1,8 @@
 // Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_App/Abende“.
-import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612142327";
-import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612142327";
-import { alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612142327";
-import { NEU } from "./ordner.js?v=202612142327";
+import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612272244";
+import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612272244";
+import { SPIELARTEN, deckArt, filmKeyFuer, alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612272244";
+import { NEU } from "./ordner.js?v=202612272244";
 
 export const FORMAT = 1;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;
@@ -77,16 +77,21 @@ export function minuten(g, fragen) {
 export async function katalog() {
   const r = await mac("sqNotes"), { games, errors } = parseGames(r.notes), { liste } = await alleBloecke();
   const weg = (await ausgeblendet()).map(nfc);
+  // Spielart je Deck und der Stand der Erklärfilme (Martin, 27.12.2026: je Spielart ein eigener Film)
+  const artVon = new Map(), infoVon = new Map();
+  for (const x of liste) { artVon.set(x.pfad, await deckArt(x.block, x.spiel).catch(() => null)); if (!infoVon.has(x.spiel)) infoVon.set(x.spiel, await stand(x.spiel).catch(() => null)); }
+  const film = (x) => { const k = filmKeyFuer(infoVon.get(x.spiel), artVon.get(x.pfad)); return { je: k !== "erklaerfilm", ok: !!infoVon.get(x.spiel)?.[k] }; };
+  const mechVon = (x) => SPIELARTEN[artVon.get(x.pfad)] || "";
   const spiele = games.map((g) => {
     const meine = liste.filter((x) => nfc(x.block.squizzzzz) === nfc(sichererName(g.name)) || (g.ordner && x.block.quelle && nfc(x.block.quelle.datei).startsWith(nfc(g.ordner) + "/"))), benutzt = new Set();
     const decks = g.decks.filter((d) => d.datei && !weg.some((q) => g.ordner && q.startsWith(nfc(g.ordner) + "/") && q.split("/").pop() === nfc(d.datei))).map((d) => {
       // Decks aus der App stehen in der Note mit Datei „App“ (seit 14.12.2026): Zuordnung über den Decknamen
       const b = meine.find((x) => (x.block.quelle && nfc(x.block.quelle.datei).split("/").pop() === nfc(d.datei)) || (!x.block.quelle && d.datei === "App" && nfc(x.block.name) === nfc(d.deck))); if (b) benutzt.add(b.pfad);
-      const fragen = b ? b.block.fragen.length : d.fragen || 0, mech = d.mechanik || g.mechanik[0] || "";
-      return { key: "d:" + d.nr, nr: d.nr, label: deckLabel(g, d) || "Deck " + d.nr, datei: d.datei, block: b?.pfad || null, frei: !!b?.block.freigabe, fragen, mech, arten: d.fragearten || "", dur: minuten(g, fragen) };
+      const fragen = b ? b.block.fragen.length : d.fragen || 0, mech = (b && mechVon(b)) || d.mechanik || g.mechanik[0] || "";
+      return { key: "d:" + d.nr, nr: d.nr, label: deckLabel(g, d) || "Deck " + d.nr, datei: d.datei, block: b?.pfad || null, frei: !!b?.block.freigabe, fragen, mech, arten: d.fragearten || "", dur: minuten(g, fragen), film: b ? film(b) : null };
     });
-    for (const x of meine) if (!benutzt.has(x.pfad)) decks.push({ key: "b:" + x.pfad, nr: "", label: x.block.name, datei: null, block: x.pfad, frei: !!x.block.freigabe, fragen: x.block.fragen.length, mech: g.mechanik[0] || "", arten: "", dur: minuten(g, x.block.fragen.length) });
-    return { id: g.id, name: g.name, mech: g.mechanik, medien: g.medien, dauer: g.dauer, ok: g.geprueft, tasche: g.tasche, taschenInfo: g.taschenInfo, erklaerfilm: g.erklaerfilm, decks };
+    for (const x of meine) if (!benutzt.has(x.pfad)) decks.push({ key: "b:" + x.pfad, nr: "", label: x.block.name, datei: null, block: x.pfad, frei: !!x.block.freigabe, fragen: x.block.fragen.length, mech: mechVon(x) || g.mechanik[0] || "", arten: "", dur: minuten(g, x.block.fragen.length), film: film(x) });
+    return { id: g.id, name: g.name, mech: [...new Set([...g.mechanik, ...decks.map((d) => d.mech)])].filter(Boolean), medien: g.medien, dauer: g.dauer, ok: g.geprueft, tasche: g.tasche, taschenInfo: g.taschenInfo, erklaerfilm: g.erklaerfilm, decks };
   });
   // SQUIZZZzZe, die es nur in der App gibt (noch ohne Steckbrief)
   const bekannt = new Set(games.map((g) => nfc(sichererName(g.name))));
@@ -96,7 +101,7 @@ export async function katalog() {
     const st = await stand(o).catch(() => null), arten = [...new Set(meine.flatMap((x) => x.block.entwurf?.arten || []))];
     const mech = [...new Set(arten.map((a) => (a === "buzzin" ? "Buzzin" : a === "nearest" ? "Nearest Wins" : "Keypad")))], g = { dauer: "", decks: [] };
     spiele.push({ id: "X:" + o, name: st?.name || o, mech, medien: "keine", dauer: "", ok: false, tasche: st?.tasche || null, taschenInfo: null, erklaerfilm: st?.erklaerfilm ? st.erklaerfilm.datei : "",
-      decks: meine.map((x) => ({ key: "b:" + x.pfad, nr: "", label: x.block.name, datei: null, block: x.pfad, frei: !!x.block.freigabe, fragen: x.block.fragen.length, mech: mech[0] || "", arten: "", dur: Math.max(5, x.block.fragen.length) })) });
+      decks: meine.map((x) => ({ key: "b:" + x.pfad, nr: "", label: x.block.name, datei: null, block: x.pfad, frei: !!x.block.freigabe, fragen: x.block.fragen.length, mech: mechVon(x) || mech[0] || "", arten: "", dur: Math.max(5, x.block.fragen.length), film: film(x) })) });
   }
   return { spiele, pending: r.pending || [], fehler: errors };
 }
@@ -117,13 +122,15 @@ export function warnung(b, kat, da) {
   const { g, d } = deckVon(kat, b);
   if (!g) return "SQUIZZZzZ nicht gefunden"; if (!d) return "Deck nicht gefunden";
   if (!d.block) return "im Fragenmanager prüfen"; if (!d.frei) return "noch nicht freigegeben";
+  if (b.erklaerfilm) return da && !da.has(b.erklaerfilm) ? "Erklärfilm nicht gefunden" : "";
+  if (d.film && !d.film.ok) return `Erklärfilm${d.film.je ? " " + d.mech : ""} fehlt`;
   return "";
 }
 
 /** Welche Filme gibt es wirklich? */
 export async function vorhandeneFilme(blocks) {
   const da = new Set(), dirs = new Map();
-  for (const b of blocks) if (b.type === "film" && b.datei) { const t = b.datei.split("/"), n = t.pop(), dir = t.join("/"); if (!dirs.has(dir)) dirs.set(dir, await listDir(dir).catch(() => [])); if (dirs.get(dir).some((f) => !f.dir && nfc(f.name) === nfc(n))) da.add(b.datei); }
+  for (const b of blocks) for (const datei of [b.type === "film" ? b.datei : b.type === "runde" ? b.erklaerfilm : null].filter(Boolean)) { const t = datei.split("/"), n = t.pop(), dir = t.join("/"); if (!dirs.has(dir)) dirs.set(dir, await listDir(dir).catch(() => [])); if (dirs.get(dir).some((f) => !f.dir && nfc(f.name) === nfc(n))) da.add(datei); }
   return da;
 }
 

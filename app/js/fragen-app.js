@@ -1,14 +1,14 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612142327";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612142327";
-import { kopf } from "./kopf.js?v=202612142327";
-import { findeRunden } from "./fragen-ablage.js?v=202612142327";
-import { leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612142327";
-import { setzeOrdner, NEU } from "./ordner.js?v=202612142327";
-import * as N from "./notes-werk.js?v=202612142327";
-import { waehleDatei } from "./dateiwahl.js?v=202612142327";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612142327";
-import * as W from "./fragen-werk.js?v=202612142327";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612272244";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612272244";
+import { kopf } from "./kopf.js?v=202612272244";
+import { findeRunden } from "./fragen-ablage.js?v=202612272244";
+import { anfangsbuchstabe, einBuchstabe, leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612272244";
+import { setzeOrdner, NEU } from "./ordner.js?v=202612272244";
+import * as N from "./notes-werk.js?v=202612272244";
+import { waehleDatei } from "./dateiwahl.js?v=202612272244";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612272244";
+import * as W from "./fragen-werk.js?v=202612272244";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -45,13 +45,28 @@ async function ladeStart() {
   if (!info.rootFound) throw new Error("Der Ordner SQUIZZZzZ auf dem Schreibtisch wurde nicht gefunden.");
   await ladeNotes();
   const { liste, fehler } = await W.alleBloecke();
-  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurDirekt = !!info.arthurDirekt; s.kannUmbenennen = !!info.umbenennen; s.kannClipBild = !!info.clipBild; s.kannClipStelle = !!info.clipStelle; s.kannArthurFrage = !!info.arthurBilder && !!info.arthurAuto; s.arthurAuto = !!info.arthurAuto; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
+  s.bloecke = liste; s.korb = info.trash ? await W.papierkorb() : []; s.kannLoeschen = !!info.trash; s.kannArthur = !!info.arthur; s.arthurDirekt = !!info.arthurDirekt; s.kannUmbenennen = !!info.umbenennen; s.kannClipBild = !!info.clipBild; s.kannClipStelle = !!info.clipStelle; s.kannArthurFrage = !!info.arthurBilder && !!info.arthurAuto; s.arthurAuto = !!info.arthurAuto; s.kannFilmJe = !!info.filmJe; if (fehler.length) s.fehler = "Nicht lesbar: " + fehler.map((f) => `${f.pfad} (${f.grund})`).join(", ");
 }
 /** Spiel-Notes (Steckbriefe) frisch lesen: Taschen, Spielerklärung. */
 async function ladeNotes() {
   s.notes = (await mac("sqNotes").catch(() => ({ notes: [] }))).notes || [];
   s.spiele = parseGames(s.notes).games; s.taschen = taschen(s.spiele);
+  if (s.werk || s.neu) await bestimmeArten();
 }
+/** Spielarten dieses SQUIZZZzZes (Note und Decks in der App). Mehr als eine: Erklärfilm und Text je Spielart (Martin, 27.12.2026). */
+async function bestimmeArten() {
+  const da = await W.spielarten(s.werk ? s.werk.spiel : W.sichererName(s.neu.a.spiel));
+  for (const [k, n] of Object.entries(W.SPIELARTEN)) if (spielG()?.mechanik.includes(n)) da.add(k);
+  if (jetztArt()) da.add(jetztArt());
+  s.arten = Object.keys(W.SPIELARTEN).filter((k) => da.has(k));
+  if (s.werk && s.arten.length > 1) await W.setzeFilmJe(s.werk);
+}
+const jetztArt = () => (s.werk ? W.spielart(s.werk) : W.artZu(s.neu?.runde.fragen[0]?.frage.art));
+/** Gibt es Erklärfilm und Text je Spielart? */
+const jeArt = () => !!jetztArt() && (s.werk ? !!s.werk.spielInfo.filmJe : !!s.neu?.fest?.filmJe || (s.arten || []).length > 1);
+/** Der Erklärfilm, der zum Deck gehört, und alle Zeilen auf der Seite „SQUIZZZzZ“ (der eigene zuerst). */
+const filmKey = () => (jeArt() ? "erklaerfilm_" + jetztArt() : "erklaerfilm");
+const filmKeys = () => (jeArt() ? [filmKey(), ...(s.arten || []).filter((a) => a !== jetztArt()).map((a) => "erklaerfilm_" + a)] : ["erklaerfilm"]);
 async function ladeAuswahl() {
   const [{ dateien, fehler }, notes] = [await findeRunden((n) => { const el = document.getElementById("busy"); if (el) el.textContent = `Suche Rundendateien … ${n}`; }), await mac("sqNotes").catch(() => ({ notes: [] }))];
   const spiele = parseGames(notes.notes).games, nfc = (x) => x.normalize("NFC");
@@ -81,17 +96,16 @@ async function oeffneWerk(pfad, schritt) {
   const entwurf = s.werk.block.entwurf;
   Object.assign(s, { pick: null, fenster: null, gross: null, fragOffen: false, tEdit: null, tascheEdit: false, altBild: null });
   Object.assign(s, { folge: false, zuvor: null, ansicht: "werk", flow: entwurf ? "neu" : "pruefen", schritt: schritt || (s.werk.block.freigabe ? "release" : entwurf ? entwurf.schritt : "check"), nr: erste || null, rolle: null, edit: null, neu: null, idee: null });
+  if (s.notes) await bestimmeArten(); else await ladeNotes();
   // Ist auf der Seite „SQUIZZZzZ“ noch etwas offen (Spielerklärung, Erklärfilm, Titelbild, Tasche), dort anfangen, wenn das Deck schon weiter ist
   if (!schritt && !s.werk.block.freigabe) {
-    if (!s.notes) await ladeNotes();
     const F = folge(), iS = F.findIndex(([k]) => k === "spiel"), iJ = F.findIndex(([k]) => k === s.schritt);
     if (iS >= 0 && iJ > iS && spielOffen()) { s.schritt = "spiel"; if (s.flow === "neu") await gehe("spiel"); }
   }
-  if (s.schritt === "spiel" && !s.notes) await ladeNotes();
   if (s.schritt === "bauen") await oeffneEdit();
 }
 /** Auf der Seite „SQUIZZZzZ“ fehlt noch etwas. */
-const spielOffen = () => !erklFrei() || ["erklaerfilm", "titelbild"].some((k) => !rundeInfo(k)?.bestaetigt) || !tascheNr();
+const spielOffen = () => !erklFrei() || [filmKey(), "titelbild"].some((k) => !rundeInfo(k)?.bestaetigt) || !tascheNr();
 const frage = () => s.werk.fragen.get(s.nr).f;
 
 // ---------- Zeichnen ----------
@@ -135,7 +149,7 @@ function home(oben) {
 
 function werk(oben) {
   const F = folge(), i = F.findIndex(([k]) => k === s.schritt), wer = s.werk ? [s.werk.spielInfo.name, s.werk.block.name] : s.neu ? [s.neu.a.spiel, s.neu.name] : null;
-  const T = s.folge && ["check", "bauen"].includes(s.schritt) ? ["Reihenfolge der Fragen", "Mischen, ziehen oder beides. Die Nummern der Fragen und ihre Freigabe bleiben."] : { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], spiel: ["Das SQUIZZZzZ", "Kommt bei jedem Deck zuerst. Spielerklärung, Erklärfilm, Titelbild und Tasche gelten für alle Decks."], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Arthur prüft Lösungen, Schreibweisen und Fakten. Ändern und freigeben bleibt bei Dir. Du kannst den Schritt auch überspringen."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
+  const T = s.folge && ["check", "bauen"].includes(s.schritt) ? ["Reihenfolge der Fragen", "Mischen, ziehen oder beides. Die Nummern der Fragen und ihre Freigabe bleiben."] : { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], spiel: ["Das SQUIZZZzZ", "Kommt bei jedem Deck zuerst. " + (jeArt() ? "Titelbild und Tasche gelten für alle Decks, Spielerklärung und Erklärfilm je Spielart." : "Spielerklärung, Erklärfilm, Titelbild und Tasche gelten für alle Decks.")], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Arthur prüft Lösungen, Schreibweisen und Fakten. Ändern und freigeben bleibt bei Dir. Du kannst den Schritt auch überspringen."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
   // Springen (Martin, 14.12.2026): jeder Schritt außer „Deck wählen“, solange das Deck schon da ist; vor dem Übernehmen nur zurück
   const springbar = (k, key) => key !== "pick" && key !== s.schritt && !s.folge && (s.werk ? !(key === "idee" && !s.werk.block.entwurf) : s.neu ? k < i : false);
   const schritte = `<nav class="steps" aria-label="Schritte">${F.map(([key, n], k) => springbar(k, key) ? `<button type="button" class="${k < i ? "past" : ""}" data-a="springe" data-v="${key}" title="Zu „${n}“ springen">${n}</button>` : `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
@@ -202,23 +216,27 @@ function spielG() {
   return (s.spiele || []).find((g) => (id ? g.id === id : norm(g.name) === norm(name || ""))) || s.neu?.a.g || null;
 }
 const spielName = () => (s.werk ? s.werk.spielInfo?.name || s.werk.spiel : s.neu?.a.spiel || "");
-const aktStand = () => W.erklaerungStand(spielG());
-function erklFrei() { const st = aktStand(); if (s.werk) return W.erklaerungFrei(s.werk, st); const n = s.neu; return !!n && (n.erklaerung === st || n.fest?.erklaerung?.stand === st); }
-const erklAm = () => (s.werk ? s.werk.spielInfo.erklaerung?.am : s.neu?.erklaerung ? null : s.neu?.fest?.erklaerung?.am);
+/** Die Spiel-Note, bei mehreren Spielarten nur mit dem Text zur Spielart dieses Decks. */
+const teilG = () => { const g = spielG(), n = W.SPIELARTEN[jetztArt()]; return g && jeArt() ? { ...g, gespielt: N.nurSpielart(g.gespielt, n), ablauf: N.nurSpielart(g.ablauf, n) } : g; };
+const aktStand = () => W.erklaerungStand(teilG());
+function erklFrei() { const st = aktStand(); if (s.werk) return W.erklaerungFrei(s.werk, st); const n = s.neu; return !!n && (n.erklaerung === st || !!W.erklaerungVon(n.fest, jetztArt(), st)); }
+const erklAm = () => (s.neu?.erklaerung ? null : W.erklaerungVon(s.werk ? s.werk.spielInfo : s.neu?.fest, jetztArt(), aktStand())?.am);
 /** Titelbild bzw. Erklärfilm: im Werk aus dem Ordner, vor dem Übernehmen aus Martins Wahl, dem Stand oder der Note. */
 function rundeInfo(k) {
   if (s.werk) return W.rundenDatei(s.werk, k);
   const n = s.neu, wahl = n.runde?.[k], fest = n.fest?.[k];
   if (wahl) return { path: wahl.path, name: wahl.path.split("/").pop(), bestaetigt: !!wahl.ok, spaeter: true };
   if (fest) return { path: `${NEU}/${W.sichererName(n.a.spiel)}/${fest.datei}`, name: fest.datei, bestaetigt: true };
-  const p = n.fest?.vorschlag?.[k] || n.a.g?.[k]; return p ? { path: p, name: p.split("/").pop(), bestaetigt: false } : null;
+  const p = n.fest?.vorschlag?.[k] || n.a.g?.[k]; if (p) return { path: p, name: p.split("/").pop(), bestaetigt: false };
+  if (k.startsWith("erklaerfilm_")) { const d = rundeInfo("erklaerfilm"); if (d && W.passtZuArt(n.fest, d.path, k)) return { ...d, bestaetigt: false }; }
+  return null;
 }
 function rundeZeile(k) {
-  const d = rundeInfo(k), film = k === "erklaerfilm";
-  const text = !d ? `<span class="warn">fehlt</span>` : d.bestaetigt ? `<span class="muted">${d.spaeter ? "wird beim Übernehmen bestätigt" : "bestätigt"} · ${esc(d.name)}</span>` : `<span class="warn">gefunden, noch nicht bestätigt</span> <span class="muted small">· ${esc(d.name)}</span>`;
+  const d = rundeInfo(k), film = k !== "titelbild", fremd = film && k !== filmKey();
+  const text = !d ? `<span class="${fremd ? "muted" : "warn"}">fehlt${fremd ? " noch, dieses Deck braucht ihn nicht" : ""}</span>` : d.bestaetigt ? `<span class="muted">${d.spaeter ? "wird beim Übernehmen bestätigt" : "bestätigt"} · ${esc(d.name)}</span>` : `<span class="warn">gefunden, noch nicht bestätigt</span> <span class="muted small">· ${esc(d.name)}</span>`;
   const ansehen = d ? `<button type="button" class="chip" data-a="fenster" data-v="${k}" aria-label="${W.RUNDE[k]} ansehen" title="Ansehen">${film ? "▶" : "🖼"}</button>` : "";
-  const tun = !d ? `<button type="button" class="chip an" data-a="rundewahl" data-v="${k}">Zuordnen</button>` : !d.bestaetigt ? `<button type="button" class="chip an" data-a="fenster" data-v="${k}">Bestätigen</button><button type="button" class="chip" data-a="rundewahl" data-v="${k}">Andere Datei</button>` : `<button type="button" class="chip" data-a="rundewahl" data-v="${k}">Ändern</button>`;
-  return `<div class="fzeile"><span class="mark ${d?.bestaetigt ? "ok" : ""}">${d?.bestaetigt ? "✓" : "!"}</span><b>${W.RUNDE[k]}</b><span class="ftxt">${text}</span><span class="btns">${ansehen}${tun}</span></div>`;
+  const tun = !d ? `<button type="button" class="chip ${fremd ? "" : "an"}" data-a="rundewahl" data-v="${k}">Zuordnen</button>` : !d.bestaetigt ? `<button type="button" class="chip an" data-a="fenster" data-v="${k}">Bestätigen</button><button type="button" class="chip" data-a="rundewahl" data-v="${k}">Andere Datei</button>` : `<button type="button" class="chip" data-a="rundewahl" data-v="${k}">Ändern</button>`;
+  return `<div class="fzeile"><span class="mark ${d?.bestaetigt ? "ok" : fremd ? "no2" : ""}">${d?.bestaetigt ? "✓" : fremd ? "–" : "!"}</span><b>${W.RUNDE[k]}</b><span class="ftxt">${text}</span><span class="btns">${ansehen}${tun}</span></div>`;
 }
 const tascheNr = () => (s.werk ? s.werk.spielInfo.tasche : s.neu.tasche !== undefined ? s.neu.tasche : s.neu.fest ? s.neu.fest.tasche : s.neu.a.g?.tasche);
 function tascheZeile() {
@@ -243,7 +261,7 @@ function fenster() {
   return `<div class="fenster" role="dialog" aria-modal="true" aria-label="${W.RUNDE[k]}"><div class="fkarte"><div class="fkopf"><b>${W.RUNDE[k]} · ${esc(spielName())}</b><span class="sp"></span><button type="button" class="xzu" data-a="fensterzu" aria-label="Schließen" autofocus>✕</button></div><div class="fbuehne">${el}</div><span class="warn mfehl"></span><div class="row">${ok}<button type="button" class="quiet rim" data-a="rundewahl" data-v="${k}">Andere Datei wählen</button></div></div></div>`;
 }
 function spielTeil() {
-  const g = spielG(), frei = erklFrei(), deck = s.werk ? s.werk.block.name : s.neu.name;
+  const g = teilG(), frei = erklFrei(), deck = s.werk ? s.werk.block.name : s.neu.name;
   const pille = frei ? `<span class="pille an">✓ Spielerklärung freigegeben</span>` : `<button type="button" class="pille" data-a="erklfrei">Spielerklärung noch nicht freigegeben</button>`;
   const kopf = `<div class="spkopf"><span class="kind">${esc([g?.id, "SQUIZZZzZ", `jetzt: Deck „${deck}“`].filter(Boolean).join(" · "))}</span><span class="sp"></span>${pille}</div>`;
   if (s.tEdit) {
@@ -255,7 +273,7 @@ function spielTeil() {
   const box = (lab, text) => `<section class="box"><span class="lab2">${lab}</span>${text ? `<div class="md">${md(text)}</div>` : `<span class="muted">Steht noch nicht in der Spiel-Note.</span>`}</section>`;
   return `${kopf}${g ? `<p class="kurz">${inline(g.kurz) || `<span class="muted">Noch keine Kurzbeschreibung in der Spiel-Note.</span>`}</p>` : `<div class="note">Zu diesem SQUIZZZzZ habe ich keine Spiel-Note gefunden. Die Spielerklärung kannst Du trotzdem freigeben; Erklärfilm, Titelbild und Tasche stehen rechts.</div>`}
     <div class="spgrid"><div class="spl">${box("So wird gespielt", g?.gespielt)}${box("Ablauf am Abend", g?.ablauf)}${box("Für die Bühne", g?.buehne)}</div>
-    <aside class="spr"><section class="box"><span class="lab2">Gilt für alle Decks</span>${rundeZeile("erklaerfilm")}${rundeZeile("titelbild")}${tascheZeile()}</section><section class="box"><span class="lab2">Decks</span>${deckListe()}</section></aside></div>${fenster()}`;
+    <aside class="spr"><section class="box"><span class="lab2">${jeArt() ? "Film, Bild und Tasche" : "Gilt für alle Decks"}</span>${filmKeys().map(rundeZeile).join("")}${rundeZeile("titelbild")}${tascheZeile()}${jeArt() ? `<span class="small muted">Den Erklärfilm gibt es je Spielart. Die Show spielt den, der zum Deck passt: hier ${esc(W.SPIELARTEN[jetztArt()])}.</span>` : ""}</section><section class="box"><span class="lab2">Decks</span>${deckListe()}${s.werk && W.kannBuchstaben(s.werk) ? `<button type="button" class="chip" style="margin-top:10px" data-a="buchstaben">Als Anfangsbuchstaben-Deck kopieren</button>` : ""}</section></aside></div>${fenster()}`;
 }
 
 // ---------- Vollständigkeit (Martin, 14.12.2026): sechs gleichrangige Zeilen, Schalter „Braucht dieses Deck“ ----------
@@ -318,7 +336,7 @@ function filmZeilen() {
 }
 function rundenZeilen() {
   const w = s.werk;
-  const z = ["erklaerfilm", "titelbild"].map((k) => { const d = W.rundenDatei(w, k), da = d?.bestaetigt;
+  const z = [filmKey(), "titelbild"].map((k) => { const d = W.rundenDatei(w, k), da = d?.bestaetigt;
     return zeileM(da, W.RUNDE[k], d ? d.name + (da ? "" : ", noch nicht bestätigt") : "fehlt", `${d ? `<button type="button" class="quiet rim" data-a="zeige" data-v="${k}">Ansehen</button>` : ""}<button type="button" class="quiet rim" data-a="suche" data-v="${k}">${d ? "Andere Datei" : "Zuordnen"}</button>`) + (s.rolle === k ? `<div style="padding:14px 0">${player(d, k)}</div>` : ""); }).join("");
   return `<div>${z}${zeileM(!!w.spielInfo.tasche, "Tasche", tascheText(w.spielInfo.tasche), `<span class="small muted" style="align-self:center">Nr.</span><input class="inp" id="tasche" style="width:90px" aria-label="Nummer der Tasche" value="${esc(w.spielInfo.tasche || "")}"><button type="button" class="quiet rim" data-a="tasche">Speichern</button>`, true)}</div>`;
 }
@@ -480,7 +498,7 @@ function check() {
   const inp = (k, l, extra = "") => `<label class="feld2"><span class="lab2">${l}</span><input class="inp" data-e="${k}" value="${esc(e[k])}" ${extra}></label>`;
   const ta = (k, l, rows) => `<label class="feld2"><span class="lab2">${l}</span><textarea class="inp" rows="${rows}" data-e="${k}">${esc(e[k])}</textarea></label>`;
   const antworten = mitOpt ? `<div class="feld2"><span class="lab2">${mc ? "Antworten, richtige antippen" : "Antworten in der richtigen Reihenfolge"}</span>${e.antworten.map((a, k) => `<span class="row" style="flex-wrap:nowrap"><button type="button" class="chip" data-a="richtig" data-v="${k}" aria-pressed="${mc && e.richtig === k}" ${mc ? "" : "disabled"}>${mc ? String.fromCharCode(65 + k) : k + 1}</button><input class="inp" data-ant="${k}" value="${esc(a)}" aria-label="Antwort ${k + 1}"><button type="button" class="quiet" data-a="antweg" data-v="${k}" aria-label="Antwort ${k + 1} entfernen">✕</button></span>`).join("")}<span><button type="button" class="quiet o" data-a="antneu" ${e.antworten.length >= 6 ? "disabled" : ""}>+ Antwort</button></span></div>` : "";
-  const loes = mitOpt ? "" : `<div class="fgrid"><label class="feld2"><span class="lab2">Lösung, nur im Pult</span><input class="inp gross" data-e="loesung" value="${esc(e.loesung)}"></label>${e.art === "buchstabe" ? inp("buchstabe", "Anfangsbuchstabe") : e.art === "zahl" || e.art === "nearest" ? inp("einheit", "Einheit", 'placeholder="z. B. m, €, Jahre"') : "<span></span>"}</div>`;
+  const loes = mitOpt ? "" : `<div class="fgrid"><label class="feld2"><span class="lab2">Lösung, nur im Pult</span><input class="inp gross" data-e="loesung" value="${esc(e.loesung)}"></label>${e.art === "buchstabe" ? inp("buchstabe", "Anfangsbuchstabe, ohne Artikel", 'maxlength="1"') : e.art === "zahl" || e.art === "nearest" ? inp("einheit", "Einheit", 'placeholder="z. B. m, €, Jahre"') : "<span></span>"}</div>`;
   const geteilt = e.geteilt > 1 ? `<div class="note"><b>Diese Frage steckt in ${e.geteilt} Decks.</b><div class="chips" style="margin-top:10px"><button type="button" class="chip" data-a="wo" data-v="ueberall" aria-pressed="${e.wo === "ueberall"}">Überall ändern</button><button type="button" class="chip" data-a="wo" data-v="hier" aria-pressed="${e.wo === "hier"}">Nur hier</button></div><span class="small muted">${e.wo === "hier" ? "Ändert sich der Inhalt, bekommt die Frage hier eine eigene Nummer und bleibt mit dem Original verknüpft." : "Ändert sich der Inhalt, müssen alle betroffenen Decks neu freigegeben werden."}</span></div>` : "";
   const weiteres = `<details data-d="weiteres"><summary>Weiteres: Frageart, Medien, Moderation, Schlagwörter</summary><div>
     <div class="lab">Frageart<div class="chips">${Object.entries(ART_NAME).map(([k, l]) => `<button type="button" class="chip" data-a="art" data-v="${k}" aria-pressed="${e.art === k}">${l}</button>`).join("")}</div></div>
@@ -608,7 +626,7 @@ function release() {
   }).join("");
   const filme = w.block.filme || [], fOk = filme.filter((m) => W.filmDatei(w, m)?.bestaetigt).length;
   const deck = filme.length ? zeileM(fOk === filme.length, filme.length === 1 ? "Clip des Decks" : "Clips des Decks", `${fOk} von ${filme.length} bestätigt`) : "";
-  const offen = spielOffen(), was = [!erklFrei() && "Spielerklärung", ...["erklaerfilm", "titelbild"].filter((k) => !rundeInfo(k)?.bestaetigt).map((k) => W.RUNDE[k]), !tascheNr() && "Tasche"].filter(Boolean);
+  const offen = spielOffen(), was = [!erklFrei() && "Spielerklärung", ...[filmKey(), "titelbild"].filter((k) => !rundeInfo(k)?.bestaetigt).map((k) => W.RUNDE[k]), !tascheNr() && "Tasche"].filter(Boolean);
   const spiel = zeileM(!offen, "SQUIZZZzZ", offen ? `noch offen: ${was.join(", ")}` : "Spielerklärung, Erklärfilm, Titelbild und Tasche sind geprüft", offen ? `<button type="button" class="quiet rim" data-a="zuspiel">Zur Seite SQUIZZZzZ</button>` : "");
   return `<div>${zeileM(z === n, "Fragen", `${z} von ${n} freigegeben`, `<button type="button" class="quiet rim" data-a="zufragen">Ansehen</button>`)}${zeilen}${deck}</div><div>${spiel}</div><span class="help">${w.block.freigabe ? "Das Deck ist geprüft." : "Mit der Freigabe gilt das Deck als geprüft. Sind alle Decks des SQUIZZZzZes freigegeben, wird sein Ordner grün. Der alte Ordner bleibt, wo er ist."}</span>${modRunde()}`;
 }
@@ -751,10 +769,20 @@ const A = {
       s.hinweis = "In der Spiel-Note gespeichert." + (warFrei && !erklFrei() ? " Bitte die Spielerklärung neu freigeben." : "");
     });
   },
+  // Dasselbe Deck als Keypad-Runde mit Anfangsbuchstaben (Martin, 27.12.2026)
+  buchstaben: () => {
+    const alt = s.werk.block.name, vor = /buzz-?in/i.test(alt) ? alt.replace(/buzz-?in/i, "Anfangsbuchstabe") : `${alt} Anfangsbuchstabe`;
+    const name = prompt(`Name des neuen Decks. „${alt}“ bleibt, wie es ist.`, vor); if (!name?.trim()) return;
+    return tue("Kopiere Fragen und Medien …", async () => {
+      const r = await W.kopiereAlsBuchstaben(s.werk, name), n = s.werk.block.fragen.length; await oeffneWerk(r.pfad); s.bloecke = (await W.alleBloecke()).liste;
+      s.hinweis = `Neues Deck mit ${n} Fragen angelegt. Die Anfangsbuchstaben sind vorgeschlagen, Artikel zählen nicht. Bitte jede Frage prüfen und freigeben.` + (r.ohne.length ? `\nOhne Buchstaben, weil die Lösung mit einer Zahl beginnt: Frage ${r.ohne.join(", ")}.` : "");
+    });
+  },
   fenster: (k) => { s.fenster = k; zeichne(); },
   fensterzu: () => { s.fenster = null; zeichne(); },
   rundeok: (k) => {
     const d = rundeInfo(k); if (!d || !s.gesehen.has("runde:" + k)) return;
+    if (k.startsWith("erklaerfilm_") && !s.kannFilmJe) { s.fenster = null; s.fehler = "Für Erklärfilme je Spielart braucht es die neueste Mac-App. Bitte die App mit ⌘Q beenden und neu öffnen."; return zeichne(); }
     if (!s.werk) { s.neu.runde = { ...s.neu.runde, [k]: { path: d.path, ok: true } }; s.fenster = null; return zeichne(); }
     return tue("Kopiere und vergleiche …", async () => { await W.bestaetigeRunde(s.werk, k, d.path); s.fenster = null; });
   },
@@ -826,7 +854,7 @@ const A = {
   raus: () => { if (confirm("Diese Frage aus dem Deck nehmen? Die Frage selbst bleibt gespeichert.")) tue("Speichere …", async () => { const nrs = s.werk.block.fragen, i = nrs.indexOf(s.nr); await W.herausnehmen(s.werk, s.nr); s.nr = s.werk.block.fragen[Math.min(i, s.werk.block.fragen.length - 1)]; s.rolle = null; s.edit = null; s.pick = null; }); },
   edit: () => tue("Öffne …", oeffneEdit),
   verwerfen: () => { s.edit = null; zeichne(); },
-  wo: (v) => feld(() => { s.edit.wo = v; }), art: (v) => feld(() => { const e = s.edit; if (v !== e.art) { e.art = v; e.richtig = null; if ((v === "multiplechoice" || v === "reihenfolge") && e.antworten.length < 2) e.antworten = [...e.antworten, "", ""].slice(0, 2); } }),
+  wo: (v) => feld(() => { s.edit.wo = v; }), art: (v) => feld(() => { const e = s.edit; if (v !== e.art) { e.art = v; e.richtig = null; if (v === "buchstabe" && !e.buchstabe) e.buchstabe = anfangsbuchstabe(e.loesung) || ""; if ((v === "multiplechoice" || v === "reihenfolge") && e.antworten.length < 2) e.antworten = [...e.antworten, "", ""].slice(0, 2); } }),
   richtig: (k) => feld(() => { s.edit.richtig = +k; }), antneu: () => feld(() => s.edit.antworten.push("")),
   antweg: (k) => feld(() => { const e = s.edit; e.antworten.splice(+k, 1); if (e.richtig === +k) e.richtig = null; else if (e.richtig > +k) e.richtig--; }),
   braucht: (r) => { feld(() => { const b = s.edit.braucht; s.edit.braucht = b.includes(r) ? b.filter((x) => x !== r) : [...b, r]; }); if (s.schritt === "bauen") bau(async () => {}); },
@@ -959,7 +987,7 @@ async function uebernimm() {
   const n = s.neu, g = n.a.g;
   for (const d of n.doppelt) if (d.wahl) n.gemeinsam.set(d.i, d.hit); else n.gemeinsam.delete(d.i);
   const pfad = await W.uebernehme({ spiel: n.a.spiel, name: n.name, runde: n.runde, vorschlag: n.vorschlag, bedarf: n.bedarf, deckClips: n.deckClips, gemeinsam: n.gemeinsam, spielInfo: { steckbrief: g?.id, titelbild: g?.titelbild, erklaerfilm: g?.erklaerfilm, tasche: g?.tasche } });
-  const w = await W.oeffne(pfad);
+  const w = await W.oeffne(pfad); if (jeArt()) await W.setzeFilmJe(w);
   // Was Martin auf der Seite „SQUIZZZzZ“ schon entschieden hat: Erklärfilm, Titelbild, Tasche, Spielerklärung
   for (const [k, x] of Object.entries(n.runde || {})) { if (W.rundenDatei(w, k)?.path !== x.path) await W.andereRundenDatei(w, k, x.path); if (x.ok) await W.bestaetigeRunde(w, k, W.rundenDatei(w, k).path); }
   if (n.tasche !== undefined && n.tasche !== w.spielInfo.tasche) await W.setzeTasche(w, n.tasche);
@@ -971,7 +999,7 @@ async function uebernimm() {
 function ausEdit() {
   const e = s.edit, mc = e.art === "multiplechoice", opt = mc || e.art === "reihenfolge", antworten = opt ? e.antworten.map((a) => a.trim()) : [];
   const zahl = () => { const t = e.loesung.replace(/\s/g, "").replace(",", "."); return t !== "" && Number.isFinite(+t) ? +t : null; };
-  const richtig = mc ? (antworten[e.richtig] ? e.richtig : null) : e.art === "buchstabe" ? (/^\p{L}$/u.test(e.buchstabe.trim()) ? e.buchstabe.trim().toUpperCase() : null) : e.art === "zahl" || e.art === "nearest" ? zahl() : null;
+  const richtig = mc ? (antworten[e.richtig] ? e.richtig : null) : e.art === "buchstabe" ? einBuchstabe(e.buchstabe) : e.art === "zahl" || e.art === "nearest" ? zahl() : null;
   // Beim Prüfen ändern Knöpfe Medien und Clip sofort; dann gilt der Stand der Frage, nicht der beim Öffnen
   const f0 = s.schritt === "check" && s.werk?.fragen.has(e.nr) ? s.werk.fragen.get(e.nr).f : null;
   const neu = { art: e.art, text: e.text.trim(), antworten, richtig, loesung: mc ? antworten[richtig] || "" : opt ? antworten.join(" → ") : e.loesung.trim(), zusatz: e.zusatz.trim(), einheit: e.art === "zahl" || e.art === "nearest" ? e.einheit.trim() : "", braucht: f0 ? f0.braucht : e.braucht, film: f0 ? f0.film : e.film || null,
@@ -1002,7 +1030,7 @@ async function sicherePruefung() {
 }
 /** Datei wählen: Liste der passenden Dateien, startet im alten Ordner. */
 async function waehle(rolle) {
-  const re = rolle === "neu" || istM(rolle) ? { test: W.istClip } : rolle === "titelbild" ? W.ROLLE_ART.bild : rolle === "erklaerfilm" ? W.ROLLE_ART.clip : W.ROLLE_ART[rolle];
+  const re = rolle === "neu" || istM(rolle) ? { test: W.istClip } : rolle === "titelbild" ? W.ROLLE_ART.bild : rolle in W.RUNDE ? W.ROLLE_ART.clip : W.ROLLE_ART[rolle];
   const path = await waehleDatei({ titel: "Datei wählen: " + (rolle === "neu" ? "Clip je Deck" : istM(rolle) ? "Clip " + rolle : W.ROLLEN[rolle] || W.RUNDE[rolle]), start: ((() => { const d = rolle in W.RUNDE ? rundeInfo(rolle) : datR(rolle); return d && !d.bestaetigt ? d.path : ""; })() || s.werk.block.quelle?.datei || "").split("/").slice(0, -1).join("/") || "00 Fragensammlung", re });
   if (path) tue("Speichere …", async () => { if (rolle === "neu") rolle = await W.neuerFilm(s.werk, path); else if (istM(rolle)) await W.andererFilm(s.werk, rolle, path); else if (rolle in W.RUNDE) await W.andereRundenDatei(s.werk, rolle, path); else await W.andereDatei(s.werk, s.nr, rolle, path); for (const k of [keyM(s.nr, rolle), "film:" + rolle, "runde:" + rolle]) s.gesehen.delete(k); s.rolle = s.schritt === "check" ? null : rolle; if (s.schritt === "spiel" && rolle in W.RUNDE) { s.rolle = null; s.fenster = rolle; } });
 }

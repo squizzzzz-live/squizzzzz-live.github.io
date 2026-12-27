@@ -1,6 +1,6 @@
 // Fragenmanager, Schritt F2: alte Rundendateien in das neue Frageformat übersetzen, prüfen, Doppelte finden.
 // Hier wird nichts geschrieben und nichts verändert. Format: APP-007 im Vault, Abschnitt 6.
-import { parseSpeedquizzing } from "./sqq.js?v=202612142327";
+import { parseSpeedquizzing } from "./sqq.js?v=202612272244";
 
 export const FORMAT = 1;
 export const ARTEN = { multi: "multiplechoice", letters: "buchstabe", numbers: "zahl", sequence: "reihenfolge", buzz: "buzzin", nearest: "nearest" };
@@ -42,7 +42,7 @@ export async function leseRunde(xml, path) {
       f.richtig = idx >= 0 && idx < q.options.length ? idx : null;
       f.loesung = f.richtig === null ? "" : q.options[f.richtig];
       f.zusatz = long;
-    } else if (art === "buchstabe") { f.richtig = /^\p{L}$/u.test(short) ? short.toUpperCase() : null; f.loesung = long || short; }
+    } else if (art === "buchstabe") { f.richtig = einBuchstabe(short); f.loesung = long || short; }
     else if (art === "zahl" || art === "nearest") { f.richtig = q.key; f.loesung = short; f.zusatz = long; }
     else if (art === "reihenfolge") { f.loesung = q.options.join(" → "); f.zusatz = long; }
     else { f.loesung = long || short; }
@@ -56,6 +56,17 @@ async function bildDaten(url) {
   let bytes;
   try { bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return { sha256: "unlesbar", art: "", bytes: 0, url: null }; }
   return { sha256: await sha256(bytes), art: kopf.match(/image\/\w+/)?.[0] || "", bytes: bytes.length, url };
+}
+
+/** Genau ein Buchstabe → A bis Z, sonst null. Auf den Handys gibt es nur A bis Z: Ä wird A, Ö wird O, Ü wird U, É wird E (Martin, 27.12.2026). */
+export function einBuchstabe(x) {
+  const t = String(x ?? "").trim().normalize("NFC"); if (!/^\p{L}$/u.test(t)) return null;
+  const g = t.replace("ß", "S").normalize("NFD")[0].toUpperCase(); return /^[A-Z]$/.test(g) ? g : null;
+}
+/** Vorschlag für den Anfangsbuchstaben einer Lösung. Der Artikel zählt nicht („Der Pate“ → P). Beginnt sie mit einer Zahl, entscheidet Martin: null. */
+export function anfangsbuchstabe(loesung) {
+  const t = String(loesung ?? "").normalize("NFC").replace(/^[^\p{L}\p{N}]+/u, ""), ohne = t.replace(/^(der|die|das|den|dem|ein|eine|the|a|an)\s+(?=[^\p{L}\p{N}]*[\p{L}\p{N}])/iu, "").replace(/^[^\p{L}\p{N}]+/u, "");
+  return einBuchstabe([...ohne][0]);
 }
 
 /** Was an einer Frage fehlt oder nicht stimmen kann. Leere Liste = formal in Ordnung. */
@@ -73,6 +84,7 @@ export function maengel(f) {
   }
   if (f.art === "multiplechoice" && f.richtig === null) m.push("richtige Antwort fehlt");
   if (f.art === "buchstabe" && f.richtig === null) m.push("Buchstabe fehlt");
+  else if (f.art === "buchstabe" && !/^[A-Z]$/.test(f.richtig)) m.push("Buchstabe muss A bis Z sein");
   if ((f.art === "zahl" || f.art === "nearest") && f.richtig === null) m.push("Zahl fehlt");
   if (!f.loesung.trim()) m.push("Lösung fehlt");
   return m;

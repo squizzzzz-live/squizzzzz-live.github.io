@@ -105,9 +105,9 @@ final class Store {
     static func mediaParts(_ path: String) throws -> [String] {
         let parts = try names(path)
         guard MediaFile.types[(parts.last! as NSString).pathExtension.lowercased()] != nil else { throw StoreError("Diese Dateiart ist hier nicht erlaubt.") }
-        // Erlaubt: <SQUIZZZzZ>/Medien/…, <SQUIZZZzZ>/Titelbild.…, <SQUIZZZzZ>/Erklärfilm.…  Nie: Vorlagen
+        // Erlaubt: <SQUIZZZzZ>/Medien/…, <SQUIZZZzZ>/Titelbild.…, <SQUIZZZzZ>/Erklärfilm.… (auch je Spielart, z. B. „Erklärfilm Keypad.mp4“). Nie: Vorlagen
         let stem = (parts.last! as NSString).deletingPathExtension
-        guard !parts[0].hasPrefix("_"), parts.count == 3 ? parts[1] == "Medien" : parts.count == 2 && ["Titelbild", "Erklärfilm"].contains(stem) else { throw StoreError("An dieser Stelle darf die App nicht schreiben. Bitte die Seite neu laden.") }
+        guard !parts[0].hasPrefix("_"), parts.count == 3 ? parts[1] == "Medien" : parts.count == 2 && ["Titelbild", "Erklärfilm", "Erklärfilm Buzzin", "Erklärfilm Keypad", "Erklärfilm Nearest Wins"].contains(stem) else { throw StoreError("An dieser Stelle darf die App nicht schreiben. Bitte die Seite neu laden.") }
         return parts
     }
 

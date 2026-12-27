@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612142327";
-import { kopf } from "./kopf.js?v=202612142327";
-import { setzeOrdner } from "./ordner.js?v=202612142327";
-import * as A from "./abend-werk.js?v=202612142327";
-import * as S from "./spieler-werk.js?v=202612142327";
-import * as H from "./handybilder.js?v=202612142327";
-import { oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612142327";
-import * as L from "./live.js?v=202612142327";
-import * as W from "./show-werk.js?v=202612142327";
-import * as T from "./technik-werk.js?v=202612142327";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612142327";
+import { isMac, mac, readBlob } from "./mac.js?v=202612272244";
+import { kopf } from "./kopf.js?v=202612272244";
+import { setzeOrdner } from "./ordner.js?v=202612272244";
+import * as A from "./abend-werk.js?v=202612272244";
+import * as S from "./spieler-werk.js?v=202612272244";
+import * as H from "./handybilder.js?v=202612272244";
+import { SPIELARTEN, spielart, filmKey, oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612272244";
+import * as L from "./live.js?v=202612272244";
+import * as W from "./show-werk.js?v=202612272244";
+import * as T from "./technik-werk.js?v=202612272244";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612272244";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -263,8 +263,15 @@ const istStartFilm = (b) => b?.type === "film" && !b.vorfilm && (b.id === "f1" |
 // Film-Blöcke, beim Rundentitel Lissis Erklärfilm, in Runden der Clip je Frage und danach die Auflösung (Film oder Bild).
 // Nach einem Film zeigt die Leinwand das Grundbild und das Pult wartet auf WEITER (nie von selbst weiter, Martin 12.12.2026).
 const film = { key: "", id: "", stand: "", text: "", vor: false, t: 0, d: 0, pause: false, laut: null, tonLaut: null, nochmal: null, art: "", titel: "", bild: false, buzzPause: false, zieh: false };
-/** Erklärfilm einer Runde (im Fragenmanager beim SQUIZZZzZ hinterlegt), sonst "". */
-const erklaerDatei = (bi) => { const e = s.plan?.[bi]; return e?.block.type === "runde" && e.w ? rundenDatei(e.w, "erklaerfilm")?.path || "" : ""; };
+/**
+ * Erklärfilm einer Runde, sonst "": der für diesen Abend gewählte, sonst der vom Fragenmanager. Gibt es je Spielart einen
+ * (Buzzin, Keypad), dann nur der bestätigte für die Spielart des Decks, nie still der andere (Martin, 27.12.2026).
+ */
+const erklaerDatei = (bi) => {
+  const e = s.plan?.[bi]; if (e?.block.type !== "runde") return ""; if (e.block.erklaerfilm) return e.block.erklaerfilm; if (!e.w) return "";
+  const d = rundenDatei(e.w, filmKey(e.w)); return d && (!e.w.spielInfo.filmJe || d.bestaetigt) ? d.path : "";
+};
+const erklaerName = (bi) => { const w = s.plan?.[bi]?.w; return w?.spielInfo.filmJe ? "Erklärfilm " + (SPIELARTEN[spielart(w)] || "") : "Erklärfilm"; };
 const naechsterTitel = () => { const nb = s.plan[s.st.bi + 1]?.block; return nb ? `WEITER geht zu „${nb.title}“, wenn Du so weit bist.` : "WEITER beendet die Show."; };
 /**
  * Was die Leinwand im jetzigen Schritt zeigen soll: { pfad, art, titel, halten } oder null (Grundbild).
@@ -581,7 +588,7 @@ function info() {
   if (p === "check") { const l = W.sieger(s.sp.teams, s.sp.players, st.pp), gleich = l.length > 1 && Math.abs(l[0].schnitt - l[1].schnitt) < 1e-9; return { nr: "🏆", titel: !l.length ? "Siegerverkündung" : gleich ? "Gleichstand an der Spitze" : "Siegerteam: " + l[0].name, hilfe: "Das sieht nur das Pult. Der Siegerfilm kommt später dazu.", handy: ["Foyer", "Verrät noch nichts."] }; }
   if (e?.fehlt) return { nr: "!", titel: b.title, hilfe: `Diese Runde kann die Show noch nicht spielen (${e.fehlt}). WEITER überspringt sie.`, handy: ["Foyer", ""] };
   if (p === "intro") {
-    const ef = !erklaerDatei(st.bi) ? "Kein Erklärfilm hinterlegt (Fragenmanager). Anmoderieren."
+    const ef = !erklaerDatei(st.bi) ? `Kein ${erklaerName(st.bi)} hinterlegt (Fragenmanager). Anmoderieren.`
       : film.stand === "fehler" ? `Der Erklärfilm läuft nicht: ${film.text} Anmoderieren.`
       : film.stand === "laeuft" ? "Der Erklärfilm läuft auf der Leinwand. Danach bleibt das Grundbild stehen: Nachfragen klären."
       : film.stand === "startet" ? "Der Erklärfilm startet auf der Leinwand …"

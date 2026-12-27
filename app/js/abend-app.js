@@ -1,11 +1,11 @@
 // Bereich „Abend vorbereiten“ nach dem abgestimmten Entwurf. Rechnen und Speichern: abend-werk.js.
-import { isMac, mac, mediaUrl } from "./mac.js?v=202612142327";
-import { kopf } from "./kopf.js?v=202612142327";
-import { setzeOrdner } from "./ordner.js?v=202612142327";
-import { waehleDatei } from "./dateiwahl.js?v=202612142327";
-import * as H from "./handybilder.js?v=202612142327";
-import * as A from "./abend-werk.js?v=202612142327";
-import { sichererName } from "./fragen-werk.js?v=202612142327";
+import { isMac, mac, mediaUrl } from "./mac.js?v=202612272244";
+import { kopf } from "./kopf.js?v=202612272244";
+import { setzeOrdner } from "./ordner.js?v=202612272244";
+import { waehleDatei } from "./dateiwahl.js?v=202612272244";
+import * as H from "./handybilder.js?v=202612272244";
+import * as A from "./abend-werk.js?v=202612272244";
+import { sichererName } from "./fragen-werk.js?v=202612272244";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -106,6 +106,12 @@ function zeile(b, a, z) {
   return `<div role="button" tabindex="0" draggable="true" class="blk ${b.type} ${sel ? "sel" : ""} ${b.reserve ? "res" : ""}" data-a="sel" data-v="${b.id}" data-sec="${b.reserve ? "reserve" : b.sec}" aria-pressed="${sel}" title="Ziehen zum Verschieben"><span class="uhr">${uhr}</span><span class="ic">${svg(ICON[b.type])}</span><span class="mitte"><span class="tz"><b>${esc(b.title)}</b>${b.rahmen && b.type !== "runde" ? '<i class="tg">RAHMEN</i>' : ""}${b.fixed ? '<i class="tg o">VORBELEGT</i>' : ""}${b.reserve ? '<i class="tg r">RESERVE</i>' : ""}</span><span class="small muted">${esc(unter(b))}</span></span><span class="re"><span class="small muted">${dauer(b, a)}</span>${w ? `<span class="wa">${WARN}${esc(w)}</span>` : `<span class="gut">${OK}bereit</span>`}</span></div>`;
 }
 const feld = (id, label, wert, typ = "text", extra = "") => `<label for="${id}">${label}</label><input id="${id}" type="${typ}" data-f="${id}" value="${esc(wert)}" ${extra}>`;
+/** Welcher Erklärfilm läuft in dieser Runde: [Text, Farbe] für die Liste. */
+function erklaerStand(b, d, gg) {
+  if (b.erklaerfilm) return [`nur an diesem Abend: ${esc(b.erklaerfilm.split("/").pop())}`, s.da && !s.da.has(b.erklaerfilm) ? "w" : "g"];
+  if (d?.film) return d.film.ok ? ["bestätigt", "g"] : ["noch nicht bestätigt (Fragenmanager)", "w"];
+  return gg?.erklaerfilm ? ["gefunden", "g"] : ["fehlt", "w"];
+}
 function detail(b) {
   const w = warn(b), f = (label, wert, art = "") => `<dt>${label}</dt><dd class="${art}">${wert}</dd>`, hin = f("Hinweis", esc(w || "alles bereit"), w ? "w" : "g");
   let kind, facts, extra = "";
@@ -113,11 +119,12 @@ function detail(b) {
     const { g, d } = A.deckVon(s.kat, b), gg = g || s.kat?.spiele.find((x) => x.id === b.game), t = gg?.taschenInfo;
     kind = b.game.startsWith("X:") ? "RUNDE" : `RUNDE · ${esc(b.game)}`;
     const tasche = t ? `<span class="tip" tabindex="0">${esc(t.name)}<span class="tipbox" role="tooltip"><span>Name</span><b>${esc(t.name)}</b><span>Designer</span><b>${esc(t.designer)}</b><span>Farbe/Form</span><b>${esc(t.farbe)}</b><span>Preis</span><b>${esc(t.preis)}</b></span></span>` : gg?.tasche ? "Nr. " + esc(gg.tasche) : "noch nicht zugeordnet";
-    facts = f("Fragen", d?.fragen || b.fragen) + f("Dauer", `ca. ${b.dur} min`) + f("Erklärfilm", gg?.erklaerfilm ? "gefunden" : "fehlt", gg?.erklaerfilm ? "g" : "w") + f("Medien", b.medien === "keine" ? "keine, Leinwand zeigt Grundbild" : esc(b.medien)) + f("Tasche", tasche, t || gg?.tasche ? "" : "w") + hin;
+    facts = f("Fragen", d?.fragen || b.fragen) + f("Dauer", `ca. ${b.dur} min`) + f(d?.film?.je ? "Erklärfilm " + esc(d.mech) : "Erklärfilm", ...erklaerStand(b, d, gg)) + f("Medien", b.medien === "keine" ? "keine, Leinwand zeigt Grundbild" : esc(b.medien)) + f("Tasche", tasche, t || gg?.tasche ? "" : "w") + hin;
     const key = b.mech === "Keypad" || b.mech === "Nearest Wins", set = b.settings || {};
     const tg = (k, label, an, aus, def) => { const on = set[k] ?? def; return `<button type="button" class="tog" data-a="flip" data-v="${k}" data-def="${def ? 1 : ""}" aria-pressed="${on}"><span class="track"><span></span></span><span><b>${label}</b><span class="small muted">${on ? an : aus}</span></span></button>`; };
     const val = (l, v) => `<div class="val"><span><small>Standardeinstellung</small><b>${l}</b></span><b>${v}</b></div>`;
-    extra = `<div class="set"><h3>Einstellungen für diese Runde</h3><p class="small muted">Am Abend je Frage änderbar.</p>${key ? tg("zeit", "Zeit getrennt starten", "Erst die Frage zeigen, dann mit WEITER die Zeit starten", "Frage und Zeit starten zusammen", false) + tg("zwei", "Auflösung in zwei Schritten", "Erst die Lösung, dann „die schnellste Kuh war …“", "Lösung und schnellster Spieler erscheinen zusammen", true) : tg("frage", "Frage aufs Handy", "Die Frage steht auch auf den Handys", "Nur Buzzer, die Frage liest misterQ vor", b.medien !== "Film")}
+    // Der Erklärfilm kommt vom Deck; nur für Sonderfälle an diesem Abend ein anderer (Martin, 27.12.2026)
+    extra = `<div class="row"><button type="button" class="quiet rim" data-a="erklfilm">Anderer Erklärfilm</button>${b.erklaerfilm ? `<button type="button" class="quiet rim" data-a="erklweg">Wieder der übliche</button>` : ""}</div><div class="set"><h3>Einstellungen für diese Runde</h3><p class="small muted">Am Abend je Frage änderbar.</p>${key ? tg("zeit", "Zeit getrennt starten", "Erst die Frage zeigen, dann mit WEITER die Zeit starten", "Frage und Zeit starten zusammen", false) + tg("zwei", "Auflösung in zwei Schritten", "Erst die Lösung, dann „die schnellste Kuh war …“", "Lösung und schnellster Spieler erscheinen zusammen", true) : tg("frage", "Frage aufs Handy", "Die Frage steht auch auf den Handys", "Nur Buzzer, die Frage liest misterQ vor", b.medien !== "Film")}
       ${key ? val("Punkte für richtig", "4 Punkte") + (b.mech === "Keypad" ? val("Speed-Bonus", "4 Punkte") : "") + val("Antwortzeit (Countdown)", "10 s") : val("Punkte für richtig", "4 Punkte") + val("Sperre bei falsch", "Spieler, diese und nächste Frage") + val("Clip beim Buzz", b.medien === "keine" ? "kein Clip" : "pausiert, falsch läuft weiter")}</div>`;
   } else {
     kind = (b.vorfilm ? "EINLASS" : { film: "FILM", mod: "MODERATION", pause: "PAUSE", sieger: "SIEGERVERKÜNDUNG" }[b.type]) + (b.rahmen ? " · RAHMEN" : "");
@@ -163,6 +170,11 @@ const X = {
   reserve: () => setze(s.sel, { reserve: !blk(s.sel).reserve }),
   weg: () => { const l = s.x.abend.blocks, i = l.findIndex((b) => b.id === s.sel); s.x.abend.blocks = l.filter((b) => b.id !== s.sel); s.sel = s.x.abend.blocks[Math.min(i, l.length - 2)]?.id || null; geaendert(); },
   ansehen: () => { s.ansehen = s.ansehen === s.sel ? null : s.sel; zeichne(); },
+  erklfilm: async () => {
+    const id = s.sel, b = blk(id), p = await waehleDatei({ titel: "Erklärfilm für diese Runde: " + b.title, start: b.erklaerfilm ? b.erklaerfilm.split("/").slice(0, -1).join("/") : "00 SQUIZZZzZe", re: A.VIDEO }); if (!p || !blk(id)) return;
+    setze(id, { erklaerfilm: p }); await filme(); zeichne();
+  },
+  erklweg: () => setze(s.sel, { erklaerfilm: undefined }),
   film: async () => {
     const id = s.sel, b = blk(id), p = await waehleDatei({ titel: "Film wählen: " + b.title, start: b.datei ? b.datei.split("/").slice(0, -1).join("/") : await filmStart(), re: A.VIDEO }); if (!p || !blk(id)) return;
     s.ansehen = null; setze(id, { datei: p }); await filme(); zeichne();

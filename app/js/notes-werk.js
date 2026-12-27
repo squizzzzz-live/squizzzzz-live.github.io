@@ -6,7 +6,7 @@
 // offener Punkt abgehakt und ✅ im Verzeichnis SQ-000. Verliert ein Deck die Freigabe, wird alles wieder zurückgenommen.
 // Neuer Aufbau (APP-010): „Auf einen Blick“ statt Steckbrief, Dateien der Decks im Kasten „Technik“.
 
-import { cells, technik } from "./games.js?v=202612142327";
+import { cells, technik } from "./games.js?v=202612272244";
 
 export const VERZEICHNIS_NOTE = "SQ-000-SQUIZZZzZ-Verzeichnis.md";
 const nfc = (s) => String(s ?? "").normalize("NFC");
@@ -37,6 +37,20 @@ export function setzeSteckbrief(text, label, wert) {
   const re = new RegExp(`^\\|[ \\t]*\\*\\*${label}\\*\\*[ \\t]*\\|.*\\|[ \\t]*$`, "m");
   const teil = text.slice(r.a, r.b);
   return re.test(teil) ? ersetzeBereich(text, r, teil.replace(re, `| **${label}** | ${wert} |`)) : text;
+}
+
+/**
+ * Text einer Spiel-Note für eine Spielart (Martin, 27.12.2026): Haben Decks verschiedene Spielarten, stehen sie unter
+ * „**Buzzin:** …“ (bis zur Leerzeile) oder „**Keypad-Decks**“ (bis zur nächsten Spielart). Alles andere gilt für alle.
+ */
+export function nurSpielart(text, name) {
+  let teil = null, absatz = false; const out = [];
+  for (const l of String(text || "").split("\n")) {
+    const m = /^\*\*(Buzzin|Keypad|Nearest Wins)(?:-Decks?)?:?\*\*:?\s*(.*)$/.exec(l.trim());
+    if (m) { teil = m[1]; absatz = !!m[2]; } else if (absatz && !l.trim()) { teil = null; absatz = false; }
+    if (!teil || teil === name) out.push(l);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 // ---------- Dürrenmatt (Running Gag, Martin 14.12.2026) ----------
@@ -90,6 +104,7 @@ export function setzeDecks(text, decks) {
       if (iDeck >= 0) c[iDeck] = d.deck;
       if (iDatei >= 0) c[iDatei] = "App";
       if (iFragen >= 0) c[iFragen] = String(d.fragen ?? "–");
+      if (sp("Mechanik") >= 0 && d.mechanik) c[sp("Mechanik")] = d.mechanik;
       const p = kopf.findIndex((h) => ohne(h) === "Prüfen"); if (p >= 0) c[p] = "";
       reihen.push(c);
     }

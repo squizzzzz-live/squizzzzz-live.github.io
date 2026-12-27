@@ -158,7 +158,8 @@ do {
     try Data(repeating: 9, count: 10).write(to: ziel)
     check("Original bleibt bei Änderung der Kopie", try Data(contentsOf: b).count == 9_000_000)
     check("keine Zwischendateien", try fm.contentsOfDirectory(atPath: ziel.deletingLastPathComponent().path) == ["F0001 Clip.mp4"])
-    for p in ["Spiel/Medien/F.mov", "Spiel/Medien/F.json", "Spiel/Medien/F.sh", "../x.mp4", "_App/Versionen/x.mp4", "x.mp4", "Spiel/Vorlagen/x.mp4", "Spiel/Runde/Titelbild.mp4", "Spiel/Clip.mp4", "Spiel/_App/x.mp4", "Spiel/Vorlagen/Clip/Titelbild.mp4"] { fails("Ziel \(p)") { _ = try s.adopt(a, to: p, base: "") } }
+    for p in ["Spiel/Medien/F.mov", "Spiel/Medien/F.json", "Spiel/Medien/F.sh", "../x.mp4", "_App/Versionen/x.mp4", "x.mp4", "Spiel/Vorlagen/x.mp4", "Spiel/Runde/Titelbild.mp4", "Spiel/Clip.mp4", "Spiel/_App/x.mp4", "Spiel/Vorlagen/Clip/Titelbild.mp4", "Spiel/Erklärfilm Alt.mp4"] { fails("Ziel \(p)") { _ = try s.adopt(a, to: p, base: "") } }
+    for p in ["Spiel/Erklärfilm Buzzin.mp4", "Spiel/Erklärfilm Keypad.mp4", "Spiel/Erklärfilm Nearest Wins.mp4"] { check("Ziel \(p)", isWritten(try s.adopt(a, to: p, base: ""))) }
     fails("Original fehlt") { _ = try s.adopt(alt.appendingPathComponent("weg.mp4"), to: "S/Medien/a.mp4", base: "") }
     check("Bild", isWritten(try s.putImage(Data([1, 2, 3]), to: "Spiel/Medien/F0001 Bild.jpg", base: "")))
     fails("Bild als Film") { _ = try s.putImage(Data([1]), to: "Spiel/Medien/F0001 Clip2.mp4", base: "") }

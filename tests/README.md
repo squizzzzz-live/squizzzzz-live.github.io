@@ -26,6 +26,7 @@
    - `node run-neu.cjs`: Fragenmanager, neues Deck entwickeln (neues und vorhandenes SQUIZZZzZ), nutzt `mac-fake.cjs`
 
    - `node run-werk.mjs`: Show-Ablauf ohne Browser, Rundenschalter „Zeit getrennt starten“ und „Auflösung in zwei Schritten“ mit Punkten
+   - `node run-film.cjs`: Erklärfilm je Spielart (Umstellung, Fragenmanager, Abend) und „Als Anfangsbuchstaben-Deck kopieren“, nur Platzhalter
    - `node run-live.cjs`: neue Plattform, Spieler anlegen und Show mit vier Handys (alle sechs Fragearten, Buzzin mit Sperre, Neuladen des Pults, Siegerwertung gewichtet), nutzt `mac-fake.cjs` und die nachgebaute Datenbank
 
    - `node run-handy.cjs`: Handy allein ohne Pult (Stand direkt in die nachgebaute Datenbank): Bildfragen mit Titel, Vollbild, Countdown und kein Zurück, Auflösung. Anderer Server: `SQZ_BASIS=http://localhost:8771 node run-handy.cjs`
