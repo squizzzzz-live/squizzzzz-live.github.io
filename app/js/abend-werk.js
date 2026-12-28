@@ -1,8 +1,8 @@
 // Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_App/Abende“.
-import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612281844";
-import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612281844";
-import { SPIELARTEN, deckArt, filmKeyFuer, alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612281844";
-import { NEU } from "./ordner.js?v=202612281844";
+import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612281904";
+import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612281904";
+import { SPIELARTEN, deckArt, filmKeyFuer, alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612281904";
+import { NEU } from "./ordner.js?v=202612281904";
 
 export const FORMAT = 1;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;

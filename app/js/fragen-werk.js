@@ -1,12 +1,13 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612281844";
-import { ART_NAME, FORMAT, anfangsbuchstabe, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612281844";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612281844";
-import { NEU } from "./ordner.js?v=202612281844";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612281844";
-import * as N from "./notes-werk.js?v=202612281844";
-import { parseGames, frontmatter } from "./games.js?v=202612281844";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612281904";
+import { ART_NAME, FORMAT, anfangsbuchstabe, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612281904";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612281904";
+import { NEU } from "./ordner.js?v=202612281904";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612281904";
+import * as N from "./notes-werk.js?v=202612281904";
+import { parseGames, frontmatter } from "./games.js?v=202612281904";
+import { zahl } from "./live.js?v=202612281904";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -183,22 +184,90 @@ export const kannBuchstaben = (w) => w.block.fragen.length > 0 && w.block.fragen
  * freigeben muss Martin jede Frage. Das Deck wird zuletzt geschrieben: Bricht es ab, bleibt das alte Deck unberührt.
  */
 export async function kopiereAlsBuchstaben(w, name) {
-  const deck = name.trim(); if (!deck) throw new Error("Bitte das Deck benennen.");
+  if (!name.trim()) throw new Error("Bitte das Deck benennen.");
   if (!kannBuchstaben(w)) throw new Error("Das geht nur mit Buzzin- und Multiple-Choice-Fragen.");
-  const pfad = await neuerDeckPfad(w.spiel, deck);
-  const alt = w.block.fragen, nrs = await vergebeNummern("F", alt.length), ohne = [], vorschlag = {};
-  for (const [i, nr] of alt.entries()) {
-    const e = w.fragen.get(nr), f = kopie(e.f), neu = nrs[i];
-    Object.assign(f, { nummer: neu, verknuepft: nr, art: "buchstabe", antworten: [], richtig: anfangsbuchstabe(f.loesung), einheit: "", pruefung: { arthur: null, freigabe: null, wiederPruefen: null } });
-    if (!f.richtig) ohne.push(i + 1);
-    await nimmMedienMit(e, f, neu, w.spiel);
-    if (w.block.vorschlag?.[nr]) vorschlag[neu] = kopie(w.block.vorschlag[nr]);
-    await gameWrite(fragePfad(w.spiel, neu), f, "");
+  const { pfad, luecken } = await stelleZusammen({ spiel: w.spiel, name, art: "buchstabe", wahl: w.block.fragen.map((nr) => ({ pfad: w.pfad, nr })) });
+  return { pfad, ohne: luecken };
+}
+
+// ---------- Deck neu zusammenstellen (Martin, 28.12.2026) ----------
+/** In diese Antworttypen lassen sich Fragen umwandeln. Sequence fehlt: Dafür braucht jede Frage eine neue Reihenfolge. */
+export const ZIEL_ARTEN = ["buzzin", "multiplechoice", "buchstabe", "zahl", "nearest"];
+/** Zahl und Einheit aus einer Lösung („300“, „12,5 Meter“), sonst null. Mehr als ein Wort dahinter ist ein Titel, keine Einheit. */
+export function zahlAus(loesung) {
+  const m = /^\s*(-?\d[\d.\s]*(?:,\d+)?)\s*([\p{L}%€°²³/.]{0,20})\s*$/u.exec(String(loesung ?? "")); if (!m) return null;
+  const z = zahl(m[1]); return z === null ? null : { zahl: z, einheit: m[2].trim() };
+}
+/** Warum sich die Frage nicht in diesen Antworttyp umwandeln lässt; "" = geht. art "" = wie im Original. */
+export function wandelHindernis(f, art) {
+  if (!art || f.art === art) return "";
+  if (f.art === "reihenfolge" && art !== "buzzin") return "Sequence-Frage";
+  const n = f.art === "zahl" || f.art === "nearest";
+  if ((art === "zahl" || art === "nearest") && !n && !zahlAus(f.loesung)) return "Lösung ist keine Zahl";
+  return "";
+}
+const wuerfel = (n) => { const max = Math.floor(2 ** 32 / n) * n, x = new Uint32Array(1); do crypto.getRandomValues(x); while (x[0] >= max); return x[0] % n; };
+/** Frage f (eine Kopie) auf den neuen Antworttyp umstellen. andere: Lösungen der übrigen Fragen, daraus kommen falsche Antworten als Vorschlag. */
+export function wandle(f, art, andere = [], zufall = wuerfel) {
+  const hatZahl = f.art === "zahl" || f.art === "nearest", voll = hatZahl && f.einheit ? `${f.loesung} ${f.einheit}` : f.loesung;
+  const neu = { art, antworten: [], richtig: null, loesung: voll, einheit: "" };
+  if (art === "buchstabe") neu.richtig = anfangsbuchstabe(voll);
+  if (art === "zahl" || art === "nearest") {
+    const z = hatZahl ? { zahl: f.richtig, einheit: f.einheit } : zahlAus(f.loesung);
+    Object.assign(neu, { richtig: z?.zahl ?? null, einheit: z?.einheit || "", loesung: hatZahl || !z ? f.loesung : String(z.zahl).replace(".", ",") });
   }
-  await gameWrite(pfad, { format: FORMAT, name: deck, squizzzzz: w.spiel, fragen: nrs, filme: [...(w.block.filme || [])], quelle: null, vorschlag, bedarf: {}, filmVorschlag: {}, filmFuer: w.block.filmFuer || null,
-    moderation: { anmoderation: "", regeln: "", abmoderation: "" }, arthur: null, freigabe: null, angelegt: jetzt(), kopieVon: w.block.name }, "");
-  await etikett(w.spiel);
-  return { pfad, ohne };
+  if (art === "multiplechoice") {
+    const topf = [], da = new Set([norm(voll)]); for (const x of andere) if (x?.trim() && !da.has(norm(x))) { da.add(norm(x)); topf.push(x.trim()); }
+    const falsch = []; while (falsch.length < 3) falsch.push(topf.length ? topf.splice(zufall(topf.length), 1)[0] : "");
+    neu.richtig = zufall(4); neu.antworten = [...falsch]; neu.antworten.splice(neu.richtig, 0, voll);
+  }
+  return Object.assign(f, neu);
+}
+/** Decks und ihre Fragen zum Auswählen: [{ pfad, spiel, name, frei, fragen: [{ nr, f, wurzel }] }]. Leere Decks fehlen. wurzel = erste Fassung der Frage. */
+export async function zumAuswaehlen() {
+  const alle = new Map((await alleFragen()).map(({ f }) => [f.nummer, f])), decks = [];
+  const wurzel = (nr) => { const da = new Set(); while (alle.get(nr)?.verknuepft && !da.has(nr)) { da.add(nr); nr = alle.get(nr).verknuepft; } return nr; };
+  for (const { pfad, spiel, block } of (await alleBloecke()).liste) {
+    if (!block.fragen.length) continue;
+    if (block.fragen.some((nr) => !alle.has(nr))) for (const [nr, e] of (await oeffne(pfad)).fragen) alle.set(nr, e.f);
+    decks.push({ pfad, spiel, name: block.name, frei: !!block.freigabe, fragen: block.fragen.map((nr) => ({ nr, f: alle.get(nr), wurzel: wurzel(nr) })) });
+  }
+  return decks;
+}
+/**
+ * Neues Deck aus Fragen eines oder mehrerer Decks. wahl: [{ pfad, nr }] in der gewünschten Reihenfolge.
+ * Gleicher Antworttyp: dieselbe Frage mit ihrer Nummer, ihre Freigabe gilt weiter. Anderer Antworttyp: eigene Nummer, mit dem
+ * Original verknüpft, Medien kommen mit, Martin gibt neu frei. Die alten Decks bleiben, wie sie sind; das neue wird zuletzt geschrieben.
+ * Liefert { pfad, umgewandelt, luecken } (luecken: Plätze, an denen die Antwort noch fehlt).
+ */
+export async function stelleZusammen({ spiel, name, art = "", wahl }) {
+  const deck = name.trim(); if (!deck) throw new Error("Bitte das Deck benennen."); if (!wahl.length) throw new Error("Bitte Fragen wählen.");
+  if (new Set(wahl.map((x) => x.nr)).size !== wahl.length) throw new Error("Eine Frage ist doppelt gewählt.");
+  const pfad = await neuerDeckPfad(spiel, deck), quellen = new Map();
+  for (const { pfad: p } of wahl) if (!quellen.has(p)) quellen.set(p, await oeffne(p));
+  const teile = wahl.map(({ pfad: p, nr }) => ({ w: quellen.get(p), nr, e: quellen.get(p).fragen.get(nr) }));
+  for (const [i, { e }] of teile.entries()) { if (!e) throw new Error(`Frage ${wahl[i].nr} ist nicht mehr in ihrem Deck. Bitte neu wählen.`); const h = wandelHindernis(e.f, art); if (h) throw new Error(`Frage ${wahl[i].nr}: ${h}.`); }
+  const neue = art ? teile.filter(({ e }) => e.f.art !== art) : [], frisch = neue.length ? await vergebeNummern("F", neue.length) : [], fragen = [], luecken = [], vorschlag = {};
+  for (const [i, { w, nr, e }] of teile.entries()) {
+    const k = neue.indexOf(teile[i]), ziel = k < 0 ? nr : frisch[k];
+    if (k >= 0) {
+      const f = kopie(e.f);
+      wandle(f, art, teile.filter((x) => x.e !== e).map((x) => x.e.f.loesung));
+      Object.assign(f, { nummer: ziel, verknuepft: nr, pruefung: { arthur: null, freigabe: null, wiederPruefen: null } });
+      if ((art !== "buzzin" && f.richtig === null) || f.antworten.some((x) => !x)) luecken.push(i + 1);
+      await nimmMedienMit(e, f, ziel, spiel);
+      await gameWrite(fragePfad(spiel, ziel), f, "");
+    }
+    if (w.block.vorschlag?.[nr]) vorschlag[ziel] = kopie(w.block.vorschlag[nr]);
+    fragen.push(ziel);
+  }
+  // Clips je Deck kommen mit: die der gewählten Fragen und die des Decks, aus dem sie stammen
+  const filme = [...new Set([...quellen.values()].flatMap((w) => [...(w.block.filme || []).filter((m) => ![...w.fragen.values()].some((e) => e.f.film === m)), ...teile.filter((x) => x.w === w && x.e.f.film).map((x) => x.e.f.film)]))];
+  const namen = [...quellen.values()].map((w) => w.block.name);
+  await gameWrite(pfad, { format: FORMAT, name: deck, squizzzzz: spiel, fragen, filme, quelle: null, vorschlag, bedarf: {}, filmVorschlag: {}, filmFuer: filme.length === 1 ? filme[0] : null,
+    moderation: { anmoderation: "", regeln: "", abmoderation: "" }, arthur: null, freigabe: null, angelegt: jetzt(), kopieVon: namen.join(", ") }, "");
+  await etikett(spiel);
+  return { pfad, umgewandelt: neue.length, luecken };
 }
 /** Neue Frage ans Ende des Decks. Erst die Frage, dann der Eintrag im Deck. Liefert die Nummer. */
 export async function ergaenzeFrage(w, { text = "", art, nach = null }) {

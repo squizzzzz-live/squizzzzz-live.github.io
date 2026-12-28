@@ -1,14 +1,14 @@
 // Bereich „Technik“: wohin Leinwand und Ton gehen, WLAN für den QR-Code auf der Leinwand. Später kommt mehr Technik dazu.
-import { isMac, mac } from "./mac.js?v=202612281844";
-import { kopf } from "./kopf.js?v=202612281844";
-import { setzeOrdner } from "./ordner.js?v=202612281844";
-import * as A from "./abend-werk.js?v=202612281844";
-import * as L from "./live.js?v=202612281844";
-import * as T from "./technik-werk.js?v=202612281844";
-import { auth, db, HOST_UID } from "./fb.js?v=202612281844";
+import { isMac, mac } from "./mac.js?v=202612281904";
+import { kopf } from "./kopf.js?v=202612281904";
+import { setzeOrdner } from "./ordner.js?v=202612281904";
+import * as A from "./abend-werk.js?v=202612281904";
+import * as L from "./live.js?v=202612281904";
+import * as T from "./technik-werk.js?v=202612281904";
+import { auth, db, HOST_UID } from "./fb.js?v=202612281904";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import * as H from "./handybilder.js?v=202612281844";
+import * as H from "./handybilder.js?v=202612281904";
 
 let app = document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

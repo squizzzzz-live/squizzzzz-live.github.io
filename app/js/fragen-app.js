@@ -1,14 +1,14 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612281844";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612281844";
-import { kopf } from "./kopf.js?v=202612281844";
-import { findeRunden } from "./fragen-ablage.js?v=202612281844";
-import { anfangsbuchstabe, einBuchstabe, leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612281844";
-import { setzeOrdner, NEU } from "./ordner.js?v=202612281844";
-import * as N from "./notes-werk.js?v=202612281844";
-import { waehleDatei } from "./dateiwahl.js?v=202612281844";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612281844";
-import * as W from "./fragen-werk.js?v=202612281844";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612281904";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612281904";
+import { kopf } from "./kopf.js?v=202612281904";
+import { findeRunden } from "./fragen-ablage.js?v=202612281904";
+import { anfangsbuchstabe, einBuchstabe, leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612281904";
+import { setzeOrdner, NEU } from "./ordner.js?v=202612281904";
+import * as N from "./notes-werk.js?v=202612281904";
+import { waehleDatei } from "./dateiwahl.js?v=202612281904";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612281904";
+import * as W from "./fragen-werk.js?v=202612281904";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -16,13 +16,14 @@ const tag = (iso) => (iso ? new Date(iso).toLocaleDateString("de-DE") : "");
 const SCHRITTE = [["pick", "Deck wählen"], ["spiel", "SQUIZZZzZ"], ["material", "Vollständigkeit"], ["arthur", "Arthur prüft vor"], ["check", "Fragen prüfen"], ["release", "Freigeben"]];
 
 const SCHRITTE_NEU = [["idee", "Idee"], ["sammeln", "Sammeln"], ["bauen", "Ausarbeiten"], ["spiel", "SQUIZZZzZ"], ["material", "Vollständigkeit"], ["arthur", "Arthur prüft vor"], ["check", "Fragen prüfen"], ["release", "Freigeben"]];
+const SCHRITTE_STELL = [["stell", "Zusammenstellen"], ...SCHRITTE.slice(1)];
 const direkt = () => !!(s.werk?.block.entwurf?.direkt ?? s.idee?.direkt);
-const folge = () => (s.flow === "neu" ? SCHRITTE_NEU.filter(([k]) => k !== "sammeln" || !direkt()) : SCHRITTE);
+const folge = () => (s.flow === "neu" ? SCHRITTE_NEU.filter(([k]) => k !== "sammeln" || !direkt()) : s.flow === "stell" ? SCHRITTE_STELL : SCHRITTE);
 /** Titel einer Frage in Listen: Text, sonst Lösung. */
 const titel = (f) => f.text || f.loesung || "(noch leer)";
 const BRAUCHT = { clip: "Clip je Frage", aufloesung: "Auflösung je Frage", bild: "Bild je Frage", ton: "Ton je Frage" };
 
-const s = { flow: "pruefen", idee: null, ansicht: "home", schritt: "pick", fehler: "", hinweis: "", busy: "", bloecke: null, wahl: null, suche: "", neu: null, werk: null, nr: null, rolle: null, gesehen: new Set(), edit: null, such: null, pick: null, pos: {}, fenster: null, gross: null, frag: new Map(), fragOffen: false, fragText: "", tEdit: null, tascheEdit: false, altBild: null };
+const s = { flow: "pruefen", idee: null, stell: null, ansicht: "home", schritt: "pick", fehler: "", hinweis: "", busy: "", bloecke: null, wahl: null, suche: "", neu: null, werk: null, nr: null, rolle: null, gesehen: new Set(), edit: null, such: null, pick: null, pos: {}, fenster: null, gross: null, frag: new Map(), fragOffen: false, fragText: "", tEdit: null, tascheEdit: false, altBild: null };
 let ende = false;   // verhindert Doppelklicks, solange etwas läuft
 
 /** Etwas Längeres ausführen: Anzeige, Fehler abfangen, danach neu zeichnen. */
@@ -83,6 +84,13 @@ async function ladeAuswahl() {
   for (const a of s.auswahl) if (zahl.get(norm(a.titel)) > 1) { a.deck = a.path.split("/").pop().replace(/\.(\w+)$/, " $1"); a.titel = `${a.spiel}, ${a.deck}`; }
   for (const a of s.auswahl) a.schon = s.bloecke.find((b) => b.block.quelle && nfc(b.block.quelle.datei) === nfc(a.path));
   for (const a of s.auswahl) if (a.schon) { a.deck = a.schon.block.name; a.titel = `${a.spiel}, ${a.deck}`; }   // im Fragenmanager umbenannt
+  // Decks ohne alte Datei (neu entwickelt oder zusammengestellt) gehören auch in die Auswahl
+  const nameVon = new Map(); for (const a of alle) nameVon.set(norm(W.sichererName(a.spiel)), a.spiel); for (const a of s.auswahl) if (a.schon) nameVon.set(norm(a.schon.spiel), a.spiel);
+  const drin = new Set(s.auswahl.map((a) => a.schon?.pfad));
+  for (const b of s.bloecke) if (!drin.has(b.pfad)) {
+    if (!nameVon.has(norm(b.spiel))) nameVon.set(norm(b.spiel), (await W.stand(b.spiel))?.name || b.spiel);
+    const spiel = nameVon.get(norm(b.spiel)); s.auswahl.push({ path: b.pfad, spiel, deck: b.block.name, schon: b, titel: `${spiel}, ${b.block.name}` });
+  }
   s.auswahl.sort((a, b) => a.titel.localeCompare(b.titel, "de", { numeric: true }));
   if (fehler.length) s.fehler = `${fehler.length} Ordner ließen sich nicht lesen.`;
 }
@@ -141,7 +149,7 @@ function home(oben) {
   return `<main class="mid" style="max-width:none"><h1>Was möchtest Du tun?</h1>${oben}
     <div class="cases">
       <button type="button" class="case" data-a="pruefen" ${s.bloecke ? "" : "disabled"}><b>Vorhandenes Deck prüfen</b><span>Frage für Frage durchgehen, Dateien abgleichen, freigeben.</span></button>
-      <button type="button" class="case" disabled><b>Deck neu zusammen­stellen</b><span>Folgt in einem späteren Schritt.</span></button>
+      <button type="button" class="case" data-a="stellen" ${s.bloecke ? "" : "disabled"}><b>Deck neu zusammen­stellen</b><span>Fragen aus einem oder mehreren Decks, auf Wunsch mit anderem Antworttyp.</span></button>
       <button type="button" class="case" data-a="entwickeln" ${s.bloecke ? "" : "disabled"}><b>Neues Deck entwickeln</b><span>Für ein neues oder ein vorhandenes SQUIZZZzZ, von der Idee bis zur Freigabe.</span></button>
     </div>
     ${offen.length ? `<section><h2>Weitermachen</h2>${offen.map((x) => zeile(x, x.block.entwurf ? "in Entwicklung" : "noch nicht freigegeben")).join("")}</section>` : ""}
@@ -151,11 +159,11 @@ function home(oben) {
 
 function werk(oben) {
   const F = folge(), i = F.findIndex(([k]) => k === s.schritt), wer = s.werk ? [s.werk.spielInfo.name, s.werk.block.name] : s.neu ? [s.neu.a.spiel, s.neu.name] : null;
-  const T = s.folge && ["check", "bauen"].includes(s.schritt) ? ["Reihenfolge der Fragen", "Mischen, ziehen oder beides. Die Nummern der Fragen und ihre Freigabe bleiben."] : { idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], spiel: ["Das SQUIZZZzZ", "Kommt bei jedem Deck zuerst. " + (jeArt() ? "Titelbild und Tasche gelten für alle Decks, Spielerklärung und Erklärfilm je Spielart." : "Spielerklärung, Erklärfilm, Titelbild und Tasche gelten für alle Decks.")], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Arthur prüft Lösungen, Schreibweisen und Fakten. Ändern und freigeben bleibt bei Dir. Du kannst den Schritt auch überspringen."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
+  const T = s.folge && ["check", "bauen"].includes(s.schritt) ? ["Reihenfolge der Fragen", "Mischen, ziehen oder beides. Die Nummern der Fragen und ihre Freigabe bleiben."] : { stell: ["Deck neu zusammenstellen", "Es entsteht ein neues Deck. Die alten Decks und ihre Fragen bleiben, wie sie sind."], idee: ["Was entwickelst Du?", ""], sammeln: ["Fragen sammeln", "Erst einmal nur die Ideen. Ausgearbeitet wird im nächsten Schritt."], bauen: ["Fragen ausarbeiten", "Eine nach der anderen, mit Antworten, Lösung und Medien."], pick: ["Welches Deck willst Du prüfen?", "Alte Decks werden beim Öffnen eingelesen. Die Originale bleiben unverändert."], spiel: ["Das SQUIZZZzZ", "Kommt bei jedem Deck zuerst. " + (jeArt() ? "Titelbild und Tasche gelten für alle Decks, Spielerklärung und Erklärfilm je Spielart." : "Spielerklärung, Erklärfilm, Titelbild und Tasche gelten für alle Decks.")], material: s.flow === "neu" ? ["Was wird noch gebraucht?", "Was noch zu produzieren ist, bleibt hier stehen, bis die Datei da ist."] : ["Ist alles da?", "Die App hat alle Dateien gesucht. Fehlendes kannst Du auch später ergänzen."], arthur: ["Arthur prüft vor", "Arthur prüft Lösungen, Schreibweisen und Fakten. Ändern und freigeben bleibt bei Dir. Du kannst den Schritt auch überspringen."], check: [s.werk?.block.fragen.length && s.werk.block.fragen.every((nr) => W.frei(s.werk.fragen.get(nr).f, s.werk)) ? "Alle Fragen sind freigegeben" : "Stimmt diese Frage?", "Inhalt, Lösung und Medien. Geändertes wird neu geprüft."], release: [s.werk?.block.freigabe ? "Freigegeben" : "Deck freigeben", ""] }[s.schritt];
   // Springen (Martin, 14.12.2026): jeder Schritt außer „Deck wählen“, solange das Deck schon da ist; vor dem Übernehmen nur zurück
   const springbar = (k, key) => key !== "pick" && key !== s.schritt && !s.folge && (s.werk ? !(key === "idee" && !s.werk.block.entwurf) : s.neu ? k < i : false);
   const schritte = `<nav class="steps" aria-label="Schritte">${F.map(([key, n], k) => springbar(k, key) ? `<button type="button" class="${k < i ? "past" : ""}" data-a="springe" data-v="${key}" title="Zu „${n}“ springen">${n}</button>` : `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
-  const inhalt = s.folge && ["check", "bauen"].includes(s.schritt) ? liste(false) + `<div class="row"><button type="button" class="prim big" data-a="folgefertig">Fertig</button></div>` : { idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, spiel: spielTeil, material: material, arthur: arthurTeil, check: check, release: release }[s.schritt]();
+  const inhalt = s.folge && ["check", "bauen"].includes(s.schritt) ? liste(false) + `<div class="row"><button type="button" class="prim big" data-a="folgefertig">Fertig</button></div>` : { stell: stellTeil, idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, spiel: spielTeil, material: material, arthur: arthurTeil, check: check, release: release }[s.schritt]();
   return `${schritte}<main class="mid fm ${["spiel", "check"].includes(s.schritt) ? "breit" : ""}"><div><h1>${T[0]}</h1>${wer ? `<dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(wer[0])}${s.werk && s.kannUmbenennen ? ` <button type="button" class="quiet rim klein" data-a="umbenennen" title="SQUIZZZzZ umbenennen: Ordner, Decks und Spiel-Note">Umbenennen</button>` : ""}</dd><dt>Deck</dt><dd>${esc(wer[1])}${s.werk ? ` <button type="button" class="quiet rim klein" data-a="deckname" title="Deck umbenennen, auch in der Spiel-Note">Umbenennen</button>` : ""}</dd></dl>` : ""}<span class="help">${T[1]}</span></div>${oben}${inhalt}</main>${fuss()}`;
 }
 function fuss() {
@@ -163,6 +171,7 @@ function fuss() {
   let hint = "", label = "Weiter", off = !!s.busy, extra = "";
   if (s.schritt === "pick") { off ||= !s.wahl; hint = s.wahl ? "" : "Bitte ein Deck wählen"; label = "Weiter: Vollständigkeit"; }
   if (s.schritt === "material") { off ||= !!s.neu && s.neu.doppelt.some((d) => d.wahl === undefined); hint = off && s.neu ? "Bitte die doppelten Fragen entscheiden" : ""; label = s.neu ? "Deck übernehmen" : "Weiter: Arthur"; }
+  if (s.schritt === "stell") { const n = stellWahl().length; off ||= !n || !s.stell.name.trim(); hint = !n ? "Bitte Fragen wählen" : !s.stell.name.trim() ? "Bitte das Deck benennen" : `${n} ${n === 1 ? "Frage" : "Fragen"} gewählt`; label = "Deck anlegen"; }
   if (s.schritt === "idee") { label = w ? (direkt() ? "Weiter: Ausarbeiten" : "Weiter: Sammeln") : s.idee?.typ === "neu" ? "SQUIZZZzZ anlegen" : "Deck anlegen"; off ||= !s.idee?.typ; hint = s.idee?.typ ? "" : "Bitte oben wählen"; }
   if (s.schritt === "sammeln") { const z = w.block.fragen.length, ziel = w.block.entwurf.ziel; off ||= !z; hint = `${z} von ${ziel} Fragen`; label = "Weiter: Ausarbeiten"; }
   if (s.schritt === "bauen") { const z = w.block.fragen.filter((nr) => !maengel(w.fragen.get(nr).f).length).length; off ||= !w.block.fragen.length; hint = `${z} von ${w.block.fragen.length} ausgearbeitet`; label = "Weiter: Vollständigkeit"; }
@@ -177,7 +186,7 @@ function fuss() {
   }
   if (s.schritt === "check") { hint = `${nFrei} von ${w.block.fragen.length} freigegeben`; label = "Weiter: Freigeben"; }
   if (s.schritt === "release") { const o = W.offenBlock(w, aktStand()); off ||= !!o.length || !!w.block.freigabe; hint = w.block.freigabe ? "Freigegeben am " + tag(w.block.freigabe.am) : o.join(", "); label = "Deck freigeben"; }
-  return `<footer class="foot"><div><button type="button" class="quiet f" data-a="zurueck" ${s.busy ? "disabled" : ""}>${s.schritt === "pick" || s.schritt === "idee" ? (s.werk ? "Zur Übersicht" : "Abbrechen") : "Zurück"}</button>${extra}<span class="h">${esc(hint)}</span><button type="button" class="${(s.schritt === "check" && nFrei < w.block.fragen.length) || s.schritt === "bauen" || (s.schritt === "sammeln" && w.block.fragen.length < w.block.entwurf.ziel) ? "quiet f" : "prim big"}" data-a="weiter" ${off ? "disabled" : ""}>${label}</button></div></footer>`;
+  return `<footer class="foot"><div><button type="button" class="quiet f" data-a="zurueck" ${s.busy ? "disabled" : ""}>${["pick", "idee", "stell"].includes(s.schritt) ? (s.werk ? "Zur Übersicht" : "Abbrechen") : "Zurück"}</button>${extra}<span class="h">${esc(hint)}</span><button type="button" class="${(s.schritt === "check" && nFrei < w.block.fragen.length) || s.schritt === "bauen" || (s.schritt === "sammeln" && w.block.fragen.length < w.block.entwurf.ziel) ? "quiet f" : "prim big"}" data-a="weiter" ${off ? "disabled" : ""}>${label}</button></div></footer>`;
 }
 
 function pick() {
@@ -187,11 +196,51 @@ function pick() {
     <div class="gruppen" id="pickliste">${pickListe(l)}</div>
     ${s.altWeg?.length ? `<details ${s.altWegAuf ? "open" : ""}><summary>Gelöschte alte Decks (${s.altWeg.length})</summary><div>${s.altWeg.map((a) => `<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><b>${esc(a.titel)}</b><button type="button" class="quiet rim" data-a="altzurueck" data-v="${esc(a.path)}">Zurückholen</button></div>`).join("")}</div></details>` : ""}`;
 }
-/** Decks nach SQUIZZZzZ gruppiert. */
+/** Erst alles, was noch zu prüfen ist, darunter das Geprüfte (Martin, 28.12.2026). Innen nach SQUIZZZzZ, alphabetisch. */
 function pickListe(l) {
-  const g = new Map(); for (const a of l) (g.get(a.spiel) || g.set(a.spiel, []).get(a.spiel)).push(a);
-  return [...g].map(([name, decks]) => `<section><h2>${esc(name)}</h2><div class="two">${decks.map((a) => `<div class="pickr"><button type="button" class="pickb" data-a="wahl" data-v="${esc(a.path)}" data-titel="${esc(a.titel)}" aria-pressed="${s.wahl === a.path}"><b>${esc(a.deck)}</b><span>${a.schon ? (a.schon.block.freigabe ? "freigegeben" : "in Arbeit") : [a.d?.fragen ? a.d.fragen + " Fragen" : "", "noch alt"].filter(Boolean).join(", ")}</span></button><button type="button" class="quiet" data-a="${a.schon ? "loeschen" : "altweg"}" data-v="${esc(a.schon ? a.schon.pfad : a.path)}" aria-label="${esc(a.titel)} löschen">Löschen</button></div>`).join("")}</div></section>`).join("") || `<span class="muted">Nichts gefunden.</span>`;
+  const fertig = (a) => !!a.schon?.block.freigabe, stand = (a) => (fertig(a) ? "geprüft am " + tag(a.schon.block.freigabe.am) : !a.schon ? "noch alt" : a.schon.block.entwurf ? "in Entwicklung" : "in Arbeit");
+  const karte = (a) => { const n = a.schon ? a.schon.block.fragen.length : a.d?.fragen; return `<div class="pickr"><button type="button" class="pickb" data-a="wahl" data-v="${esc(a.path)}" data-titel="${esc(a.titel)}" aria-pressed="${s.wahl === a.path}"><b>${esc(a.deck)}</b><span>${[n || a.schon ? `${n} ${+n === 1 ? "Frage" : "Fragen"}` : "", stand(a)].filter(Boolean).join(", ")}</span></button><button type="button" class="quiet" data-a="${a.schon ? "loeschen" : "altweg"}" data-v="${esc(a.schon ? a.schon.pfad : a.path)}" aria-label="${esc(a.titel)} löschen">Löschen</button></div>`; };
+  const teil = (titel, k, decks) => {
+    if (!decks.length) return "";
+    const g = new Map(); for (const a of decks) (g.get(a.spiel) || g.set(a.spiel, []).get(a.spiel)).push(a);
+    return `<section class="pteil" data-teil="${k}"><h2>${titel} <span class="muted">${decks.length}</span></h2>${[...g].map(([name, d]) => `<div><h3>${esc(name)}</h3><div class="two">${d.map(karte).join("")}</div></div>`).join("")}</section>`;
+  };
+  return teil("Noch zu prüfen", "offen", l.filter((a) => !fertig(a))) + teil("Schon geprüft", "fertig", l.filter(fertig)) || `<span class="muted">Nichts gefunden.</span>`;
 }
+
+// ---------- Deck neu zusammenstellen (Martin, 28.12.2026) ----------
+const ZIEL_TEXT = { "": ["Wie im Original", "Die Fragen bleiben, wie sie sind, auch ihre Freigabe."], buzzin: ["Buzzin", "Wer zuerst buzzert, antwortet laut."], multiplechoice: ["Keypad: Multiple Choice", "Die falschen Antworten schlägt die App aus den Lösungen der anderen gewählten Fragen vor."], buchstabe: ["Keypad: Anfangsbuchstabe", "Die App schlägt den Buchstaben vor, Artikel zählen nicht."], zahl: ["Keypad: Zahl", "Nur Fragen, deren Lösung eine Zahl ist."], nearest: ["Nearest Wins", "Nur Fragen, deren Lösung eine Zahl ist."] };
+/** Gewählte Fragen in der Reihenfolge der Decks: [{ pfad, nr, x }]. */
+const stellWahl = () => s.stell.decks.flatMap((d) => d.fragen.filter((x) => s.stell.wahl.get(x.nr) === d.pfad).map((x) => ({ pfad: d.pfad, nr: x.nr, x, d })));
+/** Warum eine Frage gerade nicht wählbar ist: passt nicht zum Antworttyp oder steckt schon in einer anderen Fassung drin. */
+function stellSperre(d, x) {
+  const h = W.wandelHindernis(x.f, s.stell.art); if (h) return h;
+  if (s.stell.wahl.get(x.nr) === d.pfad) return "";
+  return stellWahl().some((y) => y.x.wurzel === x.wurzel) ? "schon gewählt" : "";
+}
+/** Namensvorschlag, solange Martin keinen eigenen eingetragen hat. */
+function stellName() {
+  const e = s.stell; if (e.eigen) return;
+  const d = [...new Set(stellWahl().map((x) => x.d))], kurz = { buzzin: "Buzz-In", multiplechoice: "Multiple Choice", buchstabe: "Anfangsbuchstabe", zahl: "Zahl", nearest: "Nearest Wins" }[e.art];
+  if (d.length !== 1) { e.name = ""; return; }
+  const ohne = d[0].name.replace(/\s*\b(buzz-?in|keypad|multiple choice|anfangsbuchstabe|nearest wins)\b/gi, "").trim();
+  e.name = kurz ? `${ohne} ${kurz}`.trim() : `${d[0].name} neu`;
+  if (e.decks.some((x) => x.spiel === e.sq && norm(x.name) === norm(e.name))) e.name += " 2";
+}
+function stellTeil() {
+  const e = s.stell; if (!e) return "";
+  const spiel = new Map(); for (const d of e.decks) (spiel.get(d.spiel) || spiel.set(d.spiel, []).get(d.spiel)).push(d);
+  const deck = (d) => {
+    const n = d.fragen.filter((x) => e.wahl.get(x.nr) === d.pfad).length, geht = d.fragen.filter((x) => !stellSperre(d, x)).length, arten = [...new Set(d.fragen.map((x) => ART_NAME[x.f.art] || x.f.art))].join(", ");
+    return `<div class="stdeck"><details data-d="st:${esc(d.pfad)}"><summary><b>${esc(d.name)}</b><span class="muted small">${d.fragen.length} ${d.fragen.length === 1 ? "Frage" : "Fragen"}, ${esc(arten)}${d.frei ? "" : ", noch nicht geprüft"}</span>${n ? `<span class="ok small">${n} gewählt</span>` : ""}</summary><div class="stfragen">${d.fragen.map((x, i) => { const an = e.wahl.get(x.nr) === d.pfad, zu = stellSperre(d, x); return `<button type="button" class="stf" data-a="stfrage" data-v="${esc(d.pfad)}|${x.nr}" aria-pressed="${an}" ${zu && !an ? "disabled" : ""}><span class="mark ${an ? "ok" : ""}">${an ? "✓" : ""}</span><span><b>${i + 1}. ${esc(titel(x.f))}</b>${x.f.text && x.f.loesung ? `<span class="small muted">Lösung: ${esc(x.f.loesung)}</span>` : ""}</span><span class="small muted">${zu}</span></button>`; }).join("")}</div></details><button type="button" class="quiet rim" data-a="stdeck" data-v="${esc(d.pfad)}" ${n || geht ? "" : "disabled"}>${n && n >= geht ? "Keine nehmen" : "Alle nehmen"}</button></div>`;
+  };
+  const da = e.decks.filter((d) => d.spiel === e.sq).map((d) => d.name);
+  return `<section class="card"><h2>1. Welcher Antworttyp?</h2><div class="chips">${Object.entries(ZIEL_TEXT).map(([k, [n]]) => `<button type="button" class="chip" data-a="stziel" data-v="${k}" aria-pressed="${e.art === k}">${n}</button>`).join("")}</div><span class="help">${ZIEL_TEXT[e.art][1]}</span></section>
+    <section class="card"><h2>2. Welche Fragen?</h2><span class="help">Zum Aufklappen auf ein Deck klicken. Alte Decks erscheinen hier, sobald Du sie einmal über „Vorhandenes Deck prüfen“ übernommen hast.</span>${[...spiel].map(([k, d]) => `<div><h3>${esc(e.namen.get(k) || k)}</h3>${d.map(deck).join("")}</div>`).join("") || `<span class="muted">Noch keine Decks mit Fragen.</span>`}</section>
+    <section class="card"><h2>3. Wie heißt das neue Deck?</h2><div class="two"><label class="lab">SQUIZZZzZ<select class="inp" id="stsq">${[...e.namen].map(([k, n]) => `<option value="${esc(k)}" ${k === e.sq ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label><label class="lab">Name des Decks<input class="inp" id="stname" value="${esc(e.name)}"></label></div>${da.length ? `<span class="small muted">Vorhandene Decks: ${esc(da.join(", "))}</span>` : ""}</section>`;
+}
+/** Nach jeder Wahl: SQUIZZZzZ und Name vorschlagen. */
+function stellNeu() { const e = s.stell, w = stellWahl(); if (!e.sqEigen && w.length) e.sq = w[0].d.spiel; stellName(); s.fehler = ""; zeichne(); }
 
 /** Tasche mit Designer, Name, Farbe/Form und Preis. */
 function tascheText(nr) {
@@ -676,8 +725,23 @@ const A = {
     if (s.werk) { s.werk = await W.oeffne(s.werk.pfad); const weg = await W.pruefeDateien(s.werk); if (weg.length) s.hinweis = "Diese Dateien musst Du neu bestätigen:\n" + weg.join("\n"); s.rolle = null; s.edit = null; s.pick = null; s.altBild = null; }
     else if (!s.neu) await ladeStart();
   }); },
-  home: () => { if (inArbeit()) liesFelder(); return tue("Lade …", async () => { if (inArbeit()) await speichereArbeit(); Object.assign(s, { folge: false, ansicht: "home", idee: null, werk: null, neu: null, edit: null, rolle: null, wahl: null }); await ladeStart(); }); },
+  home: () => { if (inArbeit()) liesFelder(); return tue("Lade …", async () => { if (inArbeit()) await speichereArbeit(); Object.assign(s, { folge: false, ansicht: "home", idee: null, stell: null, werk: null, neu: null, edit: null, rolle: null, wahl: null }); await ladeStart(); }); },
   pruefen: () => tue("Suche Rundendateien …", async () => { Object.assign(s, { ansicht: "werk", flow: "pruefen", schritt: "pick", wahl: null, neu: null, werk: null, suche: "" }); await ladeAuswahl(); }),
+  stellen: () => tue("Lade Decks und Fragen …", async () => {
+    const decks = await W.zumAuswaehlen(), namen = new Map();
+    for (const o of await W.spiele()) { const st = await W.stand(o); if (st) namen.set(o, st.name || o); }
+    decks.sort((a, b) => (namen.get(a.spiel) || a.spiel).localeCompare(namen.get(b.spiel) || b.spiel, "de", { numeric: true }) || a.name.localeCompare(b.name, "de", { numeric: true }));
+    Object.assign(s, { ansicht: "werk", flow: "stell", schritt: "stell", werk: null, neu: null, edit: null, rolle: null, nr: null, folge: false, stell: { decks, namen: new Map([...namen].sort((a, b) => a[1].localeCompare(b[1], "de"))), art: "", wahl: new Map(), sq: [...namen.keys()][0] || "", sqEigen: false, name: "", eigen: false } });
+    scrollTo(0, 0);
+  }),
+  stziel: (k) => { const e = s.stell; e.art = k; for (const { nr, x } of stellWahl()) if (W.wandelHindernis(x.f, k)) e.wahl.delete(nr); stellNeu(); },
+  stfrage: (v) => { const i = v.lastIndexOf("|"), pfad = v.slice(0, i), nr = v.slice(i + 1), m = s.stell.wahl; if (m.get(nr) === pfad) m.delete(nr); else m.set(nr, pfad); stellNeu(); },
+  stdeck: (pfad) => {
+    const m = s.stell.wahl, d = s.stell.decks.find((x) => x.pfad === pfad), frei = d.fragen.filter((x) => m.get(x.nr) !== pfad && !stellSperre(d, x));
+    if (!frei.length) for (const x of d.fragen) { if (m.get(x.nr) === pfad) m.delete(x.nr); }
+    else for (const x of frei) if (!stellSperre(d, x)) m.set(x.nr, pfad);
+    stellNeu();
+  },
   oeffne: (v) => tue("Öffne und vergleiche die Dateien …", () => oeffneWerk(v)),
   wahl: (v) => { s.wahl = v; zeichne(); },
   entwickeln: () => tue("Lade …", async () => {
@@ -740,6 +804,12 @@ const A = {
       else return tue("Gebe die Spielerklärung frei …", () => W.gibErklaerungFrei(s.werk, st)).then(() => { if (!s.fehler && erklFrei()) A.weiter(); });
     }
     Object.assign(s, { pick: null, fenster: null, tEdit: null, tascheEdit: false });
+    if (s.schritt === "stell") return tue("Lege das Deck an und kopiere Medien …", async () => {
+      const e = s.stell, wahl = stellWahl().map(({ pfad, nr }) => ({ pfad, nr })), r = await W.stelleZusammen({ spiel: e.sq, name: e.name, art: e.art, wahl });
+      await oeffneWerk(r.pfad); s.stell = null; s.bloecke = (await W.alleBloecke()).liste; scrollTo(0, 0);
+      const n = wahl.length, f = (k) => `${k} ${k === 1 ? "Frage" : "Fragen"}`;
+      s.hinweis = `Neues Deck mit ${f(n)} angelegt.` + (r.umgewandelt ? ` ${f(r.umgewandelt)} ${r.umgewandelt === 1 ? "hat" : "haben"} jetzt einen anderen Antworttyp. Bitte jede davon prüfen und freigeben.` : "") + (e.art === "multiplechoice" && r.umgewandelt ? "\nDie falschen Antworten sind nur ein Vorschlag aus den Lösungen der anderen Fragen." : "") + (r.luecken.length ? `\nHier fehlt noch die Antwort: Frage ${r.luecken.join(", ")}.` : "");
+    });
     if (s.schritt === "idee") { liesIdee(); return tue("Lege an …", ideeFertig); }
     if (s.schritt === "material" && s.neu) return tue("Übernehme das Deck …", uebernimm);
     if (s.schritt === "release") return tue("Prüfe alle Dateien und gebe frei …", async () => { await W.gibBlockFrei(s.werk, aktStand()); });
@@ -1061,11 +1131,11 @@ async function waehle(rolle) {
 export function start(el) {
   app = el;
   const klick = (ev) => { const b = ev.target.closest("[data-a]"); if (b && !b.disabled && !ende) A[b.dataset.a](b.dataset.v); };
-  const tippen = (ev) => { if (s.schritt === "check" && (ev.target.dataset?.e || ev.target.dataset?.ant)) { const h = app.querySelector("#haupt"); if (h) { liesFelder(); h.outerHTML = hauptPruefen(); } return; } if (ev.target.id !== "suche") return; s.suche = ev.target.value; const q = norm(s.suche); document.getElementById("pickliste").innerHTML = pickListe(s.auswahl.filter((a) => !q || norm(a.titel).includes(q))); };
+  const tippen = (ev) => { if (s.schritt === "check" && (ev.target.dataset?.e || ev.target.dataset?.ant)) { const h = app.querySelector("#haupt"); if (h) { liesFelder(); h.outerHTML = hauptPruefen(); } return; } if (ev.target.id === "stname" && s.stell) { s.stell.name = ev.target.value; s.stell.eigen = !!s.stell.name.trim(); app.querySelector(".foot").outerHTML = fuss(); return; } if (ev.target.id !== "suche") return; s.suche = ev.target.value; const q = norm(s.suche); document.getElementById("pickliste").innerHTML = pickListe(s.auswahl.filter((a) => !q || norm(a.titel).includes(q))); };
   const absenden = (ev) => { ev.preventDefault(); if (ende) return; const f = document.getElementById("sneu"), text = f.value.trim(); if (!text) return f.focus(); const arten = s.werk.block.entwurf.arten.length ? s.werk.block.entwurf.arten : Object.keys(ART_NAME), art = arten.includes(s.sArt) ? s.sArt : arten[0]; s.sText = text; tue("Speichere …", async () => { await W.ergaenzeFrage(s.werk, { text, art }); s.sText = ""; }).then(() => document.getElementById("sneu")?.focus()); };
   // ⌘↩ im Textfeld fügt hinzu
   const taste = (ev) => { if (ev.target.id === "sneu" && ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) absenden(ev); };
-  const wechsel = (ev) => { if (ev.target.dataset.i === "sq") idee((e) => { if (!e.name.trim() || /^Deck \d+$/.test(e.name)) e.name = naechstesDeck(e); vorbelegen(e); }); };
+  const wechsel = (ev) => { if (ev.target.id === "stsq" && s.stell) { s.stell.sq = ev.target.value; s.stell.sqEigen = true; stellName(); return zeichne(); } if (ev.target.dataset.i === "sq") idee((e) => { if (!e.name.trim() || /^Deck \d+$/.test(e.name)) e.name = naechstesDeck(e); vorbelegen(e); }); };
   // Leertaste = großer Knopf beim Prüfen, ← → = Bild für Bild beim Wählen des Auflösungsbilds, Esc schließt Fenster und Bildwahl
   const tasten = (ev) => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || !app.isConnected || ende) return;
