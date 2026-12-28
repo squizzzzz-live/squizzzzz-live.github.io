@@ -1,14 +1,14 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612281836";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612281836";
-import { kopf } from "./kopf.js?v=202612281836";
-import { findeRunden } from "./fragen-ablage.js?v=202612281836";
-import { anfangsbuchstabe, einBuchstabe, leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612281836";
-import { setzeOrdner, NEU } from "./ordner.js?v=202612281836";
-import * as N from "./notes-werk.js?v=202612281836";
-import { waehleDatei } from "./dateiwahl.js?v=202612281836";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612281836";
-import * as W from "./fragen-werk.js?v=202612281836";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612281844";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612281844";
+import { kopf } from "./kopf.js?v=202612281844";
+import { findeRunden } from "./fragen-ablage.js?v=202612281844";
+import { anfangsbuchstabe, einBuchstabe, leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612281844";
+import { setzeOrdner, NEU } from "./ordner.js?v=202612281844";
+import * as N from "./notes-werk.js?v=202612281844";
+import { waehleDatei } from "./dateiwahl.js?v=202612281844";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612281844";
+import * as W from "./fragen-werk.js?v=202612281844";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -71,12 +71,13 @@ async function ladeAuswahl() {
   const [{ dateien, fehler }, notes] = [await findeRunden((n) => { const el = document.getElementById("busy"); if (el) el.textContent = `Suche Rundendateien … ${n}`; }), await mac("sqNotes").catch(() => ({ notes: [] }))];
   const spiele = parseGames(notes.notes).games, nfc = (x) => x.normalize("NFC");
   const weg = new Set((await W.ausgeblendet()).map(nfc));
-  s.auswahl = dateien.filter((p) => !weg.has(nfc(p))).map((path) => {
+  const alle = dateien.map((path) => {
     const name = path.split("/").pop(), ordner = path.split("/")[1];
     const g = spiele.find((x) => x.ordner && nfc(path).startsWith(nfc(x.ordner) + "/")), d = g?.decks.find((x) => x.datei && nfc(x.datei) === nfc(name));
     const spiel = g?.name || ordner, deck = d ? deckLabel(g, d) || (g.decks.length > 1 ? `Deck ${d.nr}` : "Deck 1") : name.replace(/\.\w+$/, "");
     return { path, spiel, deck, g, d, titel: `${spiel}, ${deck}` };
   });
+  s.auswahl = alle.filter((a) => !weg.has(nfc(a.path))); s.altWeg = alle.filter((a) => weg.has(nfc(a.path)));
   // Gleicher Spiel- und Deckname: Dateiname als Deckname, damit nichts verwechselt wird.
   const zahl = new Map(); for (const a of s.auswahl) zahl.set(norm(a.titel), (zahl.get(norm(a.titel)) || 0) + 1);
   for (const a of s.auswahl) if (zahl.get(norm(a.titel)) > 1) { a.deck = a.path.split("/").pop().replace(/\.(\w+)$/, " $1"); a.titel = `${a.spiel}, ${a.deck}`; }
@@ -183,12 +184,13 @@ function pick() {
   if (!s.auswahl) return "";
   const q = norm(s.suche), l = s.auswahl.filter((a) => !q || norm(a.titel).includes(q));
   return `<input class="inp" style="max-width:360px" id="suche" value="${esc(s.suche)}" placeholder="SQUIZZZzZ oder Deck suchen" aria-label="SQUIZZZzZ oder Deck suchen">
-    <div class="gruppen" id="pickliste">${pickListe(l)}</div>`;
+    <div class="gruppen" id="pickliste">${pickListe(l)}</div>
+    ${s.altWeg?.length ? `<details ${s.altWegAuf ? "open" : ""}><summary>Gelöschte alte Decks (${s.altWeg.length})</summary><div>${s.altWeg.map((a) => `<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><b>${esc(a.titel)}</b><button type="button" class="quiet rim" data-a="altzurueck" data-v="${esc(a.path)}">Zurückholen</button></div>`).join("")}</div></details>` : ""}`;
 }
 /** Decks nach SQUIZZZzZ gruppiert. */
 function pickListe(l) {
   const g = new Map(); for (const a of l) (g.get(a.spiel) || g.set(a.spiel, []).get(a.spiel)).push(a);
-  return [...g].map(([name, decks]) => `<section><h2>${esc(name)}</h2><div class="two">${decks.map((a) => `<button type="button" class="pickb" data-a="wahl" data-v="${esc(a.path)}" data-titel="${esc(a.titel)}" aria-pressed="${s.wahl === a.path}"><b>${esc(a.deck)}</b><span>${a.schon ? (a.schon.block.freigabe ? "freigegeben" : "in Arbeit") : [a.d?.fragen ? a.d.fragen + " Fragen" : "", "noch alt"].filter(Boolean).join(", ")}</span></button>`).join("")}</div></section>`).join("") || `<span class="muted">Nichts gefunden.</span>`;
+  return [...g].map(([name, decks]) => `<section><h2>${esc(name)}</h2><div class="two">${decks.map((a) => `<div class="pickr"><button type="button" class="pickb" data-a="wahl" data-v="${esc(a.path)}" data-titel="${esc(a.titel)}" aria-pressed="${s.wahl === a.path}"><b>${esc(a.deck)}</b><span>${a.schon ? (a.schon.block.freigabe ? "freigegeben" : "in Arbeit") : [a.d?.fragen ? a.d.fragen + " Fragen" : "", "noch alt"].filter(Boolean).join(", ")}</span></button><button type="button" class="quiet" data-a="${a.schon ? "loeschen" : "altweg"}" data-v="${esc(a.schon ? a.schon.pfad : a.path)}" aria-label="${esc(a.titel)} löschen">Löschen</button></div>`).join("")}</div></section>`).join("") || `<span class="muted">Nichts gefunden.</span>`;
 }
 
 /** Tasche mit Designer, Name, Farbe/Form und Preis. */
@@ -648,6 +650,15 @@ const A = {
       s.hinweis = `Umbenannt in „${s.werk.spielInfo.name}“.`;
     });
   },
+  // Alte, noch nicht übernommene Decks aus der Auswahl nehmen und zurückholen (Martin, 28.12.2026)
+  altweg: (v) => {
+    const a = s.auswahl.find((x) => x.path === v); if (!a || !confirm(`„${a.titel}“ löschen?\n\nEs verschwindet hier und in der Abendvorbereitung. Die alte Datei in der Fragensammlung bleibt liegen, unten auf dieser Seite kannst Du das Deck zurückholen.`)) return;
+    return tue("Lösche …", async () => { await W.sortiereAus(v, a.spiel, true); s.auswahl = s.auswahl.filter((x) => x !== a); s.altWeg = [...(s.altWeg || []), a]; if (s.wahl === v) s.wahl = null; s.hinweis = `„${a.titel}“ ist gelöscht.`; });
+  },
+  altzurueck: (v) => tue("Hole zurück …", async () => {
+    const a = s.altWeg.find((x) => x.path === v); if (!a) return;
+    await W.sortiereAus(v, a.spiel, false); s.altWegAuf = true; await ladeAuswahl(); s.hinweis = `„${a.titel}“ ist wieder da.`;
+  }),
   // Deck umbenennen (Martin, 28.12.2026)
   deckname: () => {
     const alt = s.werk.block.name, neu = prompt(`Neuer Name für das Deck „${alt}“?`, alt);

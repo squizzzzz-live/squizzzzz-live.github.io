@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612281836";
-import { ART_NAME, FORMAT, anfangsbuchstabe, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612281836";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612281836";
-import { NEU } from "./ordner.js?v=202612281836";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612281836";
-import * as N from "./notes-werk.js?v=202612281836";
-import { frontmatter } from "./games.js?v=202612281836";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612281844";
+import { ART_NAME, FORMAT, anfangsbuchstabe, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612281844";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612281844";
+import { NEU } from "./ordner.js?v=202612281844";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612281844";
+import * as N from "./notes-werk.js?v=202612281844";
+import { parseGames, frontmatter } from "./games.js?v=202612281844";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -312,6 +312,8 @@ async function blende(quelle, aus) {
     try { await gameWrite(WEG, { format: FORMAT, quellen: neu }, r?.sha || ""); return; } catch (e) { if (e.code !== "konflikt") throw e; }
   }
 }
+/** Altes Deck, das noch nicht übernommen ist, aus der Auswahl nehmen oder zurückholen (Martin, 28.12.2026). Die Datei in der Fragensammlung bleibt liegen. */
+export async function sortiereAus(quelle, spiel, aus) { await blende(quelle, aus); await etikett(sichererName(spiel)); }
 /** Was beim Löschen mitgeht: nur Fragen, Clips und Medien, die in keinem anderen Deck stecken. */
 export async function loeschPlan(pfad) {
   const { liste, fehler } = await alleBloecke(); if (fehler.length) throw new Error("Nicht alle Decks sind lesbar, deshalb wird nichts gelöscht.");
@@ -736,7 +738,10 @@ export async function stimmeNote(spiel, umbenannt = null) {
       // Clips und Auflösungsbilder je Deck (bestätigt oder vorgeschlagen), für die Spalten „Clips“ und „Auflösung“
       clips: zaehle(x.block, fr, "clip"), aufl: zaehle(x.block, fr, "aufloesung") };
   }));
-  const r = N.setzeDecks(n.text, decks);
+  // Aussortierte alte Decks bleiben als Zeile stehen, zählen aber nicht mehr mit
+  const nfc = (x) => String(x || "").normalize("NFC"), ordner = nfc(parseGames([n]).games[0]?.ordner);
+  const weg = ordner ? (await ausgeblendet()).map(nfc).filter((q) => q.startsWith(ordner + "/")).map((q) => q.split("/").pop()) : [];
+  const r = N.setzeDecks(n.text, decks, weg);
   await schreibeNote(n, N.setzeGeprueft(r.text, r.alle));
   const v = notes.find((x) => x.name.normalize("NFC") === N.VERZEICHNIS_NOTE);
   if (v) await schreibeNote(v, N.verzeichnisGeprueft(v.text, id, r.alle));

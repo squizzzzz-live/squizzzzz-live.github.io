@@ -6,7 +6,7 @@
 // offener Punkt abgehakt und ✅ im Verzeichnis SQ-000. Verliert ein Deck die Freigabe, wird alles wieder zurückgenommen.
 // Neuer Aufbau (APP-010): „Auf einen Blick“ statt Steckbrief, Dateien der Decks im Kasten „Technik“.
 
-import { cells, technik } from "./games.js?v=202612281836";
+import { cells, technik } from "./games.js?v=202612281844";
 
 export const VERZEICHNIS_NOTE = "SQ-000-SQUIZZZzZ-Verzeichnis.md";
 const nfc = (s) => String(s ?? "").normalize("NFC");
@@ -63,14 +63,15 @@ export function istDuerrenmatt(f) {
   return DUERRENMATT.test(s);
 }
 /** Zelle der Spalte „Dürrenmatt“: „ja (Frage 3)“ oder „nein“. */
+export const AUSSORTIERT = "aussortiert";
 export function duerrenmattZelle(treffer) { return treffer.length ? `ja (Frage ${treffer.join(", ")})` : "nein"; }
 
 /**
  * Deck-Tabelle: Spalte „Geprüft“ führen. decks: [{ datei, deck, frei, am, fragen }] aus dem Fragenmanager.
  * Zuordnung über den Dateinamen (Spalte „Datei“), sonst über den Decknamen. Decks, die nur in der App gebaut
- * wurden, bekommen eine neue Zeile. Liefert { text, alle } (alle = jede Zeile geprüft und mindestens eine).
+ * wurden, bekommen eine neue Zeile. weg: Dateinamen aussortierter Decks, ihre Zeile zählt nicht mit. Liefert { text, alle } (alle = jede Zeile geprüft und mindestens eine).
  */
-export function setzeDecks(text, decks) {
+export function setzeDecks(text, decks, weg = []) {
   let r = bereich(text, "Decks");
   if (!r) {   // Note ohne Deck-Tabelle: Abschnitt vor „## Medien“ (oder am Ende) anlegen
     if (!decks.length) return { text, alle: false };
@@ -94,6 +95,7 @@ export function setzeDecks(text, decks) {
   const nrVon = {}; for (const x of String(technik(text)["Dateien der Decks"] || "").matchAll(/(\d+)\s*`([^`]+)`/g)) nrVon[nfc(x[2])] = x[1];
   const reihen = z.slice(ti + 2, ende).map((l) => { const c = cells(l); if (neuSpalte && c.length >= dz) c.splice(dz, 0, ""); while (c.length < kopf.length) c.push(""); return c; });
   const zelle = (d) => (d.frei ? `✅ ${datum(d.am)}`.trim() : "");
+  const belegt = new Set();
   for (const d of decks) {
     let c = d.datei && iDatei >= 0 ? reihen.find((x) => ohne(x[iDatei]) === nfc(d.datei)) : null;
     if (!c && d.datei && iNr >= 0 && nrVon[nfc(d.datei)]) c = reihen.find((x) => ohne(x[iNr]) === nrVon[nfc(d.datei)]);
@@ -109,7 +111,7 @@ export function setzeDecks(text, decks) {
       const p = kopf.findIndex((h) => ohne(h) === "Prüfen"); if (p >= 0) c[p] = "";
       reihen.push(c);
     }
-    c[g] = zelle(d);
+    c[g] = zelle(d); belegt.add(c);
     if (dz >= 0 && d.treffer) c[dz] = duerrenmattZelle(d.treffer);
     // Zahlen aus der App (neuer Aufbau): Fragen, Clips, Auflösungsbilder
     if (iFragen >= 0 && d.fragen != null && iDatei < 0) c[iFragen] = String(d.fragen);
@@ -118,10 +120,16 @@ export function setzeDecks(text, decks) {
     // geprüft: Prüfhinweise aus der Speedquizzing-Zeit sind erledigt
     const p = kopf.findIndex((h) => ohne(h) === "Prüfen"); if (p >= 0 && d.frei) c[p] = "";
   }
-  const alle = reihen.length > 0 && reihen.every((c) => c[g].startsWith("✅")), k = reihen.filter((c) => c[g].startsWith("✅")).length;
+  const wegNr = new Set(weg.map((f) => nrVon[nfc(f)]).filter(Boolean)), wegDatei = new Set(weg.map(nfc));
+  for (const c of reihen) {
+    if (belegt.has(c)) continue;
+    if ((iDatei >= 0 && wegDatei.has(ohne(c[iDatei]))) || (iNr >= 0 && wegNr.has(ohne(c[iNr])))) c[g] = AUSSORTIERT; else if (c[g] === AUSSORTIERT) c[g] = "";
+  }
+  const zaehlt = reihen.filter((c) => c[g] !== AUSSORTIERT);
+  const alle = zaehlt.length > 0 && zaehlt.every((c) => c[g].startsWith("✅")), k = zaehlt.filter((c) => c[g].startsWith("✅")).length;
   const neu = [...z.slice(0, ti), zeile(kopf), zeile(trenn), ...reihen.map(zeile), ...z.slice(ende)].join("\n");
   const t = ersetzeBereich(text, r, neu);
-  return { text: bereich(t, "Auf einen Blick") ? setzeSteckbrief(t, "Decks", deckZahl(reihen.length, k)) : t, alle };
+  return { text: bereich(t, "Auf einen Blick") ? setzeSteckbrief(t, "Decks", deckZahl(zaehlt.length, k)) : t, alle };
 }
 
 /** Ganzes SQUIZZZzZ geprüft oder nicht: Frontmatter, „Auf einen Blick“ (oder Steckbrief) und offener Punkt. */
