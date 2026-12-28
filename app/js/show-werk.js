@@ -1,6 +1,6 @@
 // Show am Abend: der Ablauf als reine Zustandsmaschine, ohne Oberfläche und ohne Datenbank, damit er sich testen lässt.
 // Ein Schritt nach dem anderen, wie im Entwurf: Runde = Titel, je Frage die Schritte ihrer Art, am Ende „Runde beendet“.
-import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612281741";
+import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612281822";
 
 /** Erster Schritt eines Blocks. */
 export const erster = (b) => (b.type === "runde" ? "intro" : b.type === "sieger" ? "check" : "block");
@@ -65,7 +65,7 @@ export function gehe(plan, st, patch, { antworten = {}, pidByUid = {}, key = nul
   }
   // Sperren gelten bis einschließlich der nächsten Frage
   if (neueFrage) for (const [uid, l] of Object.entries(n.locks)) if (patch.bi !== undefined || l.bis < n.qi) delete n.locks[uid];
-  if (n.phase === "open" && st.phase !== "open") n.buzzN = (st.buzzN || 0) + 1;
+  if (n.phase === "open" && st.phase !== "open") n.buzzN = naechsterBuzz(st);
   const f = plan[n.bi]?.fragen?.[n.qi];
   const auswerten = n.phase === "sol" || (n.phase === "fast" && st.phase === "time");
   if (auswerten && f && KEYPAD.has(f.art)) {
@@ -90,7 +90,17 @@ export function falschGebuzzert(st, aktive = null) {
   if (st.phase !== "buzzed" || !st.buzz) return null;
   const locks = { ...st.locks, [st.buzz.uid]: { bis: st.qi + 1, pid: st.buzz.pid } };
   if (aktive && aktive.length && aktive.every((uid) => locks[uid])) return { ...st, phase: "solved", buzz: null, locks: {}, alleGesperrt: true };
-  return { ...st, phase: "open", buzz: null, buzzN: (st.buzzN || 0) + 1, locks };
+  return { ...st, phase: "open", buzz: null, buzzN: naechsterBuzz(st), locks };
+}
+
+/** Nummer der nächsten Buzz-Runde. buzzM ist die höchste schon vergebene: Nach „Zurück“ darf keine Nummer doppelt vorkommen, sonst gelten alte Buzzes weiter. */
+function naechsterBuzz(st) { return Math.max(st.buzzN || 0, st.buzzM || 0) + 1; }
+/** „Zurück“ zum Stand davor. Ist der Buzzer dort frei, beginnt eine neue Buzz-Runde: Alle dürfen wieder, der alte Buzz zählt nicht mehr. */
+export function zurueckZu(st, davor) {
+  // Bewusst dasselbe Objekt, keine Kopie: „Nochmal“ beim Film erkennt den Stand daran wieder
+  davor.buzzM = Math.max(st.buzzN || 0, st.buzzM || 0, davor.buzzN || 0, davor.buzzM || 0);
+  if (davor.phase === "open") davor.buzzN = naechsterBuzz(davor);
+  return davor;
 }
 
 /** Erster gültiger Buzz: frühester Zeitstempel eines nicht gesperrten, bekannten Spielers. buzzes: { uid: zeit } */

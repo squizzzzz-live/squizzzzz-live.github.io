@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612281741";
-import { kopf } from "./kopf.js?v=202612281741";
-import { setzeOrdner } from "./ordner.js?v=202612281741";
-import * as A from "./abend-werk.js?v=202612281741";
-import * as S from "./spieler-werk.js?v=202612281741";
-import * as H from "./handybilder.js?v=202612281741";
-import { SPIELARTEN, spielart, filmKey, oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612281741";
-import * as L from "./live.js?v=202612281741";
-import * as W from "./show-werk.js?v=202612281741";
-import * as T from "./technik-werk.js?v=202612281741";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612281741";
+import { isMac, mac, readBlob } from "./mac.js?v=202612281822";
+import { kopf } from "./kopf.js?v=202612281822";
+import { setzeOrdner } from "./ordner.js?v=202612281822";
+import * as A from "./abend-werk.js?v=202612281822";
+import * as S from "./spieler-werk.js?v=202612281822";
+import * as H from "./handybilder.js?v=202612281822";
+import { SPIELARTEN, spielart, filmKey, oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612281822";
+import * as L from "./live.js?v=202612281822";
+import * as W from "./show-werk.js?v=202612281822";
+import * as T from "./technik-werk.js?v=202612281822";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612281822";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -507,7 +507,7 @@ const TUN = {
     // wie nach dem Filmende: Grundbild, Pult bleibt stehen, „Nochmal“ spielt ihn von vorn
     film.nochmal = { st: vorher, nach: s.st, wie: "Gestoppt" }; zeichne(); veroeffentliche();
   },
-  fnochmal: () => { const n = film.nochmal; if (!n || s.st !== n.nach) return; if (s.st !== n.st) { s.hist.push(s.st); s.st = n.st; } film.nochmal = null; film.key = ""; film.vor = true; zeichne(); veroeffentliche(); },
+  fnochmal: () => { const n = film.nochmal; if (!n || s.st !== n.nach) return; if (s.st !== n.st) { const jetzt = s.st; s.hist.push(jetzt); s.st = W.zurueckZu(jetzt, n.st); } film.nochmal = null; film.key = ""; film.vor = true; zeichne(); veroeffentliche(); },
   entsperren: (v) => {
     const uids = Object.entries(s.st.locks).filter(([, l]) => l.pid === v).map(([uid]) => uid); if (!uids.length) return;
     if (!confirm(`${spieler(v)?.name || "Spieler"} entsperren? Er oder sie darf dann wieder buzzern.`)) return;
@@ -518,7 +518,7 @@ const TUN = {
   weiter, richtig: () => rf(true), falsch: () => rf(false),
   // Knopf „Auflösung“ bei Buzzin: keiner weiß es, wie WEITER bei freiem Buzzer
   aufl: () => { if (s.st?.phase === "open") weiter(); },
-  zurueck: () => { if (!s.hist.length) return; s.st = s.hist.pop(); zeichne(); veroeffentliche(); },
+  zurueck: () => { if (!s.hist.length) return; s.st = W.zurueckZu(s.st, s.hist.pop()); zeichne(); veroeffentliche(); },
   sprung: (v) => { const i = +v; if (i === s.st.bi) return; if (confirm(`Zu „${s.plan[i].block.title}“ wechseln? Der laufende Block wird verlassen.`)) { film.vor = i > s.st.bi; springe({ bi: i, phase: W.erster(s.plan[i].block), qi: 0, locks: {} }); } },
   vor: () => { const e = eintrag(); if (s.st.qi + 1 < (e.fragen?.length || 0)) springe({ qi: s.st.qi + 1, phase: W.frageStart(e.fragen[s.st.qi + 1], e.block) }); },
   rueck: () => { const e = eintrag(); if (s.st.qi > 0) springe({ qi: s.st.qi - 1, phase: W.frageStart(e.fragen[s.st.qi - 1], e.block) }); },

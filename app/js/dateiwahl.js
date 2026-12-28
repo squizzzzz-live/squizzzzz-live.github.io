@@ -1,5 +1,5 @@
 // Fenster zum Auswählen einer Datei aus ~/Desktop/SQUIZZZzZ.
-import { listDir, mac } from "./mac.js?v=202612281741";
+import { listDir, mac } from "./mac.js?v=202612281822";
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 /** Liefert den Pfad relativ zu SQUIZZZzZ oder null. Startordner, den es nicht gibt: eine Ebene höher.

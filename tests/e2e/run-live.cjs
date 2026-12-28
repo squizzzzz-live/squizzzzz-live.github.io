@@ -368,6 +368,10 @@ function pngBuehne(w, h) {
   st = (await db()).private.stand; ok('Punkte Buzzin', st.pp[CARLA] === 21 && st.pp[BEN] === 12 && st.pp[ANNA] === 16, JSON.stringify(st.pp));
   // Zurück nimmt R wieder zurück, dann noch einmal R
   await klick('[data-a=zurueck]'); st = (await db()).private.stand; ok('Zurück', st.phase === 'buzzed' && st.pp[CARLA] === 17, JSON.stringify(st));
+  // Noch einmal Zurück: Buzzer frei für alle, Carlas alter Buzz zählt nicht mehr; buzzert Anna, ist Anna dran (28.12.2026)
+  await klick('[data-a=zurueck]'); await pult.waitForTimeout(400); ok('Zurück: Buzzer wieder frei', (await db()).private.stand.phase === 'open' && await warte(handys.Carla, 'BUZZ') && await warte(handys.Anna, 'BUZZ'), await text());
+  await tippe('Anna', '[data-buzz]'); ok('Zurück: neuer Buzz zählt, nicht der alte', await warte(pult, 'Anna ist dran'), await text());
+  await klick('[data-a=zurueck]'); await warte(handys.Carla, 'BUZZ'); await tippe('Carla', '[data-buzz]'); ok('Zurück: Carla kann noch einmal buzzern', await warte(pult, 'Carla ist dran'), await text());
   await pult.keyboard.press('r'); await pult.waitForTimeout(150);
 
   // 4 Runde beenden, Siegerverkündung: Orange (Anna 16, Ben 12) = 14; Blau (Carla 21, Dora 8; Emil fehlt) = 14,5
