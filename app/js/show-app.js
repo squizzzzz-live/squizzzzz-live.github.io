@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612281634";
-import { kopf } from "./kopf.js?v=202612281634";
-import { setzeOrdner } from "./ordner.js?v=202612281634";
-import * as A from "./abend-werk.js?v=202612281634";
-import * as S from "./spieler-werk.js?v=202612281634";
-import * as H from "./handybilder.js?v=202612281634";
-import { SPIELARTEN, spielart, filmKey, oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612281634";
-import * as L from "./live.js?v=202612281634";
-import * as W from "./show-werk.js?v=202612281634";
-import * as T from "./technik-werk.js?v=202612281634";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612281634";
+import { isMac, mac, readBlob } from "./mac.js?v=202612281741";
+import { kopf } from "./kopf.js?v=202612281741";
+import { setzeOrdner } from "./ordner.js?v=202612281741";
+import * as A from "./abend-werk.js?v=202612281741";
+import * as S from "./spieler-werk.js?v=202612281741";
+import * as H from "./handybilder.js?v=202612281741";
+import { SPIELARTEN, spielart, filmKey, oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612281741";
+import * as L from "./live.js?v=202612281741";
+import * as W from "./show-werk.js?v=202612281741";
+import * as T from "./technik-werk.js?v=202612281741";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612281741";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -51,7 +51,7 @@ async function verbinde() {
   const weg = {}; for (const pid of Object.keys(alt)) if (!roster[pid]) weg["claims/" + pid] = null;
   await update(ref(db, pfad()), { roster, teams, ...weg });
   const st = (await get(ref(db, pfad("private/stand")))).val();
-  s.st = st && st.abend === s.x.pfad && s.plan[st.bi] ? { ...W.neuerStand(), ...st, pp: st.pp || {}, locks: st.locks || {}, buzz: st.buzz || null, wertung: st.wertung ? { treffer: [], je: {}, schnellster: null, ...st.wertung } : null } : { ...W.neuerStand(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) };
+  s.st = st && st.abend === s.x.pfad && s.plan[st.bi] ? { ...W.neuerStand(), ...st, pp: st.pp || {}, locks: st.locks || {}, buzz: st.buzz || null, wertung: st.wertung ? { treffer: [], je: {}, schnellster: null, ...st.wertung } : null } : neuerLauf();
   s.hist = [];
   ab.push(onValue(ref(db, pfad("claims")), (x) => { s.claims = x.val() || {}; zeichne(); }));
   ab.push(onValue(ref(db, pfad("presence")), (x) => { s.presence = x.val() || {}; zeichne(); }));
@@ -63,8 +63,12 @@ async function verbinde() {
 // ---------- Hilfen ----------
 const eintrag = () => s.plan?.[s.st?.bi];
 const frage = () => eintrag()?.fragen?.[s.st.qi] || null;
-const qid = (st = s.st) => `q${st.bi}_${st.qi}`;
-const buzzId = (st = s.st) => `b${st.bi}_${st.qi}_${st.buzzN || 0}`;
+/** Neuer Stand mit eigener Kennung. Sie steckt in den Schlüsseln von Fragen, Buzzes und Bildern: Die Handys merken sich, was sie
+ *  schon gebuzzert, beantwortet und geladen haben. Ohne Kennung blockierte „Von vorn“ den Buzzer oder zeigte ein altes Bild. */
+const neueKennung = () => "_" + Date.now().toString(36);
+const neuerLauf = () => ({ ...W.neuerStand(), lauf: neueKennung(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) });
+const qid = (st = s.st) => `q${st.bi}_${st.qi}${st.lauf || ""}`;
+const buzzId = (st = s.st) => `b${st.bi}_${st.qi}_${st.buzzN || 0}${st.lauf || ""}`;
 const pidByUid = () => Object.fromEntries(Object.entries(s.claims).map(([pid, uid]) => [uid, pid]));
 const spieler = (pid) => s.sp.players.find((p) => p.id === pid);
 const team = (id) => s.sp.teams.find((t) => t.id === id);
@@ -93,7 +97,7 @@ async function bildHoch(st) {
   } catch { bilder.delete(id); return false; }
 }
 /** Titelbild einer Runde (im Fragenmanager beim SQUIZZZzZ bestätigt) einmal hochladen; die Handys holen es unter bilder/t<Block>. */
-const titelId = (bi) => "t" + bi;
+const titelId = (bi) => "t" + bi + (s.st?.lauf || "");
 async function titelHoch(bi) {
   const e = s.plan?.[bi], id = titelId(bi); if (e?.block.type !== "runde" || !e.w || bilder.has(id)) return false;
   const d = rundenDatei(e.w, "titelbild"); if (!d?.path) return false;
@@ -482,7 +486,7 @@ function weiter() {
  */
 function vorbereiten(st) {
   const e = s.plan?.[st.bi]; if (!e?.fragen) return;
-  for (const qi of [st.qi, st.qi + 1]) if (e.fragen[qi]) bildHoch({ bi: st.bi, qi }).then((neu) => { if (neu && s.st?.bi === st.bi && s.st.qi === qi) veroeffentliche(); });
+  for (const qi of [st.qi, st.qi + 1]) if (e.fragen[qi]) bildHoch({ ...st, qi }).then((neu) => { if (neu && s.st?.bi === st.bi && s.st.lauf === st.lauf && s.st.qi === qi) veroeffentliche(); });
 }
 function rf(gut) { const n = gut ? W.richtigGebuzzert(s.st) : W.falschGebuzzert(s.st, [...pidOnline()].map((pid) => s.claims[pid])); if (!n) return; s.hist.push(s.st); s.st = n; film.vor = true; ton(gut ? TON.korrekt : TON.falsch); zeichne(); veroeffentliche(); }
 /** Pausenblock betreten: der Countdown läuft ab jetzt (Minuten aus dem Abend); zurück und wieder hin startet ihn nicht neu. */
@@ -518,7 +522,7 @@ const TUN = {
   sprung: (v) => { const i = +v; if (i === s.st.bi) return; if (confirm(`Zu „${s.plan[i].block.title}“ wechseln? Der laufende Block wird verlassen.`)) { film.vor = i > s.st.bi; springe({ bi: i, phase: W.erster(s.plan[i].block), qi: 0, locks: {} }); } },
   vor: () => { const e = eintrag(); if (s.st.qi + 1 < (e.fragen?.length || 0)) springe({ qi: s.st.qi + 1, phase: W.frageStart(e.fragen[s.st.qi + 1], e.block) }); },
   rueck: () => { const e = eintrag(); if (s.st.qi > 0) springe({ qi: s.st.qi - 1, phase: W.frageStart(e.fragen[s.st.qi - 1], e.block) }); },
-  abbrechen: () => { const v = vorDerRunde(); if (!v || !confirm(`Runde „${eintrag().block.title}“ abbrechen und zurück zu „${s.plan[v.bi].block.title}“? Die Runde lässt sich später ganz normal starten.`)) return; s.hist.push(s.st); s.st = { ...v }; zeichne(); veroeffentliche(); },
+  abbrechen: () => { const v = vorDerRunde(); if (!v || !confirm(`Runde „${eintrag().block.title}“ abbrechen und zurück zu „${s.plan[v.bi].block.title}“? Die Runde lässt sich später ganz normal starten.`)) return; s.hist.push(s.st); s.st = { ...v, lauf: neueKennung() }; zeichne(); veroeffentliche(); },
   beenden: () => { if (confirm("Runde wirklich vorzeitig beenden? Die restlichen Fragen werden übersprungen.")) { springe({ phase: "end" }); ton(TON.ende); } },
   plus: (v, b) => stelle(v, +1, b.dataset.z), minus: (v, b) => stelle(v, -1, b.dataset.z),
   // QR-Code zum Mitspielen auf der Leinwand ein- und ausblenden (Martin, 12.12.2026: nicht auf dem Pult-Bildschirm)
@@ -530,7 +534,7 @@ const TUN = {
   vonvorn: () => tue("Beginne von vorn …", async () => {
     if (!confirm("Show wirklich von vorn beginnen? Alle Punkte und Antworten dieses Abends werden gelöscht. Die Handys bleiben angemeldet.")) return;
     await update(ref(db, pfad()), { answers: null, buzzes: null, bilder: null, "private/stand": null }); bilder.clear(); bereit.clear(); diaFertig.clear(); bildUrl.clear(); dia.liste = []; dia.wappen = {};
-    s.st = { ...W.neuerStand(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) }; s.hist = []; await veroeffentliche(); diaHoch();
+    s.st = neuerLauf(); s.hist = []; await veroeffentliche(); diaHoch();
   }),
 };
 /** Stand, bevor die laufende Runde versehentlich gestartet wurde: der letzte Schritt im Block davor. */

@@ -79,6 +79,10 @@ body:has(.sc.vollbild) { background: #000; }
 .loes { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border-radius: 16px; background: var(--c); min-width: 70%; } .loes span { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--m); } .loes b { font-size: 24px; color: var(--g); overflow-wrap: anywhere; } .loes small { color: var(--m); }
 .schnell { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border-radius: 16px; border: 2px solid var(--o); min-width: 70%; } .schnell b { font-size: 26px; } .schnell.ich { background: rgba(255,142,0,.18); }
 .buzz { flex: 1; min-height: 46vh; margin-top: auto; border: 0; border-radius: 32px; background: radial-gradient(circle at 50% 40%, #FFB255, #FF8E00 60%, #D96F00); color: var(--bg); font-size: 64px; font-weight: 900; letter-spacing: .08em; cursor: pointer; box-shadow: 0 12px 0 #A35300; } .buzz:active { transform: translateY(8px); box-shadow: 0 4px 0 #A35300; }
+/* Bild auf dem Buzzer: so groß wie möglich, nie beschnitten. Das Bild selbst nimmt keine Berührung an, sonst öffnet langes Drücken am iPhone „Bild sichern“ */
+.buzz.mitbild { position: relative; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.buzz.mitbild img { position: absolute; top: 8px; left: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; pointer-events: none; }
+.qb.karte { background: none; }
 body:has(.sc.dran) { background: var(--o); }
 .sc.dran { background: var(--o); color: var(--bg); } .sc.dran .word { visibility: hidden; } .sc.dran .pos { color: rgba(6,9,69,.75); } .sc.dran .ichbin { background: rgba(6,9,69,.15); }
 .riesig { font-size: 52px; line-height: 1.05; overflow-wrap: anywhere; }

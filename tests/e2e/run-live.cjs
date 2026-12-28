@@ -228,7 +228,8 @@ function pngBuehne(w, h) {
   ok('Leinwand: beim Rundentitel nur das Grundbild, kein „Gleich kommt“', await lw.waitForFunction((t) => document.querySelector('.szene.grund.an') && !document.body.innerText.includes(t) && !document.body.innerText.includes('Gleich kommt') && !document.querySelector('.szene.an .qrbild'), SP, { timeout: 5000 }).then(() => true, () => false), await lw.innerText('body'));
   ok('Titelbild auf dem Handy', await handys.Anna.waitForSelector('img.tvoll', { timeout: 8000 }).then(() => true, () => false), await text(handys.Anna));
   // Versehentlich gestartet: Runde abbrechen führt zurück in den Block davor, danach startet sie normal
-  await klick('[data-a=abbrechen]'); const ab = (await db()).private.stand;
+  const vorAb = (await db()).private.stand.lauf; await klick('[data-a=abbrechen]'); const ab = (await db()).private.stand;
+  ok('Runde abbrechen: neue Kennung', !!ab.lauf && ab.lauf !== vorAb, JSON.stringify([vorAb, ab.lauf]));
   ok('Runde abbrechen', ab.bi === 1 && (await db()).public.phase === 'foyer' && (await text()).includes('Start the Show'), JSON.stringify(ab));
   await weiter(); { const st = (await db()).private.stand; ok('Runde wieder gestartet', st.phase === 'intro' && st.bi === 2 && M.technik.filme.filter((f) => f.pfad).length === 1 && M.technik.filme.find((f) => f.pfad).pfad.endsWith('Erklärfilm Keypad.mp4'), JSON.stringify({ st, filme: M.technik.filme })); }
   // F1 Multiple Choice: Anna und Ben richtig (B), Carla falsch, Dora antwortet nicht
@@ -301,7 +302,7 @@ function pngBuehne(w, h) {
   // F4 Sequence: Anna tippt die richtige Reihenfolge, Ben eine falsche (gemischt angezeigt)
   await weiter(); await weiter();
   { let d = await db(); for (let k = 0; k < 40 && d.public.q?.bild !== true; k++) { await pult.waitForTimeout(150); d = await db(); }
-    ok('Bildfrage: Pult meldet Bild erst, wenn es liegt', d.public.q?.bild === true && Object.keys(d.bilder || {}).some((k) => k.endsWith('_3')), JSON.stringify(d.public.q)); }
+    ok('Bildfrage: Pult meldet Bild erst, wenn es liegt', d.public.q?.bild === true && /^q\d+_3_/.test(d.public.q.id) && !!d.bilder?.[d.public.q.id], JSON.stringify(d.public.q)); }
   for (const n of ['Anna', 'Ben']) { await handys[n].waitForSelector('[data-bildweg] img', { timeout: 8000 }); await tippe(n, '[data-bildweg]'); }
   await shot(handys.Anna, '5-sequence');
   for (const t of ['Eins', 'Zwei', 'Drei', 'Vier']) await tippe('Anna', `[data-folge]:has-text("${t}")`);
@@ -415,7 +416,10 @@ function pngBuehne(w, h) {
   await weiter(); ok('Ende', await warte(handys.Ben, 'Danke fürs Mitspielen'));
 
   // 5 Handy freigeben: Name lässt sich neu wählen
+  const lauf1 = (await db()).private.stand.lauf, buzz1 = Object.keys((await db()).buzzes || {});
   await klick('.dotmenu summary'); await klick('[data-a=vonvorn]'); ok('von vorn', (await db()).private.stand.bi === 0 && !(await db()).answers);
+  // Handys merken sich Buzzes und Bilder unter ihrem Schlüssel; nach „Von vorn“ müssen es andere Schlüssel sein
+  const lauf2 = (await db()).private.stand.lauf; ok('von vorn: neue Kennung', !!lauf1 && !!lauf2 && lauf1 !== lauf2 && buzz1.length > 0 && buzz1.every((k) => k.endsWith(lauf1)), JSON.stringify([lauf1, lauf2, buzz1]));
   ok('Show: im Einlass nur noch der Status, kein Freigeben', !(await pult.locator('[data-a=frei]').count()) && (await text()).includes('eingewählt'), await text());
   // Freigeben jetzt auf der Spielerseite (Martin, 13.12.2026): eingewählt mit Pfeil „<Name> freigeben“ statt ✕
   await pult.goto(B + '/app/#spieler'); await ruhe(); await pult.waitForSelector(`.spz[data-p=${ANNA}] [data-a=pfrei]:not([hidden])`, { timeout: 8000 }).catch(() => {});

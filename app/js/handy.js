@@ -1,12 +1,12 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612281634";
-import * as L from "./live.js?v=202612281634";
-import { startRibbons } from "./ribbons.js?v=202612281634";
-import { startLinien } from "./linien.js?v=202612281634";
-import { startBeruehrung } from "./beruehrung.js?v=202612281634";
-import { startFunkeln } from "./funkeln.js?v=202612281634";
-import * as VB from "./vollbild.js?v=202612281634";
+import { auth, db } from "./fb.js?v=202612281741";
+import * as L from "./live.js?v=202612281741";
+import { startRibbons } from "./ribbons.js?v=202612281741";
+import { startLinien } from "./linien.js?v=202612281741";
+import { startBeruehrung } from "./beruehrung.js?v=202612281741";
+import { startFunkeln } from "./funkeln.js?v=202612281741";
+import * as VB from "./vollbild.js?v=202612281741";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -264,7 +264,10 @@ function frage(kopfz, pid) {
   if (eingabe.qid !== id) eingabe = { qid: id, zahl: "", folge: [] };
   const pos = `<p class="pos">${esc(p.runde?.titel)} · Frage ${q.idx + 1} von ${q.count}</p>`;
   const txt = (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") + (bild[id] === "kein" ? `<p class="qbkein">Bild nur auf neueren Handys</p>` : bild[id] ? `<img class="qb" src="${bild[id]}" alt="Bild zur Frage">` : "");
-  if (q.art === "buzzin") return buzzer(kopfz, pos, txt, pid);
+  // Buzzin mit Bild (Martin, 28.12.2026): Das Bild liegt auf dem Buzzer, Tippen darauf buzzert; der Fragetext entfällt dann am Handy.
+  // Solange das Bild lädt oder das Handy es nicht zeigen kann, bleiben Text und normaler Buzzer: buzzern können immer alle.
+  const karte = q.art === "buzzin" && bild[id] && bild[id] !== "kein" ? bild[id] : null;
+  if (q.art === "buzzin") return buzzer(kopfz, pos, karte ? `<img class="qb karte" src="${karte}" alt="Bild zur Frage">` : txt, karte);
   const bildfrage = !!q.bild && bild[id] !== false && bild[id] !== "kein";   // "kein": Handy kann AVIF nicht, Hinweis im Text
   const ant = a && a.value !== undefined ? a : null;
   if (st === "reveal" || st === "fast") {
@@ -325,17 +328,17 @@ async function sende(wert) {
 }
 
 // ---------- Buzzer ----------
-function buzzer(kopfz, pos, txt, pid) {
+function buzzer(kopfz, pos, txt, karte) {
   const p = z.pub, st = p.state, sperre = p.locks?.[z.uid], bid = p.buzzId;
   if (st === "solved") { const r = p.reveal || {}, w = p.buzz; return { key: `bz-solved-${bid}-${JSON.stringify([r, w])}`, html: seite(`${kopfz}${pos}<div class="mitte aufl"><div class="ergebnis"><span class="bigi ${w ? "gut" : "nix"}">${w ? (w.uid === z.uid ? "✓" : "★") : "–"}</span><h1>${w ? (w.uid === z.uid ? esc(zieh(RICHTIG, "sqz-richtig", bid)) : `${esc(w.name)} hat es gewusst`) : "Keiner wusste es"}</h1></div><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p></div>`) };
   }
   if (st === "buzzed" && p.buzz) {
     if (p.buzz.uid === z.uid) { if (geblitzt !== bid) { geblitzt = bid; const b = $("#blitz"); b.classList.remove("an"); void b.offsetWidth; b.classList.add("an"); navigator.vibrate?.([150, 80, 150]); } return { key: `bz-ich-${bid}`, html: seite(`${kopfz}${pos}<div class="mitte"><h1 class="riesig">Du bist dran!</h1><p>${esc(spruch(bid))}</p></div>`, "dran") }; }
-    return { key: `bz-er-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1 class="gross">${esc(p.buzz.name)}</h1><p class="muted">ist dran</p></div>`) };
+    return { key: `bz-er-${bid}-${!!karte}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1 class="gross">${esc(p.buzz.name)}</h1><p class="muted">ist dran</p></div>`) };
   }
-  if (sperre) return { key: `bz-sperre-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><span class="bigi schlecht">✗</span><h1>Gesperrt</h1><p class="muted">${sperre.bis > (p.q?.idx ?? 0) ? `Falsche Antwort. Du setzt bis einschließlich Frage ${sperre.bis + 1} aus.` : "Diese Frage setzt Du aus, danach bist Du wieder dabei."}</p></div>`) };
-  if (gebuzzt[bid]) return { key: `bz-warte-${bid}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1>Gebuzzert!</h1><p class="muted">Mal sehen, wer schneller war …</p></div>`) };
-  return { key: `bz-frei-${bid}-${!!bild[p.q.id]}`, html: seite(`${kopfz}${pos}${txt}<button type="button" class="buzz" data-buzz>BUZZ</button>`) };
+  if (sperre) return { key: `bz-sperre-${bid}-${!!karte}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><span class="bigi schlecht">✗</span><h1>Gesperrt</h1><p class="muted">${sperre.bis > (p.q?.idx ?? 0) ? `Falsche Antwort. Du setzt bis einschließlich Frage ${sperre.bis + 1} aus.` : "Diese Frage setzt Du aus, danach bist Du wieder dabei."}</p></div>`) };
+  if (gebuzzt[bid]) return { key: `bz-warte-${bid}-${!!karte}`, html: seite(`${kopfz}${pos}${txt}<div class="mitte"><h1>Gebuzzert!</h1><p class="muted">Mal sehen, wer schneller war …</p></div>`) };
+  return { key: `bz-frei-${bid}-${!!bild[p.q.id]}`, html: seite(karte ? `${kopfz}${pos}<button type="button" class="buzz mitbild" data-buzz aria-label="Buzzern"><img src="${karte}" alt="" draggable="false"></button>` : `${kopfz}${pos}${txt}<button type="button" class="buzz" data-buzz>BUZZ</button>`) };
 }
 async function buzz() {
   const bid = z.pub.buzzId; if (!bid || gebuzzt[bid] || !["buzz", "buzzed"].includes(z.pub.state)) return;
@@ -345,6 +348,9 @@ async function buzz() {
 
 // ---------- Bedienen ----------
 document.addEventListener("submit", (e) => { if (e.target.id !== "codeform") return; e.preventDefault(); const c = L.spielcode($("#code").value); if (c.length < 4) { z.fehler = "Bitte den vollständigen Code eingeben."; return male(); } z.fehler = ""; verbinde(c); });
+// Buzzern zählt schon beim Aufsetzen des Fingers: schneller, und der Tipp geht nicht verloren, wenn genau dann das Bild ankommt.
+// Der Klick unten bleibt für Tastatur und Bedienhilfen; doppelt buzzern verhindert „gebuzzt“.
+document.addEventListener("pointerdown", (e) => { if (e.button === 0 && e.target.closest("[data-buzz]")) buzz(); });
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
   if (b.dataset.pid) {

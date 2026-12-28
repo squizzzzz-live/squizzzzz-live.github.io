@@ -94,14 +94,32 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   await schreib({ bilder: { 'r3-q1': AVIF } });
   const qa = { id: 'r3-q1', idx: 0, count: 3, art: 'buzzin', text: 'Platzhalter AVIF', antworten: [], einheit: '', bild: true };
   await pub({ phase: 'frage', runde: { titel: 'Dalli' }, q: qa, state: 'buzz', buzzId: 'b9', locks: {} });
-  ok('AVIF: Bild auf neuem Handy', await h.waitForSelector('img.qb[src^="data:image/avif"]', { timeout: 6000 }).then(() => true, () => false) && await h.evaluate(() => document.querySelector('img.qb').naturalWidth === 2), await text());
+  ok('AVIF: Bild auf neuem Handy', await h.waitForSelector('.buzz.mitbild img[src^="data:image/avif"]', { timeout: 6000 }).then(() => true, () => false) && await h.evaluate(() => document.querySelector('.buzz.mitbild img').naturalWidth === 2), await text());
   const alt = await ctx.newPage(); await alt.setViewportSize({ width: 375, height: 812 }); alt.on('pageerror', (e) => errs.push('alt: ' + e.message));
   await alt.addInitScript(() => { const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
     Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, get() { return d.get.call(this); }, set(v) { if (String(v).startsWith('data:image/avif')) { setTimeout(() => this.onerror?.(new Event('error')), 0); return; } d.set.call(this, v); } }); });
   await alt.goto(B + '/app/handy/?g=HAND&intro=0'); await alt.waitForFunction(() => document.body.innerText.includes('Wähl Deinen Namen aus') || document.querySelector('.name'), null, { timeout: 8000 }).catch(() => {});
   await alt.click('.name:has-text("Ben")').catch(() => {});
-  ok('AVIF: altes Handy zeigt Hinweis statt Bild', await alt.waitForFunction(() => document.body.innerText.includes('Bild nur auf neueren Handys'), null, { timeout: 8000 }).then(() => true, () => false) && (await alt.locator('img.qb').count()) === 0, await alt.innerText('body'));
+  ok('AVIF: altes Handy zeigt Hinweis statt Bild', await alt.waitForFunction(() => document.body.innerText.includes('Bild nur auf neueren Handys'), null, { timeout: 8000 }).then(() => true, () => false) && (await alt.locator('img.qb, .mitbild').count()) === 0 && (await alt.locator('.buzz').innerText()) === 'BUZZ', await alt.innerText('body'));
   await alt.screenshot({ path: `${__dirname}/shots/handy-6-ohne-avif.png` }); await alt.close();
+
+  // Bild auf dem Buzzer (28.12.2026): vier Farbfelder im Hochformat 3:4 mit durchsichtigen Lücken; Tippen aufs Bild buzzert
+  const vier = await h.evaluate(() => { const c = document.createElement('canvas'); c.width = 675; c.height = 900; const g = c.getContext('2d'); ['#246', '#642', '#264', '#624'].forEach((f, i) => { g.fillStyle = f; g.fillRect((i % 2) * 345, (i >> 1) * 458, 330, 442); }); return c.toDataURL('image/png'); });
+  await schreib({ bilder: { 'r4-q1': vier } });
+  const qBild = { id: 'r4-q1', idx: 0, count: 10, art: 'buzzin', text: 'Platzhalter Fragetext', antworten: [], einheit: '', bild: true };
+  await pub({ phase: 'frage', runde: { titel: 'Testspiel' }, q: qBild, state: 'buzz', buzzId: 'b10', locks: {} });
+  await h.waitForSelector('.buzz.mitbild img', { timeout: 6000 });
+  ok('Bildbuzzer: Zähler da, Fragetext und BUZZ weg', (await text()).includes('Frage 1 von 10') && !(await text()).includes('Platzhalter Fragetext') && !(await text()).includes('BUZZ'), await text());
+  for (const [name, height] of [['hoch', 812], ['browser', 620], ['klein', 548]]) {
+    await h.setViewportSize({ width: height === 548 ? 320 : 375, height });
+    const m = await h.evaluate(() => { const b = document.querySelector('.buzz').getBoundingClientRect(), i = document.querySelector('.buzz img').getBoundingClientRect(); return { passt: b.bottom <= innerHeight && document.documentElement.scrollHeight <= innerHeight, drin: i.left >= b.left && i.right <= b.right && i.top >= b.top && i.bottom <= b.bottom, gross: Math.min(i.width / b.width, 1) }; });
+    ok('Bildbuzzer passt: ' + name, m.passt && m.drin && m.gross > 0.9, JSON.stringify(m));
+    await h.screenshot({ path: `${__dirname}/shots/handy-7-bildbuzzer-${name}.png` });
+  }
+  await h.setViewportSize({ width: 375, height: 812 });
+  await h.dispatchEvent('.buzz.mitbild img', 'pointerdown', { button: 0, bubbles: true }); ok('Bildbuzzer: zählt beim Aufsetzen des Fingers', await h.waitForFunction(() => document.body.innerText.includes('Gebuzzert!'), null, { timeout: 4000 }).then(() => true, () => false), await text());
+  await pub({ phase: 'frage', runde: { titel: 'Testspiel' }, q: qBild, state: 'buzzed', buzzId: 'b10', buzz: { uid: 'jemand', name: 'Anna' }, locks: {} });
+  ok('Bildbuzzer: Bild bleibt sichtbar, wenn jemand dran ist', await h.waitForSelector('img.qb.karte', { timeout: 4000 }).then(() => true, () => false) && (await text()).includes('Anna'), await text());
 
   // Diashow: beim Bildwechsel blendet das alte Bild weich aus (nicht schlagartig), Fäden sind testweise aus
   await schreib({ bilder: { da: BILD, db: AVIF } });
