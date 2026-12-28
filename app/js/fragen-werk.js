@@ -1,12 +1,12 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612281822";
-import { ART_NAME, FORMAT, anfangsbuchstabe, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612281822";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612281822";
-import { NEU } from "./ordner.js?v=202612281822";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612281822";
-import * as N from "./notes-werk.js?v=202612281822";
-import { frontmatter } from "./games.js?v=202612281822";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612281836";
+import { ART_NAME, FORMAT, anfangsbuchstabe, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612281836";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612281836";
+import { NEU } from "./ordner.js?v=202612281836";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612281836";
+import * as N from "./notes-werk.js?v=202612281836";
+import { frontmatter } from "./games.js?v=202612281836";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)
@@ -106,8 +106,7 @@ export async function dateiVorschlag(runde, medien) {
  * Reihenfolge: erst der Block mit allen Nummern, dann die Fragen. Bricht es ab, holt oeffne() den Rest nach.
  */
 export async function uebernehme({ spiel, name, runde, vorschlag, bedarf, deckClips = null, gemeinsam = new Map(), spielInfo = {} }) {
-  const ordner = sichererName(spiel), pfad = blockPfad(ordner, name);
-  if (await gameRead(pfad)) throw new Error("Dieses Deck gibt es schon.");
+  const ordner = sichererName(spiel), pfad = await neuerDeckPfad(ordner, name);
   const eigene = runde.fragen.map((_, i) => i).filter((i) => !gemeinsam.has(i));
   const neu = eigene.length ? await vergebeNummern("F", eigene.length) : [];
   const nr = runde.fragen.map((_, i) => gemeinsam.get(i)?.nummer ?? neu[eigene.indexOf(i)]);
@@ -133,16 +132,36 @@ export async function uebernehme({ spiel, name, runde, vorschlag, bedarf, deckCl
 /** Namen der Decks eines SQUIZZZzZes, die es in der App schon gibt. */
 export async function deckNamen(squizzzzz) { const o = sichererName(squizzzzz); return (await alleBloecke()).liste.filter((x) => norm(x.spiel) === norm(o)).map((x) => x.block.name); }
 
+/** Platz für ein neues Deck. Gleich heißen darf keins; liegt am Platz ein umbenanntes Deck (die Datei behält ihren Namen), kommt „(2)“ dazu. */
+async function neuerDeckPfad(ordner, name) {
+  if ((await deckNamen(ordner)).some((x) => norm(x) === norm(name))) throw new Error("Dieses Deck gibt es schon.");
+  let p = blockPfad(ordner, name);
+  for (let k = 2; await gameRead(p); k++) p = blockPfad(ordner, `${sichererName(name).slice(0, 72)} (${k})`);
+  return p;
+}
+/**
+ * Deck umbenennen (Martin, 28.12.2026): nur der Name, dazu die Zeile in der Spiel-Note. Die Datei behält ihren Platz,
+ * daran hängen Abende und Fragenverzeichnis. Die Freigabe bleibt, an den Fragen ändert sich nichts.
+ */
+export async function benenneDeck(w, neuerName) {
+  const neu = String(neuerName ?? "").normalize("NFC").replace(/\|/g, "-").replace(/\s+/g, " ").trim(), alt = w.block.name;
+  sichererName(neu); if (neu === alt) return alt;
+  if ((await alleBloecke()).liste.some((x) => x.pfad !== w.pfad && x.spiel === w.spiel && norm(x.block.name) === norm(neu))) throw new Error(`Ein Deck „${neu}“ gibt es bei diesem SQUIZZZzZ schon.`);
+  await schreibeBlock(w, (b) => { b.name = neu; });
+  await stimmeNote(w.spiel, { pfad: w.pfad, alt }).catch((e) => { noteMeldungen.push(`Das Deck ist umbenannt, die Zeile in der Spiel-Note aber nicht: ${e.message || e}`); });
+  return neu;
+}
+
 /**
  * Leeres Deck anlegen, auf Wunsch mit neuem SQUIZZZzZ.
  * neu: true = das SQUIZZZzZ darf es noch nicht geben. Reihenfolge: erst das SQUIZZZzZ, dann das Deck.
  */
 export async function neuesDeck({ squizzzzz, neu, name, idee = "", arten = [], ziel = 10, braucht = [], clipJeDeck = false, direkt = false, spielInfo = {} }) {
-  const titel = squizzzzz.trim(), ordner = sichererName(titel), deck = name.trim(), pfad = blockPfad(ordner, deck);
+  const titel = squizzzzz.trim(), ordner = sichererName(titel), deck = name.trim();
   const da = (await spiele()).find((x) => norm(x) === norm(ordner));
   if (neu && da) throw new Error("Dieses SQUIZZZzZ gibt es schon.");
   if (da && da !== ordner) throw new Error(`Das SQUIZZZzZ heißt schon „${da}“. Bitte genau so schreiben.`);
-  if ((await deckNamen(ordner)).some((x) => norm(x) === norm(deck)) || (await gameRead(pfad))) throw new Error("Dieses Deck gibt es schon.");
+  const pfad = await neuerDeckPfad(ordner, deck);
   // Neues SQUIZZZzZ ohne Steckbrief: Spiel-Note anlegen (Martin, 14.12.2026)
   let steckbrief = spielInfo.steckbrief || null;
   if (neu && !steckbrief && !(await gameRead(`${ordner}/_App/squizzzzz.json`))) steckbrief = await legeNoteAn(titel, idee).catch((e) => { noteMeldungen.push(`Spiel-Note nicht angelegt: ${e.message || e}`); return null; });
@@ -164,9 +183,9 @@ export const kannBuchstaben = (w) => w.block.fragen.length > 0 && w.block.fragen
  * freigeben muss Martin jede Frage. Das Deck wird zuletzt geschrieben: Bricht es ab, bleibt das alte Deck unberührt.
  */
 export async function kopiereAlsBuchstaben(w, name) {
-  const deck = name.trim(), pfad = blockPfad(w.spiel, deck); if (!deck) throw new Error("Bitte das Deck benennen.");
+  const deck = name.trim(); if (!deck) throw new Error("Bitte das Deck benennen.");
   if (!kannBuchstaben(w)) throw new Error("Das geht nur mit Buzzin- und Multiple-Choice-Fragen.");
-  if ((await deckNamen(w.spiel)).some((x) => norm(x) === norm(deck)) || (await gameRead(pfad))) throw new Error("Dieses Deck gibt es schon.");
+  const pfad = await neuerDeckPfad(w.spiel, deck);
   const alt = w.block.fragen, nrs = await vergebeNummern("F", alt.length), ohne = [], vorschlag = {};
   for (const [i, nr] of alt.entries()) {
     const e = w.fragen.get(nr), f = kopie(e.f), neu = nrs[i];
@@ -703,7 +722,7 @@ const schreibeNote = (n, text) => (text === n.text ? null : mac("noteWrite", { n
 
 /** Note eines SQUIZZZzZ mit dem Stand seiner Decks abgleichen: Spalte „Geprüft“, und ob das Ganze geprüft ist. */
 const zaehle = (block, fr, rolle) => block.fragen.filter((nr, i) => fr[i]?.medien?.[rolle] || block.vorschlag?.[nr]?.[rolle]).length;
-export async function stimmeNote(spiel) {
+export async function stimmeNote(spiel, umbenannt = null) {
   if (!(await kannNotes())) return;
   const id = (await gameRead(`${spiel}/_App/squizzzzz.json`))?.data.steckbrief; if (!id) return;
   const notes = await liesNotes(), n = notes.find((x) => x.name.normalize("NFC").startsWith(id + "-")); if (!n) return;
@@ -711,7 +730,7 @@ export async function stimmeNote(spiel) {
   // je Deck: an welchen Stellen eine Dürrenmatt-Frage steht (Running Gag, Spalte „Dürrenmatt“)
   const decks = await Promise.all(bloecke.map(async (x) => {
     const fr = await Promise.all(x.block.fragen.map((nr) => gameRead(fragePfad(spiel, nr)).then((q) => q?.data, () => null)));
-    return { datei: x.block.quelle?.datei ? x.block.quelle.datei.split("/").pop() : null, deck: x.block.name, frei: !!x.block.freigabe, am: x.block.freigabe?.am, fragen: x.block.fragen.length,
+    return { datei: x.block.quelle?.datei ? x.block.quelle.datei.split("/").pop() : null, deck: x.block.name, altName: umbenannt?.pfad === x.pfad ? umbenannt.alt : null, frei: !!x.block.freigabe, am: x.block.freigabe?.am, fragen: x.block.fragen.length,
       mechanik: SPIELARTEN[artZu(fr[0]?.art)] || "",
       treffer: fr.map((f, i) => (N.istDuerrenmatt(f) ? i + 1 : 0)).filter(Boolean),
       // Clips und Auflösungsbilder je Deck (bestätigt oder vorgeschlagen), für die Spalten „Clips“ und „Auflösung“

@@ -30,6 +30,14 @@ fs.writeFileSync(path.join(VK, 'SQ-099-Testo Duo.md'), `---\ntyp: Spiel\nid: SQ-
   await klick('[data-a=zurueck]'); for (let i = 0; i < 6 && !(await page.$('[data-a=buchstaben]')); i++) await klick('[data-a=zurueck]');
   let t = await text(); ok('zwei Zeilen', t.includes('Erklärfilm Buzzin') && t.includes('Erklärfilm Keypad') && t.includes('dieses Deck braucht ihn nicht'), t); ok('nur Buzzin-Text', t.includes('Gilt immer') && t.includes('Nur buzzern') && t.includes('Ablauf B') && !t.includes('Nur tippen') && !t.includes('Ablauf K'), t); await shot('1-buzzin');
 
+
+  // Deck umbenennen (28.12.2026): Name und Zeile in der Note neu, Datei und Freigabe bleiben; danach zurück
+  { const note = () => fs.readFileSync(path.join(VK, 'SQ-099-Testo Duo.md'), 'utf8'), um = async (n) => { await page.evaluate((x) => { window._p ||= window.prompt; window.prompt = () => x; }, n); await klick('[data-a=deckname]'); };
+    const vor = note(), zeilen = (x) => (x.match(/^\| \d+ \|/gm) || []).length;
+    await um('16 Fragen Buzz-in'); t = await text(); ok('Deck umbenannt', json(BUZZ).name === '16 Fragen Buzz-in' && !!json(BUZZ).freigabe && t.includes('Das Deck heißt jetzt „16 Fragen Buzz-in“'), t.slice(0, 400)); await shot('1b-umbenannt');
+    ok('Name in der Note, keine doppelte Zeile', /\| 1 \| 16 Fragen Buzz-in \|/.test(note()) && zeilen(note()) === zeilen(vor), note());
+    await um('Runde Buzzin'); ok('zurück umbenannt', json(BUZZ).name === 'Runde Buzzin' && /\| 1 \| Runde Buzzin \|/.test(note()) && zeilen(note()) === zeilen(vor), note()); await page.evaluate(() => { window.prompt = window._p; }); }
+
   // Kopieren
   await klick('[data-a=buchstaben]'); t = await text(); if (!fs.existsSync(path.join(NEU, BST))) console.log(t.slice(0, 900)); const k = json(BST); ok('Deck kopiert', k.fragen.join() === 'F0005,F0006,F0007,F0008' && !k.freigabe && t.includes('Frage 3'), t.slice(0, 600));
   ok('Buchstaben', k.fragen.map((n) => F(n).richtig).join() === 'T,A,,P', k.fragen.map((n) => F(n).richtig).join()); ok('nicht frei, verknüpft', k.fragen.every((n) => !F(n).pruefung.freigabe && F(n).art === 'buchstabe') && F('F0005').verknuepft === 'F0001'); ok('Bild kopiert', F('F0005').medien.bild.datei === 'F0005 Bild.png' && fs.existsSync(`${NEU}/${SP}/Medien/F0005 Bild.png`)); ok('Original unberührt', !!json(BUZZ).freigabe && F('F0001').art === 'buzzin' && !!F('F0001').pruefung.freigabe);

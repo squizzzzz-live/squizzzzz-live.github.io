@@ -1,14 +1,14 @@
 // Fragenmanager, Oberfläche (F3): vorhandenes Deck prüfen und freigeben. Logik steht in fragen-werk.js.
-import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612281822";
-import { parseGames, deckLabel, taschen } from "./games.js?v=202612281822";
-import { kopf } from "./kopf.js?v=202612281822";
-import { findeRunden } from "./fragen-ablage.js?v=202612281822";
-import { anfangsbuchstabe, einBuchstabe, leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612281822";
-import { setzeOrdner, NEU } from "./ordner.js?v=202612281822";
-import * as N from "./notes-werk.js?v=202612281822";
-import { waehleDatei } from "./dateiwahl.js?v=202612281822";
-import { abende as ladeAbende } from "./abend-werk.js?v=202612281822";
-import * as W from "./fragen-werk.js?v=202612281822";
+import { isMac, mac, readText, mediaUrl } from "./mac.js?v=202612281836";
+import { parseGames, deckLabel, taschen } from "./games.js?v=202612281836";
+import { kopf } from "./kopf.js?v=202612281836";
+import { findeRunden } from "./fragen-ablage.js?v=202612281836";
+import { anfangsbuchstabe, einBuchstabe, leseRunde, maengel, ART_NAME, norm } from "./fragen.js?v=202612281836";
+import { setzeOrdner, NEU } from "./ordner.js?v=202612281836";
+import * as N from "./notes-werk.js?v=202612281836";
+import { waehleDatei } from "./dateiwahl.js?v=202612281836";
+import { abende as ladeAbende } from "./abend-werk.js?v=202612281836";
+import * as W from "./fragen-werk.js?v=202612281836";
 
 let app;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -81,6 +81,7 @@ async function ladeAuswahl() {
   const zahl = new Map(); for (const a of s.auswahl) zahl.set(norm(a.titel), (zahl.get(norm(a.titel)) || 0) + 1);
   for (const a of s.auswahl) if (zahl.get(norm(a.titel)) > 1) { a.deck = a.path.split("/").pop().replace(/\.(\w+)$/, " $1"); a.titel = `${a.spiel}, ${a.deck}`; }
   for (const a of s.auswahl) a.schon = s.bloecke.find((b) => b.block.quelle && nfc(b.block.quelle.datei) === nfc(a.path));
+  for (const a of s.auswahl) if (a.schon) { a.deck = a.schon.block.name; a.titel = `${a.spiel}, ${a.deck}`; }   // im Fragenmanager umbenannt
   s.auswahl.sort((a, b) => a.titel.localeCompare(b.titel, "de", { numeric: true }));
   if (fehler.length) s.fehler = `${fehler.length} Ordner ließen sich nicht lesen.`;
 }
@@ -154,7 +155,7 @@ function werk(oben) {
   const springbar = (k, key) => key !== "pick" && key !== s.schritt && !s.folge && (s.werk ? !(key === "idee" && !s.werk.block.entwurf) : s.neu ? k < i : false);
   const schritte = `<nav class="steps" aria-label="Schritte">${F.map(([key, n], k) => springbar(k, key) ? `<button type="button" class="${k < i ? "past" : ""}" data-a="springe" data-v="${key}" title="Zu „${n}“ springen">${n}</button>` : `<span class="${k === i ? "cur" : k < i ? "past" : ""}" ${k === i ? 'aria-current="step"' : ""}>${n}</span>`).join("")}</nav>`;
   const inhalt = s.folge && ["check", "bauen"].includes(s.schritt) ? liste(false) + `<div class="row"><button type="button" class="prim big" data-a="folgefertig">Fertig</button></div>` : { idee: ideeTeil, sammeln: sammeln, bauen: bauen, pick: pick, spiel: spielTeil, material: material, arthur: arthurTeil, check: check, release: release }[s.schritt]();
-  return `${schritte}<main class="mid fm ${["spiel", "check"].includes(s.schritt) ? "breit" : ""}"><div><h1>${T[0]}</h1>${wer ? `<dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(wer[0])}${s.werk && s.kannUmbenennen ? ` <button type="button" class="quiet rim klein" data-a="umbenennen" title="SQUIZZZzZ umbenennen: Ordner, Decks und Spiel-Note">Umbenennen</button>` : ""}</dd><dt>Deck</dt><dd>${esc(wer[1])}</dd></dl>` : ""}<span class="help">${T[1]}</span></div>${oben}${inhalt}</main>${fuss()}`;
+  return `${schritte}<main class="mid fm ${["spiel", "check"].includes(s.schritt) ? "breit" : ""}"><div><h1>${T[0]}</h1>${wer ? `<dl class="wer"><dt>SQUIZZZzZ</dt><dd>${esc(wer[0])}${s.werk && s.kannUmbenennen ? ` <button type="button" class="quiet rim klein" data-a="umbenennen" title="SQUIZZZzZ umbenennen: Ordner, Decks und Spiel-Note">Umbenennen</button>` : ""}</dd><dt>Deck</dt><dd>${esc(wer[1])}${s.werk ? ` <button type="button" class="quiet rim klein" data-a="deckname" title="Deck umbenennen, auch in der Spiel-Note">Umbenennen</button>` : ""}</dd></dl>` : ""}<span class="help">${T[1]}</span></div>${oben}${inhalt}</main>${fuss()}`;
 }
 function fuss() {
   const w = s.werk, nFrei = w ? w.block.fragen.filter((nr) => W.frei(w.fragen.get(nr).f, w)).length : 0;
@@ -645,6 +646,17 @@ const A = {
       const von = s.werk.spiel, ordner = await W.benenneUm(von, neu), datei = s.werk.pfad.split("/").pop();
       s.werk = await W.oeffne(`${ordner}/_App/Decks/${datei}`); s.bloecke = (await W.alleBloecke()).liste;
       s.hinweis = `Umbenannt in „${s.werk.spielInfo.name}“.`;
+    });
+  },
+  // Deck umbenennen (Martin, 28.12.2026)
+  deckname: () => {
+    const alt = s.werk.block.name, neu = prompt(`Neuer Name für das Deck „${alt}“?`, alt);
+    if (neu == null || !neu.trim() || neu.trim() === alt) return;
+    if (inArbeit()) liesFelder();
+    return tue("Benenne um …", async () => {
+      if (inArbeit()) await speichereArbeit();
+      const name = await W.benenneDeck(s.werk, neu); s.bloecke = (await W.alleBloecke()).liste;
+      s.hinweis = `Das Deck heißt jetzt „${name}“.`;
     });
   },
   neulesen: () => { if (inArbeit()) liesFelder(); return tue("Lese neu ein …", async () => {

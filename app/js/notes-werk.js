@@ -6,7 +6,7 @@
 // offener Punkt abgehakt und ✅ im Verzeichnis SQ-000. Verliert ein Deck die Freigabe, wird alles wieder zurückgenommen.
 // Neuer Aufbau (APP-010): „Auf einen Blick“ statt Steckbrief, Dateien der Decks im Kasten „Technik“.
 
-import { cells, technik } from "./games.js?v=202612281822";
+import { cells, technik } from "./games.js?v=202612281836";
 
 export const VERZEICHNIS_NOTE = "SQ-000-SQUIZZZzZ-Verzeichnis.md";
 const nfc = (s) => String(s ?? "").normalize("NFC");
@@ -97,7 +97,8 @@ export function setzeDecks(text, decks) {
   for (const d of decks) {
     let c = d.datei && iDatei >= 0 ? reihen.find((x) => ohne(x[iDatei]) === nfc(d.datei)) : null;
     if (!c && d.datei && iNr >= 0 && nrVon[nfc(d.datei)]) c = reihen.find((x) => ohne(x[iNr]) === nrVon[nfc(d.datei)]);
-    if (!c && iDeck >= 0) c = reihen.find((x) => ohne(x[iDeck]) === nfc(d.deck));
+    if (!c && iDeck >= 0) c = reihen.find((x) => ohne(x[iDeck]) === nfc(d.altName || d.deck));
+    if (c && d.altName && iDeck >= 0) c[iDeck] = d.deck;   // gerade umbenannt
     if (!c) {   // nur in der App gebautes Deck
       c = kopf.map(() => "–"); c[g] = "";
       if (iNr >= 0) c[iNr] = String(reihen.length + 1);

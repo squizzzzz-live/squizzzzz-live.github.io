@@ -1,8 +1,8 @@
 // Abend vorbereiten: Daten und Rechnen, ohne Oberfläche. Gespeichert wird in „_App/Abende“.
-import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612281822";
-import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612281822";
-import { SPIELARTEN, deckArt, filmKeyFuer, alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612281822";
-import { NEU } from "./ordner.js?v=202612281822";
+import { mac, listDir, gameRead, gameWrite } from "./mac.js?v=202612281836";
+import { parseGames, deckLabel, dauerRange } from "./games.js?v=202612281836";
+import { SPIELARTEN, deckArt, filmKeyFuer, alleBloecke, ausgeblendet, sichererName, gibtEs, spiele as ordnerListe, stand } from "./fragen-werk.js?v=202612281836";
+import { NEU } from "./ordner.js?v=202612281836";
 
 export const FORMAT = 1;
 export const VIDEO = /\.(mp4|mov|m4v)$/i;
@@ -88,7 +88,7 @@ export async function katalog() {
       // Decks aus der App stehen in der Note mit Datei „App“ (seit 14.12.2026): Zuordnung über den Decknamen
       const b = meine.find((x) => (x.block.quelle && nfc(x.block.quelle.datei).split("/").pop() === nfc(d.datei)) || (!x.block.quelle && d.datei === "App" && nfc(x.block.name) === nfc(d.deck))); if (b) benutzt.add(b.pfad);
       const fragen = b ? b.block.fragen.length : d.fragen || 0, mech = (b && mechVon(b)) || d.mechanik || g.mechanik[0] || "";
-      return { key: "d:" + d.nr, nr: d.nr, label: deckLabel(g, d) || "Deck " + d.nr, datei: d.datei, block: b?.pfad || null, frei: !!b?.block.freigabe, fragen, mech, arten: d.fragearten || "", dur: minuten(g, fragen), film: b ? film(b) : null };
+      return { key: "d:" + d.nr, nr: d.nr, label: b?.block.name || deckLabel(g, d) || "Deck " + d.nr, datei: d.datei, block: b?.pfad || null, frei: !!b?.block.freigabe, fragen, mech, arten: d.fragearten || "", dur: minuten(g, fragen), film: b ? film(b) : null };
     });
     for (const x of meine) if (!benutzt.has(x.pfad)) decks.push({ key: "b:" + x.pfad, nr: "", label: x.block.name, datei: null, block: x.pfad, frei: !!x.block.freigabe, fragen: x.block.fragen.length, mech: mechVon(x) || g.mechanik[0] || "", arten: "", dur: minuten(g, x.block.fragen.length), film: film(x) });
     return { id: g.id, name: g.name, mech: [...new Set([...g.mechanik, ...decks.map((d) => d.mech)])].filter(Boolean), medien: g.medien, dauer: g.dauer, ok: g.geprueft, tasche: g.tasche, taschenInfo: g.taschenInfo, erklaerfilm: g.erklaerfilm, decks };
