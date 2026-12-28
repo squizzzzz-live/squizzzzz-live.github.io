@@ -4,7 +4,6 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
 // Der Test braucht ein Deck, das noch nicht übernommen ist: Dalli „Promis“ aus der Fragensammlung (in der echten Note seit 14.12.2026 durch „Prominent!“ ersetzt)
 { const f = fs.readdirSync(M.VK).find((n) => n.startsWith('SQ-001-')); if (f) fs.writeFileSync(M.VK + '/' + f, fs.readFileSync(M.VK + '/' + f, 'utf8').replace(/^\|\s*3\s*\|\s*Prominent!.*$/m, '| 3 | Promis | 13 | 22 | – |  | nein |').replace(/^(> - \*\*Dateien der Decks:\*\* .*)$/m, '$1 · 3 `00_DalliSQUIZZZzZ_03.sqb`')); }
 (async () => {
-  const mj = __dirname + '/.work/app/js/mac.js'; fs.writeFileSync(mj, fs.readFileSync(mj, 'utf8').replace('"sqz-media://datei/"', '"/__media/"'));
   const br = await chromium.launch(), page = await (await br.newContext({ viewport: { width: 1440, height: 1000 } })).newPage(), errs = [];
   page.on('pageerror', (e) => errs.push(e.message)); page.on('dialog', (d) => d.accept()); await page.exposeFunction('__mac', M.mac); await page.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });
   await page.route('**/__media/**', (r) => { const p = echt(decodeURIComponent(new URL(r.request().url()).pathname.slice(9))); if (!fs.existsSync(p)) return r.abort(); if (p.endsWith('.png') || p.endsWith('.jpg')) return r.fulfill({ path: p }); return r.fulfill({ status: 200, contentType: 'video/mp4', body: '' }); });

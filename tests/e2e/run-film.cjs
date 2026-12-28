@@ -11,7 +11,6 @@ schreib(S, { format: 1, name: SP, steckbrief: 'SQ-099', titelbild: { datei: 'Tit
 schreib('_App/System/Nummern.json', { format: 1, letzte: { F: 4, M: 0 } });
 fs.writeFileSync(path.join(VK, 'SQ-099-Testo Duo.md'), `---\ntyp: Spiel\nid: SQ-099\nname: "Testo Duo"\nmechanik: [Buzzin, Keypad]\n---\n> Kurzer Platzhalter.\n\n## Auf einen Blick\n\n| | |\n|---|---|\n| **Decks** | 1 |\n\n## So wird gespielt\n\nGilt immer.\n\n**Buzzin:** Nur buzzern.\n\n**Keypad:** Nur tippen.\n\n## Decks\n\n| Nr. | Deck | Mechanik | Fragen | Geprüft |\n|:--:|---|---|:--:|:--:|\n| 1 | Runde Buzzin | Buzzin | 4 | nein |\n\n## Ablauf am Abend\n\n**Buzzin-Decks**\n\n1. Ablauf B.\n\n**Keypad-Decks**\n\n1. Ablauf K.\n\n## Medien\n`);
 (async () => {
-  for (const f of ['mac.js']) { const mj = `${__dirname}/.work/app/js/${f}`; fs.writeFileSync(mj, fs.readFileSync(mj, 'utf8').replace('"sqz-media://datei/"', '"/__media/"')); }
   const V = fs.readFileSync(__dirname + '/.work/app/index.html', 'utf8').match(/sqz-build" content="(\d+)/)[1];
   const br = await chromium.launch(), page = await (await br.newContext({ viewport: { width: 1440, height: 1000 } })).newPage(), errs = [];
   page.on('pageerror', (e) => errs.push(e.message)); page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? d.defaultValue() : undefined)); await page.exposeFunction('__mac', M.mac); await page.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });

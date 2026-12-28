@@ -1,0 +1,5 @@
+#!/bin/sh
+# SHOWSPERRE: solange die Datei da ist, lässt Git keinen Push zu (Claude Code, Terminal, GitHub Desktop).
+S="${SQZ_SPERRE:-$HOME/Desktop/SQUIZZZzZ/05 App/SHOWSPERRE.txt}"
+[ -e "$S" ] || exit 0
+echo "Showsperre ist an, der Push wurde angehalten." >&2; cat "$S" >&2; exit 1

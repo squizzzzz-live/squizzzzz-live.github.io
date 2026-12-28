@@ -3,8 +3,7 @@
   "private": true,
   "description": "Lokale End-to-End-Tests (siehe tests/README.md)",
   "scripts": {
-    "buzz": "node run-buzz.cjs",
-    "plan": "node run-plan.cjs"
+    "test": "bash ../../tools/tests.sh"
   },
   "devDependencies": {
     "playwright": "^1.64.1"

@@ -10,9 +10,9 @@ const runde = (settings) => [{ block: { id: "r1", type: "runde", title: "Test", 
 const pid = { u1: "p1", u2: "p2" };
 const antworten = { u1: { value: "B", ms: 900 }, u2: { value: "B", ms: 400 } };
 
-// Durchlauf: von intro bis Rundenende, gibt die Phasen zurück
+// Durchlauf: vom Rundenstart („Jetzt kommt …“) bis Rundenende, gibt die Phasen zurück
 function lauf(plan) {
-  let st = { ...W.neuerStand(), phase: "intro" }; const phasen = [];
+  let st = { ...W.neuerStand(), phase: "start" }; const phasen = [];
   for (let i = 0; i < 20; i++) {
     const nx = W.naechster(plan, st); if (!nx) break;
     st = W.gehe(plan, st, nx, { antworten, pidByUid: pid, key: 1 });
@@ -22,8 +22,15 @@ function lauf(plan) {
   return { phasen, st };
 }
 
-// Standard (beide an): Frage zeigen, Zeit, Lösung, Schnellste
+// Rundentitel führt zum Rundenstart (seit 12.12.2026)
+ok(W.naechster(runde(undefined), { ...W.neuerStand(), phase: "intro" }).phase === "start", "Rundentitel → Rundenstart");
+
+// Standard (seit 13.12.2026): Frage startet gleich mit Zeit, Auflösung in zwei Schritten
 let r = lauf(runde(undefined));
+ok(r.phasen.join(" ") === "0:time 0:sol 0:fast 1:time 1:sol 1:fast 1:end", "Standard: " + r.phasen.join(" "));
+
+// Beide an: Frage zeigen, Zeit, Lösung, Schnellste
+r = lauf(runde({ zeit: true }));
 ok(r.phasen.join(" ") === "0:show 0:time 0:sol 0:fast 1:show 1:time 1:sol 1:fast 1:end", "Standard: " + r.phasen.join(" "));
 ok(r.st.pp.p1 === 8 && r.st.pp.p2 === 16, "Standard Punkte: " + JSON.stringify(r.st.pp));
 
@@ -33,7 +40,7 @@ ok(r.phasen.join(" ") === "0:time 0:sol 0:fast 1:time 1:sol 1:fast 1:end", "zeit
 ok(r.st.pp.p1 === 8 && r.st.pp.p2 === 16, "zeit aus Punkte: " + JSON.stringify(r.st.pp));
 
 // Auflösung in einem Schritt: Lösung und Schnellste zusammen, Punkte gleich
-r = lauf(runde({ zwei: false }));
+r = lauf(runde({ zeit: true, zwei: false }));
 ok(r.phasen.join(" ") === "0:show 0:time 0:fast 1:show 1:time 1:fast 1:end", "zwei aus: " + r.phasen.join(" "));
 ok(r.st.pp.p1 === 8 && r.st.pp.p2 === 16, "zwei aus Punkte: " + JSON.stringify(r.st.pp));
 ok(r.st.wertung?.schnellster?.pid === "p2", "zwei aus Schnellster");
@@ -44,12 +51,12 @@ ok(r.phasen.join(" ") === "0:time 0:fast 1:time 1:fast 1:end", "beides aus: " + 
 ok(r.st.pp.p1 === 8 && r.st.pp.p2 === 16, "beides aus Punkte: " + JSON.stringify(r.st.pp));
 
 // frageStart für Springen
-ok(W.frageStart(frage, { settings: { zeit: false } }) === "time" && W.frageStart(frage, {}) === "show" && W.frageStart({ art: "buzzin" }, { settings: { zeit: false } }) === "open", "frageStart");
+ok(W.frageStart(frage, { settings: { zeit: false } }) === "time" && W.frageStart(frage, { settings: { zeit: true } }) === "show" && W.frageStart(frage, {}) === "time" && W.frageStart({ art: "buzzin" }, { settings: { zeit: false } }) === "open", "frageStart");
 
 // Je Frage im Pult geändert: Frage 1 in einem Schritt auflösen, Frage 2 ohne getrennte Zeit starten
 {
-  const plan = runde(undefined), weiter = (st, extra = {}) => W.gehe(plan, { ...st, ...extra }, W.naechster(plan, { ...st, ...extra }), { antworten, pidByUid: pid, key: 1 });
-  let st = { ...W.neuerStand(), phase: "intro" };
+  const plan = runde({ zeit: true }), weiter = (st, extra = {}) => W.gehe(plan, { ...st, ...extra }, W.naechster(plan, { ...st, ...extra }), { antworten, pidByUid: pid, key: 1 });
+  let st = { ...W.neuerStand(), phase: "start" };
   st = weiter(st);                       // 0:show
   ok(st.phase === "show" && st.zwei === null, "je Frage: Start");
   st = weiter(st, { zwei: false });      // Pult schaltet Auflösung für Frage 1 auf einen Schritt

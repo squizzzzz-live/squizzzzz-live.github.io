@@ -31,7 +31,6 @@ const TASCHE = fs.readFileSync(path.join(VAULT, fs.readdirSync(VAULT).find((f) =
   const clip = (nr) => fs.readdirSync(deck).find((f) => f.startsWith(nr + ' ') && f.endsWith('.mp4'));   // keine Clip-Namen hier: sie verraten Lösungen
   const vorher = stand(); fs.mkdirSync(TMP, { recursive: true });
   // Testseite: eigene Media-Adresse, weil Chromium das Schema der Mac-App nicht kennt
-  const mj = __dirname + '/.work/app/js/mac.js'; fs.writeFileSync(mj, fs.readFileSync(mj, 'utf8').replace('"sqz-media://datei/"', '"/__media/"'));
   const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 1440, height: 1000 } }), page = await ctx.newPage(), errs = [];
   page.on('pageerror', (e) => errs.push(e.message)); page.on('dialog', (d) => d.accept());
   await page.exposeFunction('__mac', mac); await page.addInitScript((v) => { window.V = v; }, V_); await page.addInitScript(() => { window.webkit = { messageHandlers: { sqz: { postMessage: (m) => window.__mac(m) } } }; });

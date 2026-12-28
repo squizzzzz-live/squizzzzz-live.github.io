@@ -1,19 +1,14 @@
-# SQUIZZZzZ – Live-Quiz-App
+# SQUIZZZzZ: Live-Quiz-App
 
-Web-App für Live-SQUIZZZzZ-Abende: Spieler antworten im Browser auf dem Smartphone, der Host steuert die Runden, der Beamer zeigt die Show.
+Web-App für Live-SQUIZZZzZ-Abende: Die Spieler antworten im Browser auf dem Smartphone, der Host steuert die Show am Mac, der Beamer zeigt sie.
 
-Adresse: https://squizzzzz-live.github.io
-
-## Ansichten
-
-| Ansicht | Pfad | Gerät |
+| Teil | Pfad | Läuft auf |
 |---|---|---|
-| Host (Spielleitung) | `/host/` | vor allem Mac/Desktop (Bildschirm, Maus, Tastatur) |
-| Spieler | `/` (folgt) | Smartphone, Hochformat |
-| Beamer | folgt | Laptop am Beamer/TV, Querformat |
+| Handy-Seite der Spieler | `/app/handy/` (die kurze Adresse `/` führt dorthin) | Smartphone |
+| Pult | `/app/` | Mac, im Fenster der Mac-App |
+| Leinwand | `/app/leinwand/` | Beamer, zweites Fenster der Mac-App |
+| Mac-App „SQUIZZZzZ“ | `app-mac/`, Release `app-latest` | Mac |
 
-Gemeinsame Bausteine: `css/base.css` (Farben, Schrift), `js/ribbons.js` (bewegte Linien), `js/firebase-config.js`.
+**Wichtig:** Dieses Repository ist öffentlich. Es enthält nur Programmcode, niemals Fragen, Lösungen, Fragemedien, Spielerdaten oder Zugangsdaten.
 
-**Wichtig:** Dieses Repository ist öffentlich. Es enthält nur App-Code – niemals Fragen, Lösungen, Fragemedien, Spielerdaten oder Zugangsdaten.
-
-Projektplan und Entwicklungsprotokoll liegen im SQUIZZZzZ-Produktionsordner („05 App/00 Projekt“). Eine Kopie dieses Repositorys liegt nach jedem Deploy in „05 App/30 App-Kopie“ (nur zum Ansehen – Änderungen dort gehen nicht live).
+Das alte Pult (bis 28.12.2026) ist mit dem Tag `altes-pult` markiert.

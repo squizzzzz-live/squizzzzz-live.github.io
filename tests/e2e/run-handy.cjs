@@ -107,9 +107,10 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   await schreib({ bilder: { da: BILD, db: AVIF } });
   await pub({ phase: 'foyer', state: null, dia: [{ k: 'da' }, { k: 'db' }] });
   await h.waitForSelector('.sc.dia', { timeout: 8000 });
-  await h.waitForSelector('.sc.dia.raus', { timeout: 10000 }); await h.waitForTimeout(800);
-  const deck = await h.evaluate(() => +getComputedStyle(document.querySelector('.sc.dia.raus') || document.body).opacity);
-  ok('Diashow: altes Bild blendet weich aus', deck > 0.1 && deck < 0.9, deck);
+  await h.waitForSelector('.sc.dia.raus', { timeout: 10000 });
+  // mehrmals messen: unter Last kommt ein einzelner Messpunkt zu früh oder zu spät
+  const deck = await h.evaluate(async () => { const w = []; for (let i = 0; i < 60; i++) { const e = document.querySelector('.sc.dia.raus'); if (e) w.push(+getComputedStyle(e).opacity); await new Promise((r) => setTimeout(r, 50)); } return w; });
+  ok('Diashow: altes Bild blendet weich aus', deck.some((x) => x > 0.1 && x < 0.9), deck.join(' '));
 
   ok('keine Fehler auf der Seite', !errs.length, errs.join('\n'));
   await br.close();

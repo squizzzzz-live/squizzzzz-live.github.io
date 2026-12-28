@@ -63,7 +63,7 @@ const stand = () => { const m = {}; for (const p of walk(path.join(ROOT, '00 Fra
     const d = F.findeDoppelte([...a.fragen, ...b.fragen, ...c.fragen]);
     return { spiel: a.spiel, rep: a.repariert, m: a.fragen.map((e) => e.maengel.join('+')), t: a.fragen[0].frage.text, r: a.fragen.map((e) => e.frage.richtig), l: a.fragen[0].frage.loesung, d: d.map((g) => g.stufe + g.eintraege.length), kaputt };
   });
-  ok('Spiel aus Pfad', k.spiel === 'Testspiel'); ok('Reparatur', k.rep === 1 && k.t === 'A & B & C?'); ok('richtig', k.r[0] === 1 && k.r[1] === null && k.r[2] === 'Ä' && k.l === 'zwei', JSON.stringify(k.r));
+  ok('Spiel aus Pfad', k.spiel === 'Testspiel'); ok('Reparatur', k.rep === 1 && k.t === 'A & B & C?'); ok('richtig', k.r[0] === 1 && k.r[1] === null && k.r[2] === 'A' /* Handys bieten nur A bis Z */ && k.l === 'zwei', JSON.stringify(k.r));
   ok('Mängel', JSON.stringify(k.m) === JSON.stringify(['', 'richtige Antwort fehlt+Lösung fehlt', '', 'Antwort doppelt', 'Fragetext fehlt+Zahl fehlt', 'Frageart unbekannt']), JSON.stringify(k.m));
   ok('Doppelte', JSON.stringify(k.d) === JSON.stringify(['gleich2', 'bild3', 'aehnlich4']), JSON.stringify(k.d)); ok('kaputte Datei gemeldet', k.kaputt.includes('keine lesbare'));
 
