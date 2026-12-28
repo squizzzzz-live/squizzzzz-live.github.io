@@ -1,6 +1,6 @@
 // Show am Abend: der Ablauf als reine Zustandsmaschine, ohne Oberfläche und ohne Datenbank, damit er sich testen lässt.
 // Ein Schritt nach dem anderen, wie im Entwurf: Runde = Titel, je Frage die Schritte ihrer Art, am Ende „Runde beendet“.
-import { KEYPAD, STANDARD, werte, teamStand } from "./live.js?v=202612281904";
+import { KEYPAD, STANDARD, standard, werte, teamStand } from "./live.js?v=202612282005";
 
 /** Erster Schritt eines Blocks. */
 export const erster = (b) => (b.type === "runde" ? "intro" : b.type === "sieger" ? "check" : "block");
@@ -59,8 +59,8 @@ export function gehe(plan, st, patch, { antworten = {}, pidByUid = {}, key = nul
   if (patch.qi !== undefined || patch.bi !== undefined) { n.zwei = null; n.zeitN = null; }
   // Werte der neuen Frage: Standard, außer Martin hat sie für genau die nächste Frage schon vorab eingestellt (st.vorgabe)
   if (neueFrage) {
-    const v = patch.bi === undefined && patch.qi === st.qi + 1 ? st.vorgabe || {} : {};
-    n.pts = v.pts ?? STANDARD.punkte; n.speed = v.speed ?? STANDARD.schnellste; n.dauer = v.dauer ?? STANDARD.dauer; n.vorgabe = null;
+    const v = patch.bi === undefined && patch.qi === st.qi + 1 ? st.vorgabe || {} : {}, std = standard(plan[n.bi]?.fragen?.[n.qi]);
+    n.pts = v.pts ?? std.pts; n.speed = v.speed ?? std.speed; n.dauer = v.dauer ?? std.dauer; n.vorgabe = null;
     n.wertung = null; n.buzz = null; n.zu = false; n.alleGesperrt = false;
   }
   // Sperren gelten bis einschließlich der nächsten Frage

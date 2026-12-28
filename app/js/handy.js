@@ -1,12 +1,12 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612281904";
-import * as L from "./live.js?v=202612281904";
-import { startRibbons } from "./ribbons.js?v=202612281904";
-import { startLinien } from "./linien.js?v=202612281904";
-import { startBeruehrung } from "./beruehrung.js?v=202612281904";
-import { startFunkeln } from "./funkeln.js?v=202612281904";
-import * as VB from "./vollbild.js?v=202612281904";
+import { auth, db } from "./fb.js?v=202612282005";
+import * as L from "./live.js?v=202612282005";
+import { startRibbons } from "./ribbons.js?v=202612282005";
+import { startLinien } from "./linien.js?v=202612282005";
+import { startBeruehrung } from "./beruehrung.js?v=202612282005";
+import { startFunkeln } from "./funkeln.js?v=202612282005";
+import * as VB from "./vollbild.js?v=202612282005";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -272,10 +272,10 @@ function frage(kopfz, pid) {
   const ant = a && a.value !== undefined ? a : null;
   if (st === "reveal" || st === "fast") {
     const r = p.reveal || {}, nah = q.art === "nearest", ok = nah ? (r.treffer || []).includes(pid) : ant && L.richtig(q.art, r.key, ant.value);
-    const icon = !ant ? ["–", "nix"] : ok ? ["✓", "gut"] : ["✗", "schlecht"], titel = !ant ? "Keine Antwort" : nah ? (ok ? "Du warst am nächsten dran!" : "Leider nicht am nächsten") : ok ? "Richtig!" : "Leider falsch";
+    const icon = !ant ? ["–", "nix"] : ok ? ["✓", "gut"] : ["✗", "schlecht"], gleichNah = nah && ant && !ok && r.abstand != null && L.abstand(ant.value, r.key) === r.abstand, titel = !ant ? "Keine Antwort" : nah ? (ok ? "Du warst am nächsten dran!" : gleichNah ? "Gleich nah dran, aber langsamer" : "Leider nicht am nächsten") : ok ? "Richtig!" : "Leider falsch";
     // Schnellste Kuh (Martin, 13.12.2026): „Die schnellste Kuh war“, Name, Team; ohne „war am schnellsten“.
     // Auflösung in zwei Schritten: im zweiten Schritt nur die Kuh. In einem Schritt: Ergebnis, Lösung und Kuh zusammen.
-    const schnell = st === "fast" ? (p.schnellster ? `<div class="schnell ${p.schnellster.name === z.roster[pid]?.name ? "ich" : ""}"><span class="kick">${nah ? "Am nächsten und am schnellsten war" : "Die schnellste Kuh war"}</span><b>${esc(p.schnellster.name)}</b>${p.schnellster.team ? `<span class="muted">${esc(p.schnellster.team)}</span>` : ""}</div>` : `<div class="schnell"><span class="kick">Diesmal</span><b>lag niemand richtig</b></div>`) : "";
+    const schnell = st === "fast" ? (p.schnellster ? `<div class="schnell ${p.schnellster.name === z.roster[pid]?.name ? "ich" : ""}"><span class="kick">${nah ? "Am nächsten dran war" : "Die schnellste Kuh war"}</span><b>${esc(p.schnellster.name)}</b>${p.schnellster.team ? `<span class="muted">${esc(p.schnellster.team)}</span>` : ""}</div>` : `<div class="schnell"><span class="kick">Diesmal</span><b>lag niemand richtig</b></div>`) : "";
     const nurKuh = st === "fast" && p.zwei;
     const ergebnis = `<div class="ergebnis"><span class="bigi ${icon[1]}">${icon[0]}</span><h1>${titel}</h1>${ant ? `<p class="muted">Deine Antwort: <b>${esc(L.zeigeAntwort(q, ant.value))}</b></p>` : ""}</div><p class="loes"><span>Lösung</span><b>${esc(r.loesung)}</b>${r.zusatz ? `<small>${esc(r.zusatz)}</small>` : ""}</p>`;
     return { key: `frage-${st}-${id}-${JSON.stringify([ant, r, p.schnellster, nurKuh])}`, html: seite(`${kopfz}${pos}<div class="mitte aufl ${nurKuh ? "nurkuh" : ""}">${nurKuh ? "" : ergebnis}${schnell}</div>`) };
@@ -299,8 +299,8 @@ function felder(q, offen) {
   const d = offen ? "" : "disabled";
   if (q.art === "multiplechoice") return `<div class="wahl">${q.antworten.map((x, i) => `<button type="button" class="opt" data-wert="${String.fromCharCode(65 + i)}" ${d}><b>${String.fromCharCode(65 + i)}</b><span>${esc(x)}</span></button>`).join("")}</div>`;
   if (q.art === "buchstabe") return `<div class="abc">${L.BUCHSTABEN.map((b) => `<button type="button" data-wert="${b}" ${d}>${b}</button>`).join("")}</div>`;
-  if (q.art === "zahl" || q.art === "nearest") return `<div class="anzeige" id="zahl" aria-live="polite"></div><div class="tasten">${["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "⌫"].map((k) => `<button type="button" data-taste="${k}" ${d} ${k === "⌫" ? 'aria-label="Löschen"' : ""}>${k}</button>`).join("")}</div><button type="button" class="prim breit" data-senden="zahl" ${d}>Antwort senden</button>`;
-  if (q.art === "reihenfolge") return `<p class="muted small">Tippe in der richtigen Reihenfolge. Nochmal tippen nimmt es zurück.</p><div class="wahl">${q.antworten.map((x, i) => `<button type="button" class="opt" data-folge="${i}" ${d}><b></b><span>${esc(x)}</span></button>`).join("")}</div><button type="button" class="prim breit" data-senden="folge" disabled>Reihenfolge senden</button>`;
+  if (q.art === "zahl" || q.art === "nearest") return `<div class="anzeige" id="zahl" aria-live="polite"></div><div class="tasten">${["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "⌫"].map((k) => `<button type="button" data-taste="${k}" ${d} ${k === "⌫" ? 'aria-label="Löschen"' : ""}>${k}</button>`).join("")}</div><button type="button" class="prim breit" data-senden="zahl" ${d}>Antwort absenden</button>`;
+  if (q.art === "reihenfolge") return `<p class="muted small">Tippe in der richtigen Reihenfolge. Nochmal tippen nimmt es zurück.</p><div class="wahl">${q.antworten.map((x, i) => `<button type="button" class="opt" data-folge="${i}" ${d}><b></b><span>${esc(x)}</span></button>`).join("")}</div><button type="button" class="prim breit" data-senden="folge" disabled>Reihenfolge absenden</button>`;
   return "";
 }
 function zeichneEingabe(q) {

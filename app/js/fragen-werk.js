@@ -1,13 +1,13 @@
 // Fragenmanager F3: alte Decks übernehmen, Dateien bestätigen, Fragen und Blöcke freigeben.
 // Ohne Oberfläche, damit es sich testen lässt. Regeln: APP-007 im Vault, Abschnitte 4 bis 9.
-import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612281904";
-import { ART_NAME, FORMAT, anfangsbuchstabe, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612281904";
-import { vergebeNummern } from "./fragen-ablage.js?v=202612281904";
-import { NEU } from "./ordner.js?v=202612281904";
-import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612281904";
-import * as N from "./notes-werk.js?v=202612281904";
-import { parseGames, frontmatter } from "./games.js?v=202612281904";
-import { zahl } from "./live.js?v=202612281904";
+import { mac, listDir, readText, gameRead, gameWrite, gameAdopt, gameImage, gameLabel, mediaHash } from "./mac.js?v=202612282005";
+import { ART_NAME, FORMAT, anfangsbuchstabe, leseRunde, maengel, norm, schluessel } from "./fragen.js?v=202612282005";
+import { vergebeNummern } from "./fragen-ablage.js?v=202612282005";
+import { NEU } from "./ordner.js?v=202612282005";
+import { AUDIO, VIDEO, mapByNumber } from "./clipmap.js?v=202612282005";
+import * as N from "./notes-werk.js?v=202612282005";
+import { parseGames, frontmatter } from "./games.js?v=202612282005";
+import { zahl } from "./live.js?v=202612282005";
 
 export const ROLLEN = { clip: "Clip", aufloesung: "Auflösung", bild: "Bild", ton: "Ton" };
 // Bilder: alle gängigen Formate (Martin, 13.12.2026)

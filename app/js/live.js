@@ -2,6 +2,8 @@
 export const ART_KURZ = { multiplechoice: "Multiple Choice", buchstabe: "Anfangsbuchstabe", zahl: "Zahl", reihenfolge: "Sequence", buzzin: "Buzzin", nearest: "Nearest Wins" };
 export const KEYPAD = new Set(["multiplechoice", "buchstabe", "zahl", "reihenfolge", "nearest"]);
 export const STANDARD = { punkte: 4, schnellste: 4, dauer: 10 };   // Countdown 10 s (Martin, 13.12.2026)
+/** Standardwerte einer Frage. Nearest Wins: 15 s, weil man erst schätzt und dann tippt (Martin, 28.12.2026). */
+export const standard = (f) => ({ pts: STANDARD.punkte, speed: STANDARD.schnellste, dauer: f?.art === "nearest" ? 15 : STANDARD.dauer });
 export const BUCHSTABEN = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
 /** Zahl aus einer Eingabe: „1.234,5“, „1234.5“, „ 12 “. Nichts Lesbares: null. */
@@ -57,11 +59,13 @@ export function zeigeAntwort(q, value) {
   return String(value) + (q.einheit && (q.art === "zahl" || q.art === "nearest") ? " " + q.einheit : "");
 }
 
+/** Abstand zweier Zahlen oder null. Gerundet, sonst wären bei Kommazahlen gleiche Abstände ungleich (2,49 zu 2,39 und 2,59). */
+export function abstand(a, b) { const x = zahl(a), y = zahl(b); return x === null || y === null ? null : Math.round(Math.abs(x - y) * 1e6) / 1e6; }
 /**
  * Keypad- und Nearest-Frage werten.
  * answers: { uid: { value, ms } }, pidByUid: { uid: pid }
  * Keypad: jede richtige Antwort bekommt punkte, die schnellste richtige dazu schnellste.
- * Nearest: alle mit dem kleinsten Abstand bekommen punkte, der schnellste von ihnen dazu schnellste.
+ * Nearest: genau einer gewinnt. Sind mehrere gleich nah dran, der Schnellere (Martin, 28.12.2026); er bekommt punkte und schnellste.
  * Liefert { je: { pid: { value, ms, ok, abstand } }, treffer: [pid…], schnellster: { pid, ms } | null }
  */
 export function werte(art, key, answers, pidByUid) {
@@ -69,14 +73,14 @@ export function werte(art, key, answers, pidByUid) {
   for (const [uid, a] of Object.entries(answers || {})) {
     const pid = pidByUid[uid]; if (!pid || !a) continue;
     const e = { value: a.value, ms: Number(a.ms) || 0, ok: false, abstand: null };
-    if (art === "nearest") { const v = zahl(a.value), k = zahl(key); e.abstand = v === null || k === null ? null : Math.abs(v - k); }
+    if (art === "nearest") e.abstand = abstand(a.value, key);
     else e.ok = richtig(art, key, a.value);
     je[pid] = e; liste.push([pid, e]);
   }
   if (art === "nearest") {
     const mit = liste.filter(([, e]) => e.abstand !== null);
-    const min = mit.length ? Math.min(...mit.map(([, e]) => e.abstand)) : null;
-    for (const [, e] of mit) e.ok = e.abstand === min;
+    const erster = mit.sort((a, b) => a[1].abstand - b[1].abstand || a[1].ms - b[1].ms)[0];
+    if (erster) erster[1].ok = true;
   }
   const treffer = liste.filter(([, e]) => e.ok).sort((a, b) => a[1].ms - b[1].ms).map(([pid]) => pid);
   return { je, treffer, schnellster: treffer.length ? { pid: treffer[0], ms: je[treffer[0]].ms } : null };

@@ -1,16 +1,16 @@
 // Bereich „Show“ nach dem Entwurf (Durchstich): Ablaufleiste, WEITER mit Leertaste, R und F, Lösung nur im Pult, Wertung, Einlass.
 // Filme laufen auf der Leinwand (Mac-App); danach zeigt sie das Grundbild und Martin entscheidet mit WEITER, wann es weitergeht. Noch ohne Töne, Pausen-Countdown und Siegerfilm. Spielzustand in der Datenbank unter live/<Spielcode>.
-import { isMac, mac, readBlob } from "./mac.js?v=202612281904";
-import { kopf } from "./kopf.js?v=202612281904";
-import { setzeOrdner } from "./ordner.js?v=202612281904";
-import * as A from "./abend-werk.js?v=202612281904";
-import * as S from "./spieler-werk.js?v=202612281904";
-import * as H from "./handybilder.js?v=202612281904";
-import { SPIELARTEN, spielart, filmKey, oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612281904";
-import * as L from "./live.js?v=202612281904";
-import * as W from "./show-werk.js?v=202612281904";
-import * as T from "./technik-werk.js?v=202612281904";
-import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612281904";
+import { isMac, mac, readBlob } from "./mac.js?v=202612282005";
+import { kopf } from "./kopf.js?v=202612282005";
+import { setzeOrdner } from "./ordner.js?v=202612282005";
+import * as A from "./abend-werk.js?v=202612282005";
+import * as S from "./spieler-werk.js?v=202612282005";
+import * as H from "./handybilder.js?v=202612282005";
+import { SPIELARTEN, spielart, filmKey, oeffne, datei, altesBild, rundenDatei } from "./fragen-werk.js?v=202612282005";
+import * as L from "./live.js?v=202612282005";
+import * as W from "./show-werk.js?v=202612282005";
+import * as T from "./technik-werk.js?v=202612282005";
+import { auth, db, HOST_UID, HANDY_URL } from "./fb.js?v=202612282005";
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -66,7 +66,7 @@ const frage = () => eintrag()?.fragen?.[s.st.qi] || null;
 /** Neuer Stand mit eigener Kennung. Sie steckt in den Schlüsseln von Fragen, Buzzes und Bildern: Die Handys merken sich, was sie
  *  schon gebuzzert, beantwortet und geladen haben. Ohne Kennung blockierte „Von vorn“ den Buzzer oder zeigte ein altes Bild. */
 const neueKennung = () => "_" + Date.now().toString(36);
-const neuerLauf = () => ({ ...W.neuerStand(), lauf: neueKennung(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) });
+const neuerLauf = () => ({ ...W.neuerStand(), ...L.standard(s.plan[0].fragen?.[0]), lauf: neueKennung(), abend: s.x.pfad, phase: W.erster(s.plan[0].block) });
 const qid = (st = s.st) => `q${st.bi}_${st.qi}${st.lauf || ""}`;
 const buzzId = (st = s.st) => `b${st.bi}_${st.qi}_${st.buzzN || 0}${st.lauf || ""}`;
 const pidByUid = () => Object.fromEntries(Object.entries(s.claims).map(([pid, uid]) => [uid, pid]));
@@ -211,7 +211,7 @@ function oeffentlich() {
     const { q, key } = handyFrage();
     pub.phase = "frage"; pub.runde = { titel: b.title, ...(bereit.has(titelId(st.bi)) ? { titelbild: titelId(st.bi) } : {}) }; pub.q = { ...q, bild: bereit.has(qid()) ? true : datei(e.w, f.nummer, "bild") ? "kommt" : false }; pub.dauer = st.dauer;
     pub.state = { show: "show", time: st.zu ? "closed" : "open", sol: "reveal", fast: "fast", open: "buzz", buzzed: "buzzed", solved: "solved" }[st.phase];
-    if (st.phase === "sol" || st.phase === "fast") pub.reveal = { key, loesung: loesung(f), zusatz: f.zusatz || "", ...(f.art === "nearest" ? { treffer: st.wertung?.treffer || [], naechste: (st.wertung?.treffer || []).map((pid) => spieler(pid)?.name || "") } : {}) };
+    if (st.phase === "sol" || st.phase === "fast") pub.reveal = { key, loesung: loesung(f), zusatz: f.zusatz || "", ...(f.art === "nearest" ? { treffer: st.wertung?.treffer || [], naechste: (st.wertung?.treffer || []).map((pid) => spieler(pid)?.name || ""), abstand: st.wertung?.je[st.wertung.treffer[0]]?.abstand ?? null } : {}) };
     if (st.phase === "fast") { const sn = st.wertung?.schnellster, p = sn && spieler(sn.pid); pub.schnellster = p ? { name: p.name, team: team(p.team)?.name || "", ms: sn.ms } : null; pub.zwei = W.zweiJetzt(s.plan, st); }
     if (f.art === "buzzin") {
       pub.buzzId = buzzId(); pub.locks = Object.fromEntries(Object.entries(st.locks).map(([uid, l]) => [uid, { bis: l.bis }]));
@@ -541,10 +541,9 @@ const TUN = {
 function vorDerRunde() {
   const st = s.st; if (st.bi < 1) return null;
   const h = s.hist.findLast((x) => x.bi < st.bi);
-  return h || { ...st, bi: st.bi - 1, phase: W.erster(s.plan[st.bi - 1].block), qi: 0, locks: {} };
+  return h || { ...st, ...L.standard(s.plan[st.bi - 1].fragen?.[0]), bi: st.bi - 1, phase: W.erster(s.plan[st.bi - 1].block), qi: 0, locks: {} };
 }
 const GRENZE = { pts: [0, 50, 1], speed: [0, 50, 1], dauer: [5, 180, 5] };
-const STD = { pts: L.STANDARD.punkte, speed: L.STANDARD.schnellste, dauer: L.STANDARD.dauer };
 /**
  * Die Frage, die WEITER als Nächstes startet (Martin, 13.12.2026): Lösung und Werte schon vorher sehen und einstellen.
  * ziel "n": eine neue Frage, die Werte liegen bis dahin in st.vorgabe; ziel "j": Frage 1 nach dem Rundenstart, dann gilt der Stand selbst.
@@ -554,7 +553,7 @@ function naechsteFrage() {
   if (!nx || nx.qi === undefined || !["show", "time", "open"].includes(nx.phase)) return null;
   const f = s.plan[nx.bi ?? st.bi]?.fragen?.[nx.qi]; if (!f) return null;
   const ziel = nx.bi === undefined && nx.qi !== st.qi ? "n" : "j";
-  const w = ziel === "n" ? { pts: st.vorgabe?.pts ?? STD.pts, speed: st.vorgabe?.speed ?? STD.speed, dauer: st.vorgabe?.dauer ?? STD.dauer } : { pts: st.pts, speed: st.speed, dauer: st.dauer };
+  const STD = L.standard(f), w = ziel === "n" ? { pts: st.vorgabe?.pts ?? STD.pts, speed: st.vorgabe?.speed ?? STD.speed, dauer: st.vorgabe?.dauer ?? STD.dauer } : { pts: st.pts, speed: st.speed, dauer: st.dauer };
   return { f, nr: nx.qi + 1, ziel, w };
 }
 function setze(k, v, z) {
@@ -608,8 +607,8 @@ function info() {
   if (p === "fast") {
     const sn = st.wertung?.schnellster, t = st.wertung?.treffer.length || 0;
     // Auflösung in einem Schritt: hier steht auch, wie viele richtig lagen
-    const vorab = W.zweiJetzt(s.plan, st) ? "" : f.art === "nearest" ? (t ? `Am nächsten dran: ${st.wertung.treffer.map(wer).join(", ")}, je ${st.pts} Punkte. ` : "Keine gültige Zahl abgegeben. ") : `${t} von ${st.wertung?.zahl || 0} richtig, je ${st.pts} Punkte. `;
-    return { nr: "5b", titel: sn ? (f.art === "nearest" ? `Am nächsten und am schnellsten: ${wer(sn.pid)}` : `Die schnellste Kuh: ${wer(sn.pid)}`) : "Niemand lag richtig", hilfe: vorab + (sn ? `${L.sek(sn.ms)}. ${st.speed} Punkte für die schnellste Antwort.` : "Keine Punkte für die schnellste Antwort."), handy: [sn ? "Kuh: " + wer(sn.pid) : "Niemand lag richtig", W.zweiJetzt(s.plan, st) ? "Nur die schnellste Kuh mit Team, Name wird angesagt." : "Ergebnis, Lösung und die schnellste Kuh."] }; }
+    const vorab = W.zweiJetzt(s.plan, st) ? "" : f.art === "nearest" ? (t ? `Am nächsten dran: ${st.wertung.treffer.map(wer).join(", ")}, ${st.pts} Punkte. ` : "Keine gültige Zahl abgegeben. ") : `${t} von ${st.wertung?.zahl || 0} richtig, je ${st.pts} Punkte. `;
+    return { nr: "5b", titel: sn ? (f.art === "nearest" ? `Am nächsten dran: ${wer(sn.pid)}` : `Die schnellste Kuh: ${wer(sn.pid)}`) : "Niemand lag richtig", hilfe: vorab + (sn ? `${L.sek(sn.ms)}. ${st.speed} Punkte ${f.art === "nearest" ? "dazu" : "für die schnellste Antwort"}.` : "Keine Punkte für die schnellste Antwort."), handy: [sn ? (f.art === "nearest" ? "Am nächsten: " : "Kuh: ") + wer(sn.pid) : "Niemand lag richtig", W.zweiJetzt(s.plan, st) ? `${f.art === "nearest" ? "Nur wer am nächsten dran war" : "Nur die schnellste Kuh"} mit Team, Name wird angesagt.` : `Ergebnis, Lösung und ${f.art === "nearest" ? "wer am nächsten dran war" : "die schnellste Kuh"}.`] }; }
   if (p === "open") return { nr: "3", titel: `Frage ${nr} läuft, Buzzer frei`, hilfe: "Warte auf den ersten Buzz. WEITER, wenn es keiner weiß: dann kommt die Auflösung ohne Punkte.", handy: ["BUZZ", "Alle sehen den großen Buzzer."] };
   if (p === "buzzed") return { nr: "4", titel: `Buzz: ${wer(st.buzz.pid)} ist dran`, hilfe: "Antwort anhören, dann R oder F.", handy: [`${wer(st.buzz.pid)} ist dran`, "Bei ihm blitzt der Bildschirm orange, die anderen sehen den Namen."] };
   if (p === "solved") return { nr: "5", titel: st.buzz ? `Richtig: ${wer(st.buzz.pid)}` : "Keiner wusste es", hilfe: st.buzz ? `${st.pts} Punkte für ${wer(st.buzz.pid)}.` : "Auflösung ohne Punkte.", handy: [st.buzz ? `${wer(st.buzz.pid)} hat es gewusst` : "Auflösung", "Auf allen Handys."] };
@@ -625,13 +624,13 @@ function zustand() {
   const gesperrt = Object.keys(st.locks).length;
   const t = st.wertung?.treffer.length || 0, sn = st.wertung?.schnellster;
   // Auflösung in einem Schritt: dann steht hier auch, wie viele richtig lagen
-  const vorab = p !== "fast" || W.zweiJetzt(s.plan, st) ? "" : f?.art === "nearest" ? (t ? `am nächsten: ${st.wertung.treffer.map(wer).join(", ")} · ` : "") : `${t} von ${st.wertung?.zahl || 0} richtig · `;
+  const vorab = p !== "fast" || W.zweiJetzt(s.plan, st) || f?.art === "nearest" ? "" : `${t} von ${st.wertung?.zahl || 0} richtig · `;
   const z = {
     aus: ["m", "Show beendet"], block: ["m", "Foyer"], check: ["o", "Sieger steht fest", "nur im Pult"], intro: ["m", "Rundentitel"], end: ["m", "Runde beendet"],
     show: ["m", "Wartet auf Freigabe", "Antworten noch gesperrt"],
     time: st.zu ? ["m", "Zeit ist um", gz()] : ["g", "Antworten offen", `<span id="rest">${rest} s</span> · ${gz()}`],
-    sol: ["b", f?.art === "nearest" ? (t ? "Am nächsten: " + st.wertung.treffer.map(wer).join(", ") : "Keine gültige Zahl") : `${t} von ${st.wertung?.zahl || 0} richtig`, `je ${st.pts} Punkte`],
-    fast: sn ? ["o", wer(sn.pid), `${vorab}${f?.art === "nearest" ? "am nächsten und am schnellsten" : "Schnellste Kuh"} · ${L.sek(sn.ms)} · ${st.speed} Punkte`] : ["m", "Niemand lag richtig", vorab + "keine Punkte für die Schnellste"],
+    sol: ["b", f?.art === "nearest" ? (t ? "Am nächsten: " + st.wertung.treffer.map(wer).join(", ") : "Keine gültige Zahl") : `${t} von ${st.wertung?.zahl || 0} richtig`, `${f?.art === "nearest" ? "" : "je "}${st.pts} Punkte`],
+    fast: sn ? ["o", wer(sn.pid), `${vorab}${f?.art === "nearest" ? "am nächsten dran" : "Schnellste Kuh"} · ${L.sek(sn.ms)} · ${st.speed} Punkte`] : ["m", "Niemand lag richtig", vorab + "keine Punkte für die Schnellste"],
     open: ["g frei", "Alle Buzzer frei", gesperrt ? `${gesperrt} gesperrt` : ""],
     buzzed: ["o", st.buzz ? wer(st.buzz.pid) : "", st.buzz ? esc(team(spieler(st.buzz.pid)?.team)?.name || "") : ""],
     solved: st.buzz ? ["g", "Richtig: " + wer(st.buzz.pid), `${st.pts} Punkte`] : ["m", st.alleGesperrt ? "Alle falsch" : "Keiner wusste es", "Auflösung ohne Punkte"],
@@ -674,7 +673,7 @@ function seite(oben) {
     return `<button type="button" data-a="sprung" data-v="${k}" class="${jetzt ? "jetzt" : war ? "war" : ""}${k && s.plan[k - 1].block.type === "pause" ? " luecke" : ""}" style="flex:${flex} 1 0" ${jetzt ? 'aria-current="step"' : ""} title="${esc(x.block.title)}"><span>${esc(x.block.title)}</span><i></i></button>`; }).join("")}</nav>`;
   const art2 = runde ? `RUNDE ${nrRunde} VON ${alleRunden}${art ? " · " + art.toUpperCase() : ""}${inFrage ? ` · FRAGE ${st.qi + 1} VON ${e.fragen.length}` : ""}` : st.phase === "aus" ? "ENDE" : "RAHMEN · " + (b.vorfilm ? "EINLASS" : { film: "FILM", mod: "MODERATION", pause: "PAUSE", sieger: "SIEGERVERKÜNDUNG" }[b.type] || "");
   // Felder mit − und +, die Zahl lässt sich auch anklicken und eintippen; Abweichung vom Standard in Orange
-  const stepper = (k, label, wert = st[k], z = "j") => `<span class="stp ${wert !== STD[k] ? "anders" : ""}"><span>${label}</span><button type="button" data-a="minus" data-v="${k}" data-z="${z}" aria-label="${label} weniger">−</button><input class="zf" type="number" inputmode="numeric" min="${GRENZE[k][0]}" max="${GRENZE[k][1]}" data-k="${k}" data-z="${z}" value="${wert}" aria-label="${label}">${k === "dauer" ? "<em>s</em>" : ""}<button type="button" data-a="plus" data-v="${k}" data-z="${z}" aria-label="${label} mehr">+</button></span>`;
+  const stepper = (k, label, wert = st[k], z = "j") => `<span class="stp ${wert !== L.standard(z === "n" ? nf?.f : frage())[k] ? "anders" : ""}"><span>${label}</span><button type="button" data-a="minus" data-v="${k}" data-z="${z}" aria-label="${label} weniger">−</button><input class="zf" type="number" inputmode="numeric" min="${GRENZE[k][0]}" max="${GRENZE[k][1]}" data-k="${k}" data-z="${z}" value="${wert}" aria-label="${label}">${k === "dauer" ? "<em>s</em>" : ""}<button type="button" data-a="plus" data-v="${k}" data-z="${z}" aria-label="${label} mehr">+</button></span>`;
   const chip = (label, wert) => `<span class="wchip"><span>${label}</span><b>${esc(wert)}</b></span>`;
   const nf = naechsteFrage();
   // Werte der laufenden Frage: einstellbar, solange sie läuft; danach nur noch zum Ablesen

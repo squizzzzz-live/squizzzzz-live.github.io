@@ -313,13 +313,15 @@ function pngBuehne(w, h) {
   ok('Antwort lesbar', (await text(handys.Anna)).includes('Eins → Zwei → Drei → Vier'));
   await weiter();
 
-  // F5 Nearest: Lösung 100; Carla 98, Dora 102 (beide am nächsten), Ben 150
-  await weiter(); await weiter(); ok('Zuruf Zahl eingeben', (await handys.Carla.innerText('.los')) === 'Zahl eingeben');
+  // F5 Nearest: Lösung 100; Carla 98, Dora 102 (gleich nah, Carla ist schneller und gewinnt allein), Ben 150
+  { const w = await pult.evaluate(async () => { const v = document.querySelector('meta[name=sqz-build]').content, L = await import(`/app/js/live.js?v=${v}`), p = { a: 'A', b: 'B', c: 'C' }; return [L.werte('nearest', 100, { a: { value: '90', ms: 3000 }, b: { value: '90', ms: 2000 }, c: { value: '1', ms: 10 } }, p), L.werte('nearest', 100, { a: { value: 'x', ms: 1 } }, p), L.werte('nearest', 2.49, { a: { value: '2,39', ms: 3000 }, b: { value: '2,59', ms: 9000 } }, p)].map((x) => [x.treffer.join(), x.schnellster?.pid || '']); });
+    ok('gleicher Betrag: der Schnellere, nicht der Schnellste überhaupt', JSON.stringify(w) === '[["B","B"],["",""],["A","A"]]', JSON.stringify(w)); }
+  await weiter(); await weiter(); ok('Nearest: 15 Sekunden Standard, nicht als Abweichung markiert', (await db()).private.stand.dauer === 15 && !(await pult.$('.stp.anders input[data-k=dauer][data-z=j]'))); ok('Knopf heißt Antwort absenden', (await handys.Carla.innerText('[data-senden=zahl]')).trim() === 'Antwort absenden'); ok('Zuruf Zahl eingeben', (await handys.Carla.innerText('.los')) === 'Zahl eingeben');
   for (const [n, z] of [['Carla', '98'], ['Dora', '102'], ['Ben', '150']]) { for (const k of z) await tippe(n, `[data-taste="${k}"]`); await tippe(n, '[data-senden=zahl]'); }
-  await warte(pult, '3 von 4'); await weiter(); ok('Nearest Pult', (await text()).includes('Am nächsten: Carla, Dora'), await text());
-  ok('Nearest Handy', await warte(handys.Dora, 'Du warst am nächsten dran!') && await warte(handys.Ben, 'Leider nicht am nächsten'));
-  await weiter(); ok('Nearest schnellste', (await pult.innerText('.pill')) === 'Carla' && (await text()).includes('am nächsten und am schnellsten'), await text());
-  st = (await db()).private.stand; ok('Punkte Nearest', st.pp[CARLA] === 17 && st.pp[DORA] === 8, JSON.stringify(st.pp));
+  await warte(pult, '3 von 4'); await weiter(); ok('Nearest Pult', (await text()).includes('Am nächsten: Carla') && !(await text()).includes('Carla, Dora'), await text());
+  ok('Nearest Handy', await warte(handys.Carla, 'Du warst am nächsten dran!') && await warte(handys.Dora, 'Gleich nah dran, aber langsamer') && await warte(handys.Ben, 'Leider nicht am nächsten'));
+  await weiter(); ok('Nearest schnellste', (await pult.innerText('.pill')) === 'Carla' && (await text()).includes('am nächsten dran'), await text());
+  st = (await db()).private.stand; ok('Punkte Nearest', st.pp[CARLA] === 17 && st.pp[DORA] === 4, JSON.stringify(st.pp));
 
   // F6 Buzzin: Ben buzzt, falsch, gesperrt; dann Carla, richtig
   M.technik.filme = []; M.technik.steuer = [];
@@ -414,8 +416,8 @@ function pngBuehne(w, h) {
   await pult.evaluate((id) => { dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'laeuft', id } })); dispatchEvent(new CustomEvent('sqz-leinwand', { detail: { art: 'ende', id } })); }, M.technik.filme[0].id); await pult.waitForTimeout(400);
   ok('nach dem Nochmal wieder in der Pause, Countdown läuft weiter', (await text()).includes('Countdown auf der Leinwand bis'), await text());
   await weiter(); ok('nach der Pause: Leinwand wieder ohne Pausentext', await lw.waitForFunction(() => !document.querySelector('.szene.grund.pause'), null, { timeout: 5000 }).then(() => true, () => false));
-  ok('Sieger im Pult', (await text()).includes('Siegerteam: Team Blau') && (await text()).includes('14,5'), await text());
-  ok('Handys verraten nichts', !/14,5|Sieger/.test(await text(handys.Anna)), await text(handys.Anna));
+  ok('Sieger im Pult', (await text()).includes('Siegerteam: Team Orange') && /12,5/.test(await text()), await text());
+  ok('Handys verraten nichts', !/12,5|Sieger/.test(await text(handys.Anna)), await text(handys.Anna));
   await shot(pult, '4-sieger');
   await weiter(); ok('Ende', await warte(handys.Ben, 'Danke fürs Mitspielen'));
 
