@@ -7,8 +7,8 @@
 <meta name="theme-color" content="#0B106C">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <title>SQUIZZZzZ Pult – Mac-Test</title>
-<link rel="stylesheet" href="../css/base.css?v=202612272244">
-<link rel="stylesheet" href="../css/host.css?v=202612272244">
+<link rel="stylesheet" href="../css/base.css?v=202612281149">
+<link rel="stylesheet" href="../css/host.css?v=202612281149">
 <style>
   .mt { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; }
   .mt section { background: rgba(6,9,69,.55); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-top: 18px; }
@@ -82,7 +82,7 @@
 </div>
 
 <script type="module">
-import { parseSpeedquizzing } from "../js/sqq.js?v=202612272244";
+import { parseSpeedquizzing } from "../js/sqq.js?v=202612281149";
 
 const $ = (id) => document.getElementById(id);
 const bridge = window.webkit?.messageHandlers?.sqz;
@@ -170,8 +170,8 @@ $("quick").addEventListener("click", (e) => { const b = e.target.closest("[data-
 
 // ---------- QLab-Schreibtest ----------
 async function q(address, args = []) { return JSON.parse(await mac("qlab", { address, args })); }
-const TEST_FILM = "01 Trailer/12 Intermezzo/Sparkling Blue Background.mp4";
-const TEST_STILL = "01 Trailer/12 Intermezzo/Standbild Sparkling Background.jpg";
+const TEST_FILM = "01 Trailer/10 Intermezzo/Sparkling Blue Background.mp4";
+const TEST_STILL = "01 Trailer/10 Intermezzo/Standbild Sparkling Background.jpg";
 $("qw-run").addEventListener("click", async () => {
   const out = [], log = (t) => { out.push(t); show($("qw-out"), out.join("\n")); };
   try {

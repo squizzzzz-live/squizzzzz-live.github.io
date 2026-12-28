@@ -1,12 +1,12 @@
 // Regieplan: den Abend vorbereiten (Reiter „Regieplan“) und im Pult Schritt für Schritt abarbeiten (Leiste im Reiter „Spiel“).
 // Ein Block ist Film, Moderation, Runde, Pause oder Siegerverkündung. Runden zeigen auf eine Datei im Ordner SQUIZZZzZ,
 // die das Pult (Mac-App) erst beim Start der Runde liest. QLab kommt in P3 dazu.
-import { db } from "./fb.js?v=202612272244";
-import { parseSpeedquizzing } from "./sqq.js?v=202612272244";
-import { shrink } from "./images.js?v=202612272244";
-import { buildSpec, fill, countCues, setAudioPatch, setStage, listOutputs, clipMap } from "./qlab.js?v=202612272244";
-import { problems as clipProblems } from "./clipmap.js?v=202612272244";
-import { isMac, readText, readBlob, listDir } from "./mac.js?v=202612272244";
+import { db } from "./fb.js?v=202612281149";
+import { parseSpeedquizzing } from "./sqq.js?v=202612281149";
+import { shrink } from "./images.js?v=202612281149";
+import { buildSpec, fill, countCues, setAudioPatch, setStage, listOutputs, clipMap } from "./qlab.js?v=202612281149";
+import { problems as clipProblems } from "./clipmap.js?v=202612281149";
+import { isMac, readText, readBlob, listDir } from "./mac.js?v=202612281149";
 import { ref, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const $ = (id) => document.getElementById(id);
@@ -22,8 +22,8 @@ export const KINDS = {
 const DEFAULT_TITLE = { film: "Film", moderation: "Moderation", runde: "", leinwand: "Leinwand", pause: "Große Pause", sieger: "Siegerverkündung" };
 // Standardpfade (relativ zum Ordner SQUIZZZzZ) – vorläufig, Martin überarbeitet sie noch (23.10.2026). Je Regieplan überschreibbar.
 export const BUILTIN = {
-  saverFilm: "01 Trailer/12 Intermezzo/Sparkling Blue Background.mp4",
-  saverStill: "01 Trailer/12 Intermezzo/Standbild Sparkling Background.jpg",
+  saverFilm: "01 Trailer/10 Intermezzo/Sparkling Blue Background.mp4",
+  saverStill: "01 Trailer/10 Intermezzo/Standbild Sparkling Background.jpg",
   pauseFilm: "01 Trailer/14 Jovis tanzt/Jovis tanzt_V1.1.mp4",
 };
 const DEFAULT_LABEL = { saverFilm: "Bildschirmschoner-Film", saverStill: "Standbild", pauseFilm: "Pausenfilm" };

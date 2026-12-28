@@ -23,9 +23,9 @@ fs.writeFileSync(path.join(NEU, SP, 'Titelbild.png'), Buffer.from('iVBORw0KGgoAA
 fs.writeFileSync((fs.mkdirSync(path.join(NEU, SP, 'Medien'), { recursive: true }), path.join(NEU, SP, 'Medien', 'F0004 Bild.png')), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP438eAFWEXHbQSAAfRY0FEGaCvAAAAAElFTkSuQmCC', 'base64'));
 schreib('_App/Abende/Testabend.json', { format: 1, name: 'Testabend', code: 'TEST', doors: 1080, start: 1102, seq: 3, angelegt: '2026-12-01T10:00:00.000Z', geaendert: '2026-12-01T10:00:00.000Z', blocks: [
   { id: 'f0', sec: 'start', type: 'film', title: 'Einlass', sub: 'Leinwand-Schleife bis zum Start', dur: 0, rahmen: true, vorfilm: true },
-  { id: 'f1', sec: 'start', type: 'film', title: 'Start the Show', sub: 'Anfangstrailer', dur: 3, rahmen: true, datei: '01 Trailer/12 Intermezzo/Sparkling Blue Background.mp4' },
+  { id: 'f1', sec: 'start', type: 'film', title: 'Start the Show', sub: 'Anfangstrailer', dur: 3, rahmen: true, datei: '01 Trailer/10 Intermezzo/Sparkling Blue Background.mp4' },
   { id: 'r1', sec: 'h1', type: 'runde', game: 'X:' + SP, deckKey: 'b:' + DECK, title: SP, deck: 'Deck 1', mech: 'Keypad', dur: 10, settings: { zeit: true } },   // Zeit getrennt (Standard ist seit 13.12.2026 zusammen)
-  { id: 'p0', sec: 'pause', type: 'film', title: 'Film Pause: Jovis tanzt', sub: 'Ankündigung der Pause', dur: 1, rahmen: true, datei: '01 Trailer/12 Intermezzo/Sparkling Blue Background.mp4' },
+  { id: 'p0', sec: 'pause', type: 'film', title: 'Film Pause: Jovis tanzt', sub: 'Ankündigung der Pause', dur: 1, rahmen: true, datei: '01 Trailer/10 Intermezzo/Sparkling Blue Background.mp4' },
   { id: 'p1', sec: 'pause', type: 'pause', title: 'Pause', sub: 'Pause für alle', dur: 0.1, rahmen: true },
   { id: 's1', sec: 'finale', type: 'sieger', title: 'Siegerverkündung', sub: '', dur: 5, rahmen: true },
 ] });

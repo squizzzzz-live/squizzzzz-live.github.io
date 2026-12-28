@@ -1,4 +1,4 @@
-// Funkelnder Hintergrund für das Grundbild der Leinwand, nachgebaut nach „Sparkling Blue Background“ (01 Trailer/12 Intermezzo):
+// Funkelnder Hintergrund für das Grundbild der Leinwand, nachgebaut nach „Sparkling Blue Background“ (01 Trailer/10 Intermezzo):
 // tiefes Dunkelblau, ein waagerechtes blaues Lichtband durch die Mitte, viele winzige hellblaue Pünktchen und
 // einzelne große, weiche, durchsichtige Lichtflecken. Alles dreht sich ganz langsam um die Bildmitte.
 // Gezeichnet statt gefilmt: keine Datei, keine sichtbare Schnittstelle, läuft beliebig lange.

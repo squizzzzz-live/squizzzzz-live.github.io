@@ -10,7 +10,7 @@ const FILES = {
   "00 Fragensammlung/Test/03_Reserve.sqq": fs.readFileSync(ROUNDS + '/keypad.sqq', 'utf8'),
   "00 Fragensammlung/Test/Clips/01 Frage.mp3": "", "00 Fragensammlung/Test/Clips/02 Frage.mp3": "", "00 Fragensammlung/Test/Clips/10 Frage.mp3": "",
   "00 Fragensammlung/Test/Erklärung.mp4": "",
-  "01 Trailer/12 Intermezzo/Sparkling Blue Background.mp4": "", "01 Trailer/12 Intermezzo/Standbild Sparkling Background.jpg": "",
+  "01 Trailer/10 Intermezzo/Sparkling Blue Background.mp4": "", "01 Trailer/10 Intermezzo/Standbild Sparkling Background.jpg": "",
   "01 Trailer/14 Jovis tanzt/Jovis tanzt_V1.1.mp4": "",
 };
 // Steckbriefe aus Martins Vault (nur lokal, nie ins Repo); fehlt der Vault, läuft der Test mit zwei Mini-Notes
