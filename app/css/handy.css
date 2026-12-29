@@ -22,7 +22,7 @@ p { margin: 0; line-height: 1.45; }
 @media (display-mode: standalone) {
   .sc { padding-top: calc(env(safe-area-inset-top) + 44px); }
   body::before { content: ""; position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); pointer-events: none; }
-  body:has(.sc.vollbild, .sc.titelvoll, .sc.dia)::before { display: none; }
+  body:has(.sc.bildkarte, .sc.titelvoll, .sc.dia)::before { display: none; }
   body:has(.sc.dran)::before { background: var(--o); }
 }
 .mitte { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; }
@@ -56,7 +56,7 @@ section h2 { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; }
 .tlogo { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; font-weight: 900; font-size: 18px; box-shadow: inset 0 0 0 1px rgba(244,245,255,.25); }
 .tinfo { min-width: 0; display: flex; flex-direction: column; gap: 2px; } .tinfo b { font-size: 17px; overflow-wrap: anywhere; } .tinfo span { font-size: 14px; color: var(--m); overflow-wrap: anywhere; } .tinfo em { font-style: normal; font-weight: 900; color: var(--t); }
 .pos { font-size: 14px; font-weight: 800; color: var(--m); }
-.qt { font-size: 24px; overflow-wrap: anywhere; } .qb { width: 100%; max-height: 38vh; object-fit: contain; border-radius: 14px; background: #000; }
+.qt { font-size: 24px; overflow-wrap: anywhere; } .qb { width: 100%; max-height: 38vh; object-fit: contain; border-radius: 14px; }
 .los { font-size: 30px; font-weight: 900; color: var(--o); text-align: center; line-height: 1.1; }
 .warte { padding: 10px 14px; border-radius: 12px; background: var(--c); font-weight: 800; color: var(--w); text-align: center; }
 .zeit { position: relative; height: 34px; border-radius: 999px; background: var(--c); overflow: hidden; } .zeit #balken { position: absolute; inset: 0; background: var(--o); transform-origin: left; } .zeit #sek { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 900; color: var(--t); text-shadow: 0 1px 3px rgba(0,0,0,.7); }
@@ -71,18 +71,23 @@ section h2 { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; }
 .mitte.aufl { gap: 44px; } .ergebnis { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .titelb { gap: 20px; } .tbild { width: 100%; max-height: 50vh; object-fit: contain; border-radius: 16px; }
 .fnr { padding: 10px 22px; border-radius: 16px; background: var(--o); color: var(--bg); font-size: 26px; font-weight: 900; } .fnr small { font-size: 16px; font-weight: 800; }
-.sc.vollbild { max-width: none; padding: 0; gap: 0; background: #000; }
-body:has(.sc.vollbild) { background: #000; }
-.vzeit { position: fixed; z-index: 2; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top) + 6px); background: rgba(255,255,255,.15); } .vzeit #balken { position: absolute; inset: 0; background: var(--o); transform-origin: left; }
-.vbild { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; padding: calc(env(safe-area-inset-top) + 10px) 0 0; border: 0; background: #000; cursor: pointer; } .vbild img { display: block; width: 100%; height: calc(100vh - env(safe-area-inset-top) - 70px); height: calc(100dvh - env(safe-area-inset-top) - 70px); object-fit: contain; }
-.vhin { display: flex; justify-content: center; gap: 12px; padding: 12px 18px max(16px, env(safe-area-inset-bottom)); background: #000; color: var(--m); font-weight: 800; font-size: 15px; } .vhin b { color: var(--o); font-variant-numeric: tabular-nums; }
+/* Bildkarte: alles auf einen Bildschirm, ohne Rollen. Die Karte ist 3:4 über die volle Breite; auf kurzen Handys wird sie kleiner, nie beschnitten */
+.sc.bildkarte { height: 100vh; height: 100dvh; gap: 14px; }
+.bkopf { display: flex; flex-direction: column; gap: 6px; } .bkopf h1 { color: var(--o); overflow-wrap: anywhere; }
+.bzeile { display: flex; align-items: center; gap: 12px; } .bzeile .pos { flex: 1; font-size: 15px; } .bzeile .zeit { flex: 0 0 50%; height: 30px; }
+.vbild { position: relative; flex: 0 1 calc((min(100vw, 560px) - 36px) * 4 / 3); min-height: 0; width: 100%; padding: 0; border: 0; border-radius: 22px; background: none; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .vbild img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.sc.bildkarte > .prim { flex: none; box-shadow: 0 4px 0 #A35300; }
+/* Querformat am Handy: Bild links über die ganze Höhe, rechts Kopfzeile, Name, Zeit und Knopf */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sc.bildkarte { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) minmax(0, 1fr); max-width: 900px; gap: 14px 24px; padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); }
+  .bildkarte > .vbild, .bildkarte > .mitte { grid-area: 1 / 1 / 4 / 2; height: 100%; } .bildkarte > .hk { grid-area: 1 / 2; } .bildkarte > .bkopf { grid-area: 2 / 2; } .bildkarte > .prim { grid-area: 3 / 2; }
+}
 .loes { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border-radius: 16px; background: var(--c); min-width: 70%; } .loes span { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--m); } .loes b { font-size: 24px; color: var(--g); overflow-wrap: anywhere; } .loes small { color: var(--m); }
 .schnell { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border-radius: 16px; border: 2px solid var(--o); min-width: 70%; } .schnell b { font-size: 26px; } .schnell.ich { background: rgba(255,142,0,.18); }
 .buzz { flex: 1; min-height: 46vh; margin-top: auto; border: 0; border-radius: 32px; background: radial-gradient(circle at 50% 40%, #FFB255, #FF8E00 60%, #D96F00); color: var(--bg); font-size: 64px; font-weight: 900; letter-spacing: .08em; cursor: pointer; box-shadow: 0 12px 0 #A35300; } .buzz:active { transform: translateY(8px); box-shadow: 0 4px 0 #A35300; }
 /* Bild auf dem Buzzer: so groß wie möglich, nie beschnitten. Das Bild selbst nimmt keine Berührung an, sonst öffnet langes Drücken am iPhone „Bild sichern“ */
 .buzz.mitbild { position: relative; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .buzz.mitbild img { position: absolute; top: 8px; left: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; pointer-events: none; }
-.qb.karte { background: none; }
 body:has(.sc.dran) { background: var(--o); }
 .sc.dran { background: var(--o); color: var(--bg); } .sc.dran .word { visibility: hidden; } .sc.dran .pos { color: rgba(6,9,69,.75); } .sc.dran .ichbin { background: rgba(6,9,69,.15); }
 .riesig { font-size: 52px; line-height: 1.05; overflow-wrap: anywhere; }

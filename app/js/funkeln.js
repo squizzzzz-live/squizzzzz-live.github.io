@@ -41,13 +41,20 @@ export function startFunkeln({ punkte = 420, flecken = 9, umlauf = 300000 } = {}
       v: FLECK[i % 4 === 3 ? 2 : i % 2], fleck: true,
     })),
   ];
-  let w = 0, h = 0, raf = 0, an = false;
+  let w = 0, h = 0, raf = 0, an = false, blau = false;
   const groesse = () => { const d = Math.min(devicePixelRatio || 1, 1.5); w = c.width = Math.round(innerWidth * d); h = c.height = Math.round(innerHeight * d); };
   groesse(); addEventListener("resize", groesse);
 
   function grund() {
     const cx = w / 2, cy = h / 2, m = Math.max(w, h);
-    g.globalCompositeOperation = "source-over"; g.fillStyle = "#03041f"; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = "source-over";
+    if (blau) {
+      // Fragenbild am Handy (29.12.2026): durchgehend Blau, keine schwarzen Ecken
+      const b = g.createRadialGradient(cx, cy * 0.7, 0, cx, cy * 0.7, m * 0.75);
+      b.addColorStop(0, "#171C92"); b.addColorStop(0.5, "#10146F"); b.addColorStop(1, "#0A0D55");
+      g.fillStyle = b; g.fillRect(0, 0, w, h); return;
+    }
+    g.fillStyle = "#03041f"; g.fillRect(0, 0, w, h);
     // großer blauer Schein, links der Mitte etwas kräftiger
     let r = g.createRadialGradient(cx * 0.8, cy * 0.85, 0, cx * 0.8, cy * 0.85, m * 0.62);
     r.addColorStop(0, "rgba(34,38,170,.75)"); r.addColorStop(0.45, "rgba(18,22,115,.5)"); r.addColorStop(1, "rgba(3,4,31,0)");
@@ -81,8 +88,9 @@ export function startFunkeln({ punkte = 420, flecken = 9, umlauf = 300000 } = {}
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   return {
-    /** Ein- oder ausblenden (weich); ausgeblendet steht das Zeichnen still. */
-    zeige(v) {
+    /** Ein- oder ausblenden (weich); ausgeblendet steht das Zeichnen still. hell: blauer Grund ohne dunkle Ecken. */
+    zeige(v, hell = false) {
+      if (v) blau = hell;   // beim Ausblenden bleibt der Grund, wie er war
       if (v === an) return; an = v; c.style.opacity = v ? "1" : "0";
       if (v) start(); else setTimeout(() => { if (!an) stop(); }, 2600);
     },

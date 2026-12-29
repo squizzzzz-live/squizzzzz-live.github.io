@@ -1,5 +1,5 @@
 // Handy allein, ohne Pult: der öffentliche Stand wird direkt in die nachgebaute Datenbank geschrieben.
-// Prüft Bildfragen (Titel mit Fragenummer, Bild im Vollbild mit Countdown, Antippen führt zu den Antworten, kein Zurück)
+// Prüft Bildfragen (Titel mit Fragenummer, Bildkarte mit Kopfzeile und Countdown, Antippen führt zu den Antworten, kein Zurück)
 // und die Auflösung. Nur Platzhalter, keine Quizinhalte.
 const { chromium } = require('playwright'), B = process.env.SQZ_BASIS || 'http://localhost:8770';
 let n = 0, bad = 0; const ok = (name, c, info = '') => { n++; if (!c) { bad++; console.log('FEHLER', name, String(info).slice(0, 300)); } };
@@ -42,16 +42,24 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   await h.screenshot({ path: `${__dirname}/shots/handy-1b-titelbild.png` });
   { const r = await h.locator('img.tvoll').boundingBox(); ok('Titelbild füllt den Bildschirm', r && r.x === 0 && r.y === 0 && r.width === 375 && r.height === 812, JSON.stringify(r)); }
 
-  // Freigegeben: Bild im Vollbild, Countdown oben, keine Antworten
+  // Freigegeben: Bildkarte mit Kopfzeile, Spielname, Fragenummer, Zeit und Knopf, dahinter das Funkeln, nichts Schwarzes; keine Antworten
   await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q, dauer: 20, state: 'open' });
-  ok('Vollbild', await h.waitForSelector('.vollbild .vbild img', { timeout: 6000 }).then(() => true, () => false) && (await h.locator('[data-wert]').count()) === 0);
-  ok('Countdown im Vollbild', (await h.locator('.vzeit #balken').count()) === 1 && /\d+ s/.test(await h.innerText('#sek')));
-  const box = await h.locator('.vbild img').boundingBox(); ok('Bild füllt die Breite', box && box.width >= 370, JSON.stringify(box));
-  ok('Vollbild ohne Seitenrand', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await h.screenshot({ path: `${__dirname}/shots/handy-2-vollbild.png` });
+  ok('Bildkarte', await h.waitForSelector('.bildkarte .vbild img', { timeout: 6000 }).then(() => true, () => false) && (await h.locator('[data-wert]').count()) === 0);
+  ok('Bildkarte: Kopfzeile, Name, Nummer, Knopf', (await h.locator('.hk .klogo, .hk .logo').count()) >= 1 && (await h.innerText('.bkopf h1')) === 'Bildrunde' && (await h.innerText('.bkopf .pos')) === 'Frage 1 von 5' && (await h.innerText('.bildkarte > .prim')) === 'Antippen für die Antworten', await text());
+  ok('Bildkarte: nichts Schwarzes', await h.evaluate(() => [document.body, ...document.querySelectorAll('.bildkarte, .bildkarte *')].every((e) => getComputedStyle(e).backgroundColor !== 'rgb(0, 0, 0)')));
+  ok('Countdown in der Bildkarte', (await h.locator('.zeit #balken').count()) === 1 && /\d+ s/.test(await h.innerText('#sek')));
+  const box = await h.locator('.vbild img').boundingBox(); ok('Bild füllt die Breite', box && box.width >= 338, JSON.stringify(box));
+  ok('Bildkarte passt auf den Bildschirm', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight));
+  await h.setViewportSize({ width: 375, height: 553 });
+  ok('Bildkarte auf kurzem Handy: Knopf sichtbar, kein Rollen', await h.evaluate(() => { const k = document.querySelector('.bildkarte > .prim').getBoundingClientRect(), b = document.querySelector('.vbild').getBoundingClientRect(); return k.bottom <= innerHeight && b.height > 200 && b.bottom <= k.top && document.documentElement.scrollHeight <= innerHeight; }));
+  await h.screenshot({ path: `${__dirname}/shots/handy-2b-kurz.png` });
+  await h.setViewportSize({ width: 740, height: 330 });
+  ok('Bildkarte quer: Bild groß, Knopf sichtbar', await h.evaluate(() => { const k = document.querySelector('.bildkarte > .prim').getBoundingClientRect(), b = document.querySelector('.vbild').getBoundingClientRect(); return b.height > 240 && k.bottom <= innerHeight && k.left >= b.right && document.documentElement.scrollHeight <= innerHeight; }));
+  await h.screenshot({ path: `${__dirname}/shots/handy-2c-quer.png` }); await h.setViewportSize({ width: 375, height: 812 });
+  await h.screenshot({ path: `${__dirname}/shots/handy-2-bildkarte.png` });
 
   // Antippen: Antworten mit Fragetext, ohne Bild; nach Neuladen kein Zurück zum Bild
-  await h.click('.vbild'); ok('Antworten nach Antippen', await warte('Platzhalter Bildfrage') && (await h.locator('[data-wert]').count()) === 4 && (await h.locator('.qb, .vbild').count()) === 0);
+  ok('Doppeltipp schickt keine Antwort ab', await h.evaluate(() => { document.querySelector('.bildkarte > .prim').click(); const a = document.querySelector('[data-wert]'); a.click(); return !a.disabled; })); ok('Antworten nach Antippen', await warte('Platzhalter Bildfrage') && (await h.locator('[data-wert]').count()) === 4 && (await h.locator('.qb, .vbild').count()) === 0);
   await h.reload(); await warte('Antworten!'); ok('kein Zurück zum Bild', (await h.locator('.vbild').count()) === 0 && (await h.locator('[data-wert]').count()) === 4);
   await h.screenshot({ path: `${__dirname}/shots/handy-3-antworten.png` });
   await h.click('[data-wert=B]'); ok('Antwort abgeschickt, neutrales Symbol', await warte('Antwort ist abgeschickt') && !(await h.locator('.bigi.gut').count()));
@@ -77,7 +85,7 @@ const BILD = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k
   await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q: { ...q4, bild: true }, dauer: 20, state: 'open' });
   ok('Bild kommt: danach da', await h.waitForSelector('.vbild img', { timeout: 5000 }).then(() => true, () => false), await text());
 
-  // Bildfrage, deren Bild fehlt: Antworten wie ohne Bild statt leerem Vollbild
+  // Bildfrage, deren Bild fehlt: Antworten wie ohne Bild statt leerer Karte
   const q3 = { ...q, id: 'r1-q3', idx: 2 };
   await pub({ phase: 'frage', runde: { titel: 'Bildrunde' }, q: q3, dauer: 20, state: 'open' });
   ok('Bild fehlt: Antworten', await warte('Antworten!') && (await h.locator('[data-wert]').count()) === 4 && (await h.locator('.vbild').count()) === 0, await text());

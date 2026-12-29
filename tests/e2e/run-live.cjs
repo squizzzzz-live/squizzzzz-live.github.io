@@ -304,6 +304,7 @@ function pngBuehne(w, h) {
   { let d = await db(); for (let k = 0; k < 40 && d.public.q?.bild !== true; k++) { await pult.waitForTimeout(150); d = await db(); }
     ok('Bildfrage: Pult meldet Bild erst, wenn es liegt', d.public.q?.bild === true && /^q\d+_3_/.test(d.public.q.id) && !!d.bilder?.[d.public.q.id], JSON.stringify(d.public.q)); }
   for (const n of ['Anna', 'Ben']) { await handys[n].waitForSelector('[data-bildweg] img', { timeout: 8000 }); await tippe(n, '[data-bildweg]'); }
+  await pult.waitForTimeout(450);   // so lange sind die Antworten nach der Bildkarte gegen Doppeltipp gesperrt
   await shot(handys.Anna, '5-sequence');
   for (const t of ['Eins', 'Zwei', 'Drei', 'Vier']) await tippe('Anna', `[data-folge]:has-text("${t}")`);
   await tippe('Anna', '[data-senden=folge]');

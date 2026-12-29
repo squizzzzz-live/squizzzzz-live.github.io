@@ -1,12 +1,12 @@
 // Handy der Spieler (neue Plattform): Spielcode, Namen wählen, Foyer, Fragen aller sechs Arten, Buzzer.
 // Punkte zeigt das Handy nie, nur ob die eigene Antwort richtig war und wer am schnellsten war.
-import { auth, db } from "./fb.js?v=202612282005";
-import * as L from "./live.js?v=202612282005";
-import { startRibbons } from "./ribbons.js?v=202612282005";
-import { startLinien } from "./linien.js?v=202612282005";
-import { startBeruehrung } from "./beruehrung.js?v=202612282005";
-import { startFunkeln } from "./funkeln.js?v=202612282005";
-import * as VB from "./vollbild.js?v=202612282005";
+import { auth, db } from "./fb.js?v=202612290105";
+import * as L from "./live.js?v=202612290105";
+import { startRibbons } from "./ribbons.js?v=202612290105";
+import { startLinien } from "./linien.js?v=202612290105";
+import { startBeruehrung } from "./beruehrung.js?v=202612290105";
+import { startFunkeln } from "./funkeln.js?v=202612290105";
+import * as VB from "./vollbild.js?v=202612290105";
 import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { ref, get, onValue, set, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -130,7 +130,7 @@ function male() {
     }
     clearTimeout(wechsel); wechsel = 0;
     el.innerHTML = html; el.dataset.key = key; linien.zeige(/^(namen|foyer|willk)/.test(k), art === "willk" ? 5000 : 2400); if (!$("#intro:not(.weg)")) schwebeNamen();
-    funkeln.zeige(art === "dia"); faeden.zeige(FAEDEN && art === "dia");
+    { const karte = k.startsWith("frage-bild-"); funkeln.zeige(art === "dia" || karte, karte); } faeden.zeige(FAEDEN && art === "dia");
     if (weich) el.firstElementChild?.classList.add(art === "willk" ? "stufen" : "sanft");
   }
   nach?.();
@@ -285,16 +285,21 @@ function frage(kopfz, pid) {
   if (st === "closed") return { key: `frage-zu-${id}`, html: seite(`${kopfz}${pos}<div class="mitte"><span class="bigi uhr" aria-hidden="true">⏱</span><h1>Zeit ist um</h1></div>`) };
   const offen = st === "open";
   if (offen && !seit[id]) seit[id] = performance.now();
-  // Bildfrage: gesperrt das Titelbild mit Fragenummer, freigegeben das Bild im Vollbild; Tippen führt zu den Antworten, zurück geht es nicht
+  // Bildfrage: gesperrt das Titelbild mit Fragenummer, freigegeben das Bild als Karte; Tippen führt zu den Antworten, zurück geht es nicht
   if (bildfrage && !offen) return { key: `frage-bt-${id}-${titelbild(p) ? 1 : 0}`, html: titelbild(p) ? seite(`<img class="tvoll" src="${titelbild(p)}" alt="${esc(p.runde?.titel)}"><span class="fnr">Frage ${q.idx + 1} <small>von ${q.count}</small></span>`, "titelvoll") : seite(`${kopfz}<div class="mitte titelb"><h1 class="gross">${esc(p.runde?.titel)}</h1><span class="fnr">Frage ${q.idx + 1} <small>von ${q.count}</small></span><p class="muted">Gleich kommt das Bild.</p></div>`) };
-  if (bildfrage && offen && !bildWeg(id)) return { key: `frage-bild-${id}-${!!bild[id]}`, html: seite(`<div class="vzeit" aria-hidden="true"><i id="balken"></i></div>${bild[id] ? `<button type="button" class="vbild" data-bildweg><img src="${bild[id]}" alt="Bild zu Frage ${q.idx + 1}"></button><p class="vhin"><span>Antippen für die Antworten</span><b id="sek"></b></p>` : `<div class="mitte"><p class="muted">Bild lädt …</p><b id="sek"></b></div>`}`, "vollbild"), nach: () => laufeZeit(id) };
+  // Bildkarte (Elsas Vorlage, 29.12.2026): Kopfzeile, Spielname, Fragenummer und Zeit bleiben stehen, dahinter das Funkeln, unten der Knopf
+  if (bildfrage && offen && !bildWeg(id)) {
+    const knopf = q.art === "nearest" ? "Antippen und schätzen" : "Antippen für die Antworten";
+    const karte = bild[id] ? `<button type="button" class="vbild" data-bildweg aria-label="${knopf}"><img src="${bild[id]}" alt="" draggable="false"></button><button type="button" class="prim breit" data-bildweg>${knopf}</button>` : `<div class="mitte"><p class="muted">Bild lädt …</p></div>`;
+    return { key: `frage-bild-${id}-${!!bild[id]}`, html: seite(`${kopfz}<div class="bkopf"><h1>${esc(p.runde?.titel)}</h1><div class="bzeile"><p class="pos">Frage ${q.idx + 1} von ${q.count}</p><div class="zeit"><i id="balken"></i><span id="sek"></span></div></div></div>${karte}`, "bildkarte"), nach: () => laufeZeit(id) };
+  }
   const ohneBild = bildfrage ? (q.text ? `<h1 class="qt">${esc(q.text)}</h1>` : "") : txt;
   return { key: `frage-${offen ? "open" : "show"}-${id}-${!!bild[id]}`, html: seite(`${kopfz}${pos}${offen ? `<p class="los">${q.art === "nearest" || q.art === "zahl" ? "Zahl eingeben" : "Antworten!"}</p><div class="zeit"><i id="balken"></i><span id="sek"></span></div>` : `<p class="warte">Gleich geht's los, noch gesperrt</p>`}${ohneBild}<div class="eingabe ${offen ? "" : "zu"}">${felder(q, offen)}</div>`),
     nach: offen ? () => { zeichneEingabe(q); laufeZeit(id); } : null };
 }
 const bildWeg = (id) => { if (weg[id]) return true; try { return sessionStorage.getItem("sqz-bw-" + code + "-" + id) === "1"; } catch { return false; } };
-const weg = {};
-function bildVerlassen(id) { weg[id] = true; try { sessionStorage.setItem("sqz-bw-" + code + "-" + id, "1"); } catch { /* privat */ } male(); }
+const weg = {}; let wegUm = -1e9;
+function bildVerlassen(id) { weg[id] = true; wegUm = performance.now(); try { sessionStorage.setItem("sqz-bw-" + code + "-" + id, "1"); } catch { /* privat */ } male(); }
 function felder(q, offen) {
   const d = offen ? "" : "disabled";
   if (q.art === "multiplechoice") return `<div class="wahl">${q.antworten.map((x, i) => `<button type="button" class="opt" data-wert="${String.fromCharCode(65 + i)}" ${d}><b>${String.fromCharCode(65 + i)}</b><span>${esc(x)}</span></button>`).join("")}</div>`;
@@ -361,6 +366,8 @@ document.addEventListener("click", async (e) => {
   if (b.dataset.a === "vbzu" || b.dataset.a === "vbauf") { vbZu = b.dataset.a === "vbzu"; try { sessionStorage.setItem("sqz-vb-zu", vbZu ? "1" : "0"); } catch { /* privat */ } return male(); }
   if (b.dataset.a === "nichtich") return nichtIch();
   if (b.dataset.a === "neuladen") { b.disabled = true; b.textContent = "Lädt …"; return neuLaden(); }
+  // Doppeltipp auf den Knopf der Bildkarte: der zweite Tipp träfe sonst schon eine Antwort, die jetzt dort liegt
+  if (performance.now() - wegUm < 400 && b.closest(".eingabe")) return;
   if (b.dataset.wert) return sende(b.dataset.wert);
   if (b.dataset.buzz !== undefined) return buzz();
   if (b.dataset.bildweg !== undefined) return z.pub.q && bildVerlassen(z.pub.q.id);
